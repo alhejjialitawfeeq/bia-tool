@@ -1,0 +1,158 @@
+// Persistence: localStorage, JSON import/export and schema validation.
+// The schema functions (createInitialState, serializeState, parseImportText)
+// are pure and tested in Node. Browser APIs are only touched inside the
+// load/save/download functions, never at import time.
+
+import { STORAGE_KEY, SCHEMA_VERSION, CURRENCY, DEFAULT_THRESHOLD, DEFAULT_BUCKETS, DEFAULT_DESCRIPTORS, CATEGORY_KEYS, DEPENDENCY_KEYS } from './constants.js';
+import { validateImport, slugify } from './engine.js';
+
+export function todayISO(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function defaultSettings() {
+  return {
+    threshold: DEFAULT_THRESHOLD,
+    buckets: [...DEFAULT_BUCKETS],
+    descriptors: JSON.parse(JSON.stringify(DEFAULT_DESCRIPTORS))
+  };
+}
+
+export function createInitialState(today) {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    organization: {
+      name: '',
+      sector: '',
+      location: '',
+      assessor: '',
+      assessmentDate: today,
+      scope: '',
+      currency: CURRENCY
+    },
+    settings: defaultSettings(),
+    processes: []
+  };
+}
+
+/** Keeps only the documented input fields (computed metrics are never stored). */
+export function cleanState(state) {
+  const o = state.organization;
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    organization: {
+      name: o.name,
+      sector: o.sector,
+      location: o.location,
+      assessor: o.assessor,
+      assessmentDate: o.assessmentDate,
+      scope: o.scope,
+      currency: CURRENCY
+    },
+    settings: {
+      threshold: state.settings.threshold,
+      buckets: [...state.settings.buckets],
+      descriptors: Object.fromEntries(CATEGORY_KEYS.map((k) => [k, [...state.settings.descriptors[k]]]))
+    },
+    processes: state.processes.map((p) => ({
+      id: p.id,
+      name: p.name,
+      department: p.department,
+      owner: p.owner,
+      description: p.description,
+      ratings: Object.fromEntries(CATEGORY_KEYS.map((k) => [k, [...p.ratings[k]]])),
+      rtoOverride: p.rtoOverride,
+      rpoHours: p.rpoHours,
+      mbco: p.mbco,
+      notes: p.notes,
+      createdAt: p.createdAt,
+      updatedAt: p.updatedAt,
+      dependencies: Object.fromEntries(DEPENDENCY_KEYS.map((k) => [k, [...p.dependencies[k]]]))
+    }))
+  };
+}
+
+export function serializeState(state) {
+  return JSON.stringify(cleanState(state), null, 2);
+}
+
+/** Parses and validates JSON text. Returns { ok, errors, state }. */
+export function parseImportText(text) {
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch (e) {
+    return { ok: false, errors: ['The file is not valid JSON.'], state: null };
+  }
+  const result = validateImport(json);
+  if (!result.ok) return { ok: false, errors: result.errors, state: null };
+  return { ok: true, errors: [], state: cleanState(json) };
+}
+
+// ---------------------------------------------------------------------------
+// Browser-only functions
+// ---------------------------------------------------------------------------
+
+/** Returns { state, error } where error is null, 'unavailable' or 'corrupt'. */
+export function loadState() {
+  let text = null;
+  try {
+    text = window.localStorage.getItem(STORAGE_KEY);
+  } catch (e) {
+    return { state: createInitialState(todayISO()), error: 'unavailable' };
+  }
+  if (!text) return { state: createInitialState(todayISO()), error: null };
+  const parsed = parseImportText(text);
+  if (!parsed.ok) return { state: createInitialState(todayISO()), error: 'corrupt', details: parsed.errors };
+  return { state: parsed.state, error: null };
+}
+
+/** Returns true on success, false when storage is full or unavailable. */
+export function saveState(state) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, serializeState(state));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+export function clearStorage() {
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+export function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function exportFileName(state, prefix, ext) {
+  return `${prefix}-${slugify(state.organization.name)}-${todayISO()}.${ext}`;
+}
+
+export function exportJSON(state) {
+  const blob = new Blob([serializeState(state)], { type: 'application/json' });
+  downloadBlob(blob, exportFileName(state, 'bia', 'json'));
+}
+
+export function readFileText(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(file);
+  });
+}
