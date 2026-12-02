@@ -1,0 +1,298 @@
+// Processes page: prioritized table (sortable, filterable, cards on mobile),
+// incomplete processes list, and add / edit / duplicate / delete actions.
+
+import { getState, update } from '../store.js';
+import { rankProcesses, validateProcess, formatHours, formatMtpd, copyName, compareNames } from '../engine.js';
+import { TIERS } from '../constants.js';
+import { h, clear, tierBadge, incompleteBadge, issueCounts, confirmDialog, toast, emptyState, pageHeader, visuallyHidden, nextId } from './components.js';
+import { addProcess, loadDemo } from '../actions.js';
+
+export function newId() {
+  if (globalThis.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  // RFC 4122 v4 fallback
+  const b = new Uint8Array(16);
+  if (globalThis.crypto && crypto.getRandomValues) crypto.getRandomValues(b);
+  else for (let i = 0; i < 16; i += 1) b[i] = Math.floor(Math.random() * 256);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const hex = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export async function duplicateProcess(id) {
+  const state = getState();
+  const src = state.processes.find((p) => p.id === id);
+  if (!src) return;
+  const now = new Date().toISOString();
+  const copy = JSON.parse(JSON.stringify(src));
+  copy.id = newId();
+  copy.name = copyName(src.name, state.processes.map((p) => p.name));
+  copy.createdAt = now;
+  copy.updatedAt = now;
+  update((s) => ({ ...s, processes: [...s.processes, copy] }));
+  toast(`Duplicated as "${copy.name}".`);
+}
+
+export async function deleteProcess(id) {
+  const p = getState().processes.find((x) => x.id === id);
+  if (!p) return false;
+  const ok = await confirmDialog('Delete process?', `Delete "${p.name}"? This cannot be undone.`, { confirmLabel: 'Delete', danger: true });
+  if (!ok) return false;
+  update((s) => ({ ...s, processes: s.processes.filter((x) => x.id !== id) }));
+  toast(`Deleted "${p.name}".`);
+  return true;
+}
+
+// Module-level UI state so sorting and filters survive re-renders.
+const ui = { sortKey: 'rank', sortDir: 'ascending', dept: '', tier: '' };
+
+const COLUMNS = [
+  { key: 'rank', label: 'Rank', value: (e) => e.rank },
+  { key: 'name', label: 'Process', value: (e) => e.process.name, text: true },
+  { key: 'department', label: 'Department', value: (e) => e.process.department, text: true },
+  { key: 'owner', label: 'Owner', value: (e) => e.process.owner, text: true },
+  { key: 'mtpd', label: 'MTPD', value: (e) => e.metrics.mtpdHours },
+  { key: 'rto', label: 'RTO', value: (e) => e.metrics.effectiveRto },
+  { key: 'rpo', label: 'RPO', value: (e) => (e.process.rpoHours === null ? null : e.process.rpoHours) },
+  { key: 'tier', label: 'Tier', value: (e) => e.metrics.tier },
+  { key: 'peak', label: 'Peak', title: 'Peak rating at the MTPD bucket', value: (e) => e.metrics.peakAtMtpd },
+  { key: 'cumulative', label: 'Cumulative score', value: (e) => e.metrics.cumulative }
+];
+
+function sortEntries(entries) {
+  const col = COLUMNS.find((c) => c.key === ui.sortKey) || COLUMNS[0];
+  const dir = ui.sortDir === 'ascending' ? 1 : -1;
+  return [...entries].sort((a, b) => {
+    const va = col.value(a);
+    const vb = col.value(b);
+    if (va === null || va === undefined) return vb === null || vb === undefined ? a.rank - b.rank : 1;
+    if (vb === null || vb === undefined) return -1;
+    let c;
+    if (col.text) c = compareNames(va, vb);
+    else c = va === vb ? 0 : va < vb ? -1 : 1;
+    return c * dir || a.rank - b.rank;
+  });
+}
+
+export function rtoCell(metrics) {
+  if (!metrics.complete) return 'Incomplete';
+  const src = metrics.rtoSource;
+  return h(
+    'span',
+    { class: 'rto' },
+    formatHours(metrics.effectiveRto),
+    ' ',
+    h('span', { class: `rto-tag rto-${src}`, title: src === 'O' ? 'Override' : 'Suggested' }, src),
+    visuallyHidden(src === 'O' ? ' (override)' : ' (suggested)')
+  );
+}
+
+function rowActions(p) {
+  return h(
+    'div',
+    { class: 'row-actions' },
+    h('a', { class: 'btn btn-small', href: `#/processes/${encodeURIComponent(p.id)}` }, 'Edit', visuallyHidden(` ${p.name}`)),
+    h('button', { type: 'button', class: 'btn btn-small', onclick: () => duplicateProcess(p.id) }, 'Duplicate', visuallyHidden(` ${p.name}`)),
+    h('button', { type: 'button', class: 'btn btn-small btn-danger-outline', onclick: () => deleteProcess(p.id) }, 'Delete', visuallyHidden(` ${p.name}`))
+  );
+}
+
+function nameCell(p, state) {
+  const v = validateProcess(p, state);
+  return h('div', { class: 'name-cell' }, h('a', { href: `#/processes/${encodeURIComponent(p.id)}`, class: 'process-link' }, p.name), issueCounts(v.errors.length, v.warnings.length, true));
+}
+
+function prioritizedTable(entries, state) {
+  const buckets = state.settings.buckets;
+  const thead = h(
+    'thead',
+    {},
+    h(
+      'tr',
+      {},
+      COLUMNS.map((c) => {
+        const active = ui.sortKey === c.key;
+        return h(
+          'th',
+          { scope: 'col', 'aria-sort': active ? ui.sortDir : 'none', title: c.title || null },
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'sort-btn',
+              onclick: () => {
+                if (ui.sortKey === c.key) ui.sortDir = ui.sortDir === 'ascending' ? 'descending' : 'ascending';
+                else {
+                  ui.sortKey = c.key;
+                  ui.sortDir = 'ascending';
+                }
+                rerender();
+              }
+            },
+            c.label,
+            h('span', { class: 'sort-ind', 'aria-hidden': 'true' }, active ? (ui.sortDir === 'ascending' ? '▲' : '▼') : '↕')
+          )
+        );
+      }),
+      h('th', { scope: 'col' }, 'Actions')
+    )
+  );
+  const tbody = h(
+    'tbody',
+    {},
+    sortEntries(entries).map((e) =>
+      h(
+        'tr',
+        {},
+        h('td', { 'data-label': 'Rank', class: 'num rank-cell' }, String(e.rank)),
+        h('td', { 'data-label': 'Process', class: 'card-title' }, nameCell(e.process, state)),
+        h('td', { 'data-label': 'Department' }, e.process.department),
+        h('td', { 'data-label': 'Owner' }, e.process.owner),
+        h('td', { 'data-label': 'MTPD' }, formatMtpd(e.metrics, buckets)),
+        h('td', { 'data-label': 'RTO' }, rtoCell(e.metrics)),
+        h('td', { 'data-label': 'RPO' }, e.process.rpoHours === null ? '–' : formatHours(e.process.rpoHours)),
+        h('td', { 'data-label': 'Tier' }, tierBadge(e.metrics.tier)),
+        h('td', { 'data-label': 'Peak', class: 'num' }, String(e.metrics.peakAtMtpd)),
+        h('td', { 'data-label': 'Cumulative score', class: 'num' }, String(e.metrics.cumulative)),
+        h('td', { 'data-label': 'Actions' }, rowActions(e.process))
+      )
+    )
+  );
+  return h(
+    'div',
+    { class: 'table-wrap' },
+    h('table', { class: 'data-table responsive-table prioritized-table' }, h('caption', { class: 'visually-hidden' }, 'Prioritized processes, ranked by MTPD and tie-breakers. Column headers are sort buttons.'), thead, tbody)
+  );
+}
+
+function incompleteTable(entries, state) {
+  const n = state.settings.buckets.length * 6;
+  return h(
+    'div',
+    { class: 'table-wrap' },
+    h(
+      'table',
+      { class: 'data-table responsive-table' },
+      h('caption', { class: 'visually-hidden' }, 'Incomplete processes (not ranked)'),
+      h('thead', {}, h('tr', {}, ['Process', 'Department', 'Owner', 'Status', 'Rated cells', 'Actions'].map((t) => h('th', { scope: 'col' }, t)))),
+      h(
+        'tbody',
+        {},
+        entries.map((e) => {
+          const rated = Object.values(e.process.ratings).flat().filter((v) => v > 0).length;
+          return h(
+            'tr',
+            {},
+            h('td', { 'data-label': 'Process', class: 'card-title' }, nameCell(e.process, state)),
+            h('td', { 'data-label': 'Department' }, e.process.department),
+            h('td', { 'data-label': 'Owner' }, e.process.owner),
+            h('td', { 'data-label': 'Status' }, incompleteBadge()),
+            h('td', { 'data-label': 'Rated cells', class: 'num' }, `${rated} / ${n}`),
+            h('td', { 'data-label': 'Actions' }, rowActions(e.process))
+          );
+        })
+      )
+    )
+  );
+}
+
+let rerender = () => {};
+
+export function renderProcesses(container) {
+  rerender = () => {
+    const active = document.activeElement;
+    const activeLabel = active && active.classList.contains('sort-btn') ? active.textContent : null;
+    draw();
+    if (activeLabel) {
+      const btn = [...container.querySelectorAll('.sort-btn')].find((b) => b.textContent === activeLabel);
+      if (btn) btn.focus();
+    }
+  };
+
+  function draw() {
+    clear(container);
+    const state = getState();
+    container.append(
+      pageHeader('Processes', h('button', { type: 'button', class: 'btn btn-primary', onclick: addProcess }, 'Add process'))
+    );
+
+    if (!state.processes.length) {
+      container.append(
+        h('section', { class: 'card' }, emptyState({
+          title: 'No processes yet',
+          text: 'Add the activities in scope, or load the fictional demo organisation to see a finished BIA.',
+          actions: [
+            h('button', { type: 'button', class: 'btn btn-primary', onclick: addProcess }, 'Add process'),
+            h('button', { type: 'button', class: 'btn', onclick: loadDemo }, 'Load demo')
+          ]
+        }))
+      );
+      return;
+    }
+
+    const { ranked, incomplete } = rankProcesses(state.processes, state.settings);
+    const departments = [...new Set(state.processes.map((p) => p.department.trim()).filter(Boolean))].sort(compareNames);
+    if (ui.dept && !departments.includes(ui.dept)) ui.dept = '';
+
+    const deptId = nextId('flt-dept');
+    const tierId = nextId('flt-tier');
+    const filters = h(
+      'div',
+      { class: 'filters' },
+      h(
+        'div',
+        { class: 'field field-inline' },
+        h('label', { for: deptId }, 'Department'),
+        h(
+          'select',
+          { id: deptId, onchange: (e) => { ui.dept = e.target.value; draw(); document.getElementById(deptId)?.focus(); } },
+          h('option', { value: '' }, 'All departments'),
+          departments.map((d) => h('option', { value: d, selected: ui.dept === d }, d))
+        )
+      ),
+      h(
+        'div',
+        { class: 'field field-inline' },
+        h('label', { for: tierId }, 'Tier'),
+        h(
+          'select',
+          { id: tierId, onchange: (e) => { ui.tier = e.target.value; draw(); document.getElementById(tierId)?.focus(); } },
+          h('option', { value: '' }, 'All tiers'),
+          TIERS.map((t) => h('option', { value: String(t.id), selected: ui.tier === String(t.id) }, t.label))
+        )
+      )
+    );
+
+    const byDept = (e) => !ui.dept || e.process.department.trim() === ui.dept;
+    const shownRanked = ranked.filter(byDept).filter((e) => !ui.tier || String(e.metrics.tier) === ui.tier);
+    const shownIncomplete = ui.tier ? [] : incomplete.filter(byDept);
+
+    const rankedSection = h('section', { class: 'card', 'aria-labelledby': 'prio-h' }, h('h2', { id: 'prio-h' }, 'Prioritized processes'));
+    if (!ranked.length) {
+      rankedSection.append(emptyState({ title: 'Rate at least one process to see results', text: 'A process is ranked once all of its impact ratings are filled in.' }));
+    } else {
+      rankedSection.append(
+        h('p', { class: 'muted' }, `${shownRanked.length} of ${ranked.length} complete process(es) shown. RTO tag: S = suggested, O = override.`),
+        shownRanked.length ? prioritizedTable(shownRanked, state) : h('p', {}, 'No processes match the filters.')
+      );
+    }
+
+    container.append(h('section', { class: 'card', 'aria-label': 'Filters' }, filters), rankedSection);
+
+    if (incomplete.length) {
+      container.append(
+        h(
+          'section',
+          { class: 'card', 'aria-labelledby': 'inc-h' },
+          h('h2', { id: 'inc-h' }, 'Incomplete processes'),
+          h('p', { class: 'muted' }, 'These processes have unrated cells. They are not ranked and are left out of charts until every cell has a rating from 1 to 5.'),
+          shownIncomplete.length ? incompleteTable(shownIncomplete, state) : h('p', {}, 'No incomplete processes match the filters.')
+        )
+      );
+    }
+  }
+
+  draw();
+  return {};
+}
+

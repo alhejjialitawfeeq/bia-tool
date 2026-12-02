@@ -1,2 +1,137 @@
-# bia-tool
-Business Impact Analysis tool based on ISO 22301
+# BIA Tool
+
+A browser-only Business Impact Analysis (BIA) tool that derives MTPD, suggested RTO, criticality tiers, a ranked priority list and the dependencies of critical activities.
+
+## Overview
+
+BIA Tool helps you run a structured Business Impact Analysis in your browser, informed by ISO 22301:2019 clause 8.2.2, ISO/TS 22317:2021 and the BCI Good Practice Guidelines 2018 (Analysis). You rate how each activity's impact grows over time, and the tool calculates when the disruption becomes intolerable (MTPD), when the activity should be recovered (RTO), how critical it is (tier) and which shared resources are potential single points of failure.
+
+It is built for BCM practitioners running quick BIAs for SMEs, for students learning the method, and for anyone who wants to see a finished BIA in under a minute: press **Load demo**.
+
+It is a static site with no backend. All data stays in your browser.
+
+## Features
+
+- **Organisation and scope**: name, sector, location, assessor, assessment date and scope (currency SAR).
+- **Processes**: add, edit, duplicate (" (copy)", " (copy 2)" …) and delete, with live validation.
+- **Process editor** with Details, Dependencies, Impact Ratings and Objectives tabs, and a sticky summary of the live MTPD, RTO and tier.
+- **Ratings grid** (6 categories × time buckets), coloured with a heat palette, with descriptor tooltips and accessible labels, tap-to-cycle on mobile, a select on desktop, and a **Fill forward** button.
+- **Dependencies** (people, IT systems, suppliers, facilities, vital records) as tags with autocomplete. Tags match case-insensitively.
+- **Prioritized table**: sortable, filterable by department and tier, shown as cards on mobile. Incomplete processes are listed separately.
+- **Dashboard**: KPI tiles, tier doughnut, heat map with the MTPD cell outlined, per-process impact-over-time chart with the T line and MTPD marker, and the dependency summary with single point of failure candidates.
+- **Validation**: blocking errors and non-blocking warnings, shown inline, in a summary and in the process list.
+- **Settings**: threshold T (3/4/5), time buckets (5 to 8; changing them clears ratings after a confirmation) and editable rating descriptors with "Restore defaults".
+- **Data**: autosave to localStorage, JSON export/import with full schema validation, and a reset that requires typing `RESET`.
+- **PDF report** (A4): cover, scope and context, methodology, results (prioritized table, heat map, tier chart, dependency summary), one sheet per process with its chart, the validation appendix and the disclaimer, with page footers.
+- **Accessible and responsive**: keyboard operable throughout (tabs, grid, dialogs, sortable headers, tag inputs), live regions, chart text alternatives and reduced-motion support. Works from 360px wide.
+
+## Methodology summary
+
+Each process is rated 1 (Negligible) to 5 (Severe) in six categories (Financial, Operational, Reputational, Legal/Regulatory, Customer, Health & Safety) at each time bucket (default 1h, 4h, 24h, 72h, 1w, 2w, 30d).
+
+| Item | Rule |
+|---|---|
+| Complete | Every cell is rated 1 to 5. Otherwise the process is Incomplete and is not ranked or charted. |
+| Peak | `peak[b]` = highest rating across categories at bucket `b` |
+| MTPD | First bucket where `peak[b] >= T` (T defaults to 4). If none, `> 30d` (beyond the assessment horizon). |
+| Suggested RTO | The bucket before the MTPD; 50% of the first bucket if the MTPD is the first bucket; the last bucket if beyond the horizon. |
+| Effective RTO | The override if set (it must be below the MTPD), otherwise the suggestion. Tagged O or S. |
+| Tier | T1 Critical ≤ 4h · T2 High ≤ 24h · T3 Medium ≤ 1 week · T4 Low > 1 week |
+| Ranking | MTPD (shortest first) → peak at the MTPD bucket → number of categories ≥ T at the MTPD bucket → cumulative score → name |
+| SPOF candidate | A resource that supports two or more Tier 1 or Tier 2 processes |
+
+The full explanation is on the in-app **Methodology/About** page.
+
+## Screenshots
+
+_Screenshots to be added:_
+
+- `docs/screenshots/dashboard.png`: Dashboard with the demo data
+- `docs/screenshots/editor.png`: Process editor, Impact Ratings tab
+- `docs/screenshots/processes-mobile.png`: Prioritized table as cards at 360px
+- `docs/screenshots/report.png`: PDF report pages
+
+## Run locally
+
+ES modules do not load from `file://`, so serve the folder over HTTP:
+
+```bash
+python3 -m http.server 8000
+```
+
+or
+
+```bash
+npx serve
+```
+
+Then open <http://localhost:8000>.
+
+## Run the tests
+
+The tests use Node's built-in test runner (Node 18+) and import the pure modules from `js/` directly.
+
+```bash
+npm test
+```
+
+`npm install` is only needed to refresh the vendored libraries:
+
+```bash
+npm install
+```
+
+```bash
+npm run vendor
+```
+
+That copies the UMD builds from `node_modules` into `lib/` and updates `lib/VERSIONS.md`. The site itself never needs npm.
+
+## Deploy on GitHub Pages
+
+1. Push the code to the `main` branch.
+2. In the repository, go to **Settings → Pages → Build and deployment**.
+3. Under **Source**, choose **Deploy from a branch**. Under **Branch**, choose **main** and **/ (root)**, then **Save**.
+4. Open `https://<username>.github.io/bia-tool/`.
+
+All paths are relative and routing is hash-based (`#/dashboard`, `#/processes/{id}`, …), so deep links work under `/bia-tool/`. The empty `.nojekyll` file makes Pages serve the files as they are.
+
+## Tech stack
+
+- Vanilla JavaScript ES modules, HTML and CSS, with no framework and no build step
+- [Chart.js](https://www.chartjs.org/) 4, [jsPDF](https://github.com/parallax/jsPDF) 2 and [jsPDF-AutoTable](https://github.com/simonbengtsson/jsPDF-AutoTable) 3, vendored in `lib/` (MIT, see `lib/VERSIONS.md`)
+- Node's built-in `node:test` for unit tests
+
+The project is laid out as follows:
+
+```
+index.html            app entry (loads lib/*.js, then js/app.js)
+css/styles.css        styles
+js/engine.js          pure calculations, ranking, validation, dependency summary
+js/constants.js       categories, buckets, descriptors, tiers, colours, disclaimer
+js/demo.js            demo dataset (fictional)
+js/store.js           state, subscribe/notify, debounced autosave
+js/storage.js         localStorage, JSON import/export, schema handling
+js/pdf.js             PDF report
+js/ui/*.js            views and components
+tests/*.test.js       unit tests
+```
+
+## Privacy
+
+- There is no server: the app is static files.
+- Data is stored only in your browser's localStorage (key `bia-tool-v1`).
+- There are no analytics, cookies, web fonts, CDNs or other external requests.
+- Export a JSON file to back up your data or move it to another browser.
+
+## Disclaimer
+
+This tool is an educational and portfolio project. It supports, but does not replace, a professional Business Impact Analysis. Results depend entirely on user-entered ratings and organisation-defined criteria and must be validated by process owners and approved by top management. The methodology is informed by, but not certified against, ISO 22301, ISO/TS 22317 and the BCI Good Practice Guidelines; no standard text is reproduced. The demo organisation and its data are fictional. All data stays in your browser and is never sent to a server.
+
+## Licence
+
+[MIT](LICENSE) © 2026 Ali Alhejji
+
+## Author
+
+**Ali Alhejji**, Risk Management student. Portfolio: <https://github.com/> _(placeholder: set `PORTFOLIO_URL` in `js/constants.js` and update this link)_
