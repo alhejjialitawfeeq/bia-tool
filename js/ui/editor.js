@@ -465,6 +465,21 @@ export function renderEditor(container, route) {
   );
   inputs.ratings = null;
 
+  // The chart only depends on the ratings, buckets and T: rebuild it only when those
+  // change (debounced), not on every keystroke in text fields.
+  let chartKey = null;
+  let chartTimer = null;
+  function scheduleChart() {
+    const s0 = settings();
+    const key = JSON.stringify([draft.ratings, s0.buckets, s0.threshold]);
+    if (key === chartKey) return;
+    const first = chartKey === null;
+    chartKey = key;
+    clearTimeout(chartTimer);
+    if (first) renderChart();
+    else chartTimer = setTimeout(renderChart, 250);
+  }
+
   function renderChart() {
     if (chartHandle) chartHandle.destroy();
     chartHandle = null;
@@ -624,7 +639,7 @@ export function renderEditor(container, route) {
       ? t('ed.rtoInfo', { mtpd: tMtpd(m, s.buckets), suggested: fmtHours(m.suggestedRto), effective: fmtHours(m.effectiveRto), source: t(m.rtoSource === 'O' ? 'rto.override' : 'rto.suggested') })
       : t('ed.rtoInfoIncomplete');
 
-    renderChart();
+    scheduleChart();
   }
 
   // -------------------------------------------------------------------------
@@ -669,6 +684,7 @@ export function renderEditor(container, route) {
     },
     onExternal() {},
     destroy() {
+      clearTimeout(chartTimer);
       if (chartHandle) chartHandle.destroy();
       for (const fn of cleanups) fn();
       setDraftStatus(null);

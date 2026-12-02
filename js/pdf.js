@@ -46,7 +46,39 @@ function hexToRgb(hex) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+const loaded = new Map();
+
+/** Injects a classic <script> once and resolves when it has loaded. */
+function loadScript(src) {
+  if (!loaded.has(src)) {
+    loaded.set(
+      src,
+      new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = src;
+        el.async = false;
+        el.onload = () => resolve();
+        el.onerror = () => {
+          loaded.delete(src);
+          reject(new Error(`Could not load ${src}`));
+        };
+        document.head.append(el);
+      })
+    );
+  }
+  return loaded.get(src);
+}
+
+/** jsPDF and AutoTable are only downloaded when a report is exported. */
+export async function loadPdfLibraries() {
+  const v = document.documentElement.dataset.version;
+  const q = v ? `?v=${v}` : '';
+  if (!(window.jspdf && window.jspdf.jsPDF)) await loadScript(`lib/jspdf.umd.min.js${q}`);
+  await loadScript(`lib/jspdf.plugin.autotable.min.js${q}`);
+}
+
 export async function generatePdf(state) {
+  await loadPdfLibraries();
   if (!window.jspdf || !window.jspdf.jsPDF) throw new Error('jsPDF failed to load.');
   const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
   if (typeof doc.autoTable !== 'function') throw new Error('jsPDF-AutoTable failed to load.');

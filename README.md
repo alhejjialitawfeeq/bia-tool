@@ -24,6 +24,11 @@ It is a static site with no backend. All data stays in your browser.
 - **Data**: autosave to localStorage, JSON export/import with full schema validation, and a reset that requires typing `RESET`.
 - **PDF report** (A4): cover, scope and context, methodology, results (prioritized table, heat map, tier chart, dependency summary), one sheet per process with its chart, the validation appendix and the disclaimer, with page footers.
 - **English and Arabic**: an `EN | عربي` switch in the header translates the whole interface (navigation, buttons, headings, validation messages, the methodology page and the disclaimer). Arabic uses a full right-to-left layout, including tables, lists and charts, and a bundled Arabic font (IBM Plex Sans Arabic, no CDN). The choice is remembered in localStorage. The PDF report is always generated in English, because the standard jsPDF fonts cannot render Arabic; the app says so in the Arabic interface.
+- **Sample on first visit**: the very first visit opens a fictional sample company so you can explore a finished BIA; a banner lets you clear it and start your own.
+- **Key findings and executive summary**: plain-language findings generated from the data (what to recover first, shared critical dependencies, single points of failure, recovery capability gaps, tier counts, warnings), on the dashboard and as the PDF's Executive summary page.
+- **Plain-language help**: an intro card, "i" tips for MTPD, RTO, RPO, MBCO and Tier, and a "Why this tier?" explanation in the editor.
+- **Dependency resilience**: per resource, record whether an alternative/workaround exists and its current recovery capability. Resources supporting 2+ Tier 1/2 processes are shared critical dependencies; they are single points of failure only when there is no alternative (Unknown = possible SPOF), and a gap is shown when recovery capability is slower than required.
+- **Governance**: approval and version record (shown on the PDF cover, with an overdue-review warning), rating rationale/assumptions per process, and a reason for any RTO override.
 - **Guided tour**: a short tour opens on the first visit and can be restarted from **Tour** in the navigation.
 - **Accessible and responsive**: keyboard operable throughout (tabs, grid, dialogs, sortable headers, tag inputs), live regions, chart text alternatives and reduced-motion support. Works from 360px wide.
 
@@ -71,11 +76,37 @@ Then open <http://localhost:8000>.
 
 ## Run the tests
 
-The tests use Node's built-in test runner (Node 18+) and import the pure modules from `js/` directly.
+The unit tests use Node's built-in test runner (Node 18+) and import the pure modules from `js/` directly.
 
 ```bash
 npm test
 ```
+
+A browser smoke test (Playwright) loads the sample, opens a process, exports the PDF (must be under 2 MB), checks the new-process routing, switches language and checks 360/390 px layouts:
+
+```bash
+npm install
+```
+
+```bash
+npx playwright install chromium
+```
+
+```bash
+npm run test:e2e
+```
+
+GitHub Actions runs `npm test` and the smoke test on every pull request (`.github/workflows/test.yml`).
+
+## Releasing (cache busting)
+
+GitHub Pages caches files, so `index.html` gives every asset a version (`?v=…`) and an import map applies the same version to every ES module. After changing any file, and before pushing a release, run:
+
+```bash
+npm run stamp
+```
+
+`tests/version.test.js` fails if a module is missing from the import map.
 
 `npm install` is only needed to refresh the vendored libraries:
 
@@ -115,7 +146,9 @@ js/constants.js       categories, buckets, descriptors, tiers, colours, disclaim
 js/demo.js            demo dataset (fictional)
 js/store.js           state, subscribe/notify, debounced autosave
 js/storage.js         localStorage, JSON import/export, schema handling
-js/pdf.js             PDF report (always English)
+js/pdf.js             PDF report (always English; jsPDF is loaded only on export)
+js/findings.js        key findings and "Why this tier?" (pure, tested)
+js/router.js          hash routing
 js/i18n/en.js         English UI strings
 js/i18n/ar.js         Arabic UI strings (same keys; checked by tests/i18n.test.js)
 js/i18n/index.js      language switch, t(), RTL handling
