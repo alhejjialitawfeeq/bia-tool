@@ -51,12 +51,24 @@ The full explanation is on the in-app **Methodology/About** page.
 
 ## Screenshots
 
-_Screenshots to be added:_
+Dashboard with the fictional sample company: key findings, tiers, heat map and impact chart.
 
-- `docs/screenshots/dashboard.png`: Dashboard with the demo data
-- `docs/screenshots/editor.png`: Process editor, Impact Ratings tab
-- `docs/screenshots/processes-mobile.png`: Prioritized table as cards at 360px
-- `docs/screenshots/report.png`: PDF report pages
+![Dashboard](docs/screenshots/dashboard.png)
+
+Process editor: live MTPD, RTO and tier, "Why this tier?" and the ratings grid.
+
+![Process editor](docs/screenshots/editor.png)
+
+Arabic interface (right-to-left).
+
+![Arabic dashboard](docs/screenshots/dashboard-ar.png)
+
+Prioritized processes as cards on a phone, and the PDF report (cover with the approval record, and the executive summary).
+
+<p>
+  <img src="docs/screenshots/processes-mobile.png" alt="Processes on a phone" width="260">
+  <img src="docs/screenshots/report.png" alt="PDF report: cover and executive summary" width="520">
+</p>
 
 ## Run locally
 
