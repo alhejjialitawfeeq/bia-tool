@@ -12,3 +12,10 @@ test('PDF text is sanitised to WinAnsi-safe characters', () => {
   }
   assert.equal(pdfText(DISCLAIMER), DISCLAIMER, 'disclaimer is reproduced verbatim');
 });
+
+test('Arabic text becomes a readable placeholder in the PDF', () => {
+  assert.equal(pdfText('تخليص جمركي'), '[Arabic text]');
+  assert.equal(pdfText('Customs (تخليص جمركي، الدمام)'), 'Customs ([Arabic text])');
+  assert.equal(pdfText('ERP / نظام الموارد'), 'ERP / [Arabic text]');
+  assert.equal(pdfText('Café 2'), 'Café 2');
+});

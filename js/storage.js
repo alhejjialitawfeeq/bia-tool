@@ -85,11 +85,11 @@ export function parseImportText(text) {
   try {
     json = JSON.parse(text);
   } catch (e) {
-    return { ok: false, errors: ['The file is not valid JSON.'], state: null };
+    return { ok: false, errors: ['The file is not valid JSON.'], issues: [{ where: '', key: 'imp.notJson', params: {} }], state: null };
   }
   const result = validateImport(json);
-  if (!result.ok) return { ok: false, errors: result.errors, state: null };
-  return { ok: true, errors: [], state: cleanState(json) };
+  if (!result.ok) return { ok: false, errors: result.errors, issues: result.issues, state: null };
+  return { ok: true, errors: [], issues: [], state: cleanState(json) };
 }
 
 // ---------------------------------------------------------------------------

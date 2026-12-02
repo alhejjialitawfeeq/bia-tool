@@ -4,6 +4,12 @@ import { CATEGORIES, SCALE, TIERS, HEAT_COLORS, DEPENDENCY_TYPES, DISCLAIMER, SP
 import { rankProcesses, computeMetrics, validateProcess, dependencySummary, formatHours, formatMtpd, contrastText, tierInfo, slugify } from './engine.js';
 import { impactChartConfig, doughnutConfig, renderOffscreen, tierCounts } from './ui/charts.js';
 import { downloadBlob, todayISO } from './storage.js';
+import { translator } from './i18n/index.js';
+
+// The report is always English: standard jsPDF fonts cannot render Arabic script.
+const EN = translator('en');
+
+const ARABIC_RUN = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+(?:[\s\u060C\u061B\u061F\u0640.,:;()\-\d]*[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+)*/g;
 
 const PAGE_W = 210;
 const PAGE_H = 297;
@@ -20,6 +26,7 @@ const MUTED = [91, 100, 114];
  */
 export function pdfText(value) {
   return String(value === null || value === undefined ? '' : value)
+    .replace(ARABIC_RUN, '[Arabic text]')
     .replace(/≥/g, '>=')
     .replace(/≤/g, '<=')
     .replace(/→/g, '->')
@@ -294,7 +301,7 @@ export async function generatePdf(state) {
 
     heading('Processes by tier', 2);
     const counts = tierCounts(ranked);
-    const dImg = renderOffscreen(doughnutConfig(counts, { animate: false, responsive: false }), 600, 360);
+    const dImg = renderOffscreen(doughnutConfig(counts, { animate: false, responsive: false, tr: EN }), 600, 360);
     image(dImg, 110, 66);
     para(TIERS.map((t, i) => `${t.label}: ${counts[i]}`).join('   |   '), { size: 9 });
   }
@@ -368,7 +375,7 @@ export async function generatePdf(state) {
     });
     heading('Impact over time', 3);
     if (m.complete) {
-      const img = renderOffscreen(impactChartConfig(p, s, { animate: false, responsive: false }), 900, 380);
+      const img = renderOffscreen(impactChartConfig(p, s, { animate: false, responsive: false, tr: EN }), 900, 380);
       image(img, 160, (160 * 380) / 900);
     } else {
       para('Complete all ratings to see the chart.', { size: 9, color: MUTED });

@@ -3,7 +3,8 @@
 // Uses the global window.Chart loaded from /lib.
 
 import { CATEGORIES, CATEGORY_STYLES, TIERS } from '../constants.js';
-import { formatHours, computeMetrics } from '../engine.js';
+import { computeMetrics } from '../engine.js';
+import { translator, getLang } from '../i18n/index.js';
 import { h } from './components.js';
 
 function ChartLib() {
@@ -16,6 +17,8 @@ export function prefersReducedMotion() {
 }
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const AR_FONT = `"IBM Plex Sans Arabic", ${FONT}`;
+const cur = () => translator(getLang());
 
 /** Inline plugin: dashed horizontal line at T and vertical marker at the MTPD bucket. */
 const markersPlugin = {
@@ -26,7 +29,9 @@ const markersPlugin = {
     const y = scales.y;
     if (!x || !y) return;
     ctx.save();
-    ctx.font = `600 11px ${FONT}`;
+    const rtl = Boolean(opts && opts.rtl);
+    ctx.font = `600 11px ${rtl ? AR_FONT : FONT}`;
+    ctx.direction = rtl ? 'rtl' : 'ltr';
     if (opts && opts.threshold) {
       const yy = y.getPixelForValue(opts.threshold);
       ctx.strokeStyle = '#1F2937';
@@ -38,9 +43,10 @@ const markersPlugin = {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = '#1F2937';
-      ctx.textAlign = 'right';
+      ctx.textAlign = rtl ? 'left' : 'right';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(`Threshold T = ${opts.threshold}`, chartArea.right - 4, yy - 3);
+      // In RTL the time axis is mirrored, so the label sits at the left (latest) end.
+      ctx.fillText(opts.thresholdLabel || `T = ${opts.threshold}`, rtl ? chartArea.left + 4 : chartArea.right - 4, yy - 3);
     }
     if (opts && opts.mtpdIndex !== null && opts.mtpdIndex !== undefined) {
       const xx = x.getPixelForValue(opts.mtpdIndex);
@@ -51,23 +57,27 @@ const markersPlugin = {
       ctx.lineTo(xx, chartArea.bottom);
       ctx.stroke();
       ctx.fillStyle = '#B3261E';
-      ctx.textAlign = xx > chartArea.right - 60 ? 'right' : 'left';
+      // Put the label on the side with room (towards the chart centre).
+      const toRight = rtl ? xx < chartArea.left + 70 : xx < chartArea.right - 70;
+      ctx.textAlign = toRight ? 'left' : 'right';
       ctx.textBaseline = 'top';
-      ctx.fillText(`MTPD ${opts.mtpdLabel || ''}`.trim(), xx + (ctx.textAlign === 'left' ? 4 : -4), chartArea.top + 2);
+      ctx.fillText(opts.mtpdText || 'MTPD', xx + (toRight ? 4 : -4), chartArea.top + 2);
     }
     ctx.restore();
   }
 };
 
-export function impactChartConfig(process, settings, { animate = true, responsive = true, legend = true } = {}) {
+export function impactChartConfig(process, settings, { animate = true, responsive = true, legend = true, tr = cur() } = {}) {
   const m = computeMetrics(process, settings);
-  const labels = settings.buckets.map(formatHours);
+  const labels = settings.buckets.map((b) => tr.hours(b));
+  const rtl = tr.rtl;
+  const font = { family: rtl ? AR_FONT : FONT };
   return {
     type: 'line',
     data: {
       labels,
       datasets: CATEGORIES.map((c) => ({
-        label: c.label,
+        label: tr(`cat.${c.key}`),
         data: process.ratings[c.key].map((v) => (v > 0 ? v : null)),
         borderColor: CATEGORY_STYLES[c.key].color,
         backgroundColor: CATEGORY_STYLES[c.key].color,
@@ -84,25 +94,30 @@ export function impactChartConfig(process, settings, { animate = true, responsiv
       animation: animate && !prefersReducedMotion() ? { duration: 400 } : false,
       responsive,
       maintainAspectRatio: false,
+      locale: rtl ? 'ar' : 'en',
       layout: { padding: { top: 18, right: 12, left: 4, bottom: 4 } },
       interaction: { mode: 'index', intersect: false },
       scales: {
-        x: { title: { display: true, text: 'Time since disruption' }, grid: { color: '#EEF0F3' } },
+        // RTL: time runs right-to-left and the value axis sits on the right.
+        x: { reverse: rtl, title: { display: true, text: tr('chart.x'), font }, ticks: { font }, grid: { color: '#EEF0F3' } },
         y: {
           min: 1,
           max: 5,
-          ticks: { stepSize: 1, precision: 0 },
-          title: { display: true, text: 'Impact rating (1–5)' },
+          position: rtl ? 'right' : 'left',
+          ticks: { stepSize: 1, precision: 0, font },
+          title: { display: true, text: tr('chart.y'), font },
           grid: { color: '#EEF0F3' }
         }
       },
       plugins: {
-        legend: { display: legend, position: 'bottom', labels: { usePointStyle: true, boxWidth: 10, font: { family: FONT } } },
-        tooltip: { enabled: responsive },
+        legend: { display: legend, position: 'bottom', rtl, textDirection: rtl ? 'rtl' : 'ltr', labels: { usePointStyle: true, boxWidth: 10, font } },
+        tooltip: { enabled: responsive, rtl, textDirection: rtl ? 'rtl' : 'ltr', titleFont: font, bodyFont: font },
         biaMarkers: {
+          rtl,
           threshold: settings.threshold,
+          thresholdLabel: tr('chart.threshold', { t: settings.threshold }),
           mtpdIndex: m.complete && !m.beyondHorizon ? m.mtpdIndex : null,
-          mtpdLabel: m.complete && !m.beyondHorizon ? formatHours(m.mtpdHours) : ''
+          mtpdText: m.complete && !m.beyondHorizon ? tr('chart.mtpd', { mtpd: tr.hours(m.mtpdHours) }) : ''
         }
       }
     },
@@ -111,22 +126,23 @@ export function impactChartConfig(process, settings, { animate = true, responsiv
 }
 
 /** Text summary used as the chart's accessible name. */
-export function impactChartSummary(process, settings) {
+export function impactChartSummary(process, settings, tr = cur()) {
   const m = computeMetrics(process, settings);
-  const mtpd = m.beyondHorizon ? `beyond ${formatHours(settings.buckets[settings.buckets.length - 1])}` : formatHours(m.mtpdHours);
-  return `Impact over time for ${process.name}. Threshold T = ${settings.threshold}. MTPD ${mtpd}. Data table follows.`;
+  const mtpd = m.beyondHorizon ? tr('chart.beyond', { lastHours: settings.buckets[settings.buckets.length - 1] }) : tr.hours(m.mtpdHours);
+  return tr('chart.summary', { name: process.name, t: settings.threshold, mtpd });
 }
 
 function ratingsTable(process, settings) {
+  const tr = cur();
   return h(
     'div',
     { class: 'visually-hidden' },
     h(
     'table',
     {},
-    h('caption', {}, `Impact ratings for ${process.name}`),
-    h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Category'), settings.buckets.map((b) => h('th', { scope: 'col' }, formatHours(b))))),
-    h('tbody', {}, CATEGORIES.map((c) => h('tr', {}, h('th', { scope: 'row' }, c.label), process.ratings[c.key].map((v) => h('td', {}, v ? String(v) : '–')))))
+    h('caption', {}, tr('chart.ratingsCaption', { name: process.name })),
+    h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, tr('col.category')), settings.buckets.map((b) => h('th', { scope: 'col' }, tr.hours(b))))),
+    h('tbody', {}, CATEGORIES.map((c) => h('tr', {}, h('th', { scope: 'row' }, tr(`cat.${c.key}`)), process.ratings[c.key].map((v) => h('td', {}, v ? String(v) : '–')))))
     )
   );
 }
@@ -155,11 +171,12 @@ export function tierCounts(ranked) {
   return counts;
 }
 
-export function doughnutConfig(counts, { animate = true, responsive = true } = {}) {
+export function doughnutConfig(counts, { animate = true, responsive = true, tr = cur() } = {}) {
+  const font = { family: tr.rtl ? AR_FONT : FONT };
   return {
     type: 'doughnut',
     data: {
-      labels: TIERS.map((t) => t.label),
+      labels: TIERS.map((tier) => tr(`tier.${tier.id}`)),
       datasets: [{ data: counts, backgroundColor: TIERS.map((t) => t.bg), borderColor: '#FFFFFF', borderWidth: 2 }]
     },
     options: {
@@ -168,16 +185,17 @@ export function doughnutConfig(counts, { animate = true, responsive = true } = {
       maintainAspectRatio: false,
       cutout: '58%',
       plugins: {
-        legend: { position: 'bottom', labels: { boxWidth: 12, font: { family: FONT } } },
-        tooltip: { enabled: responsive }
+        legend: { position: 'bottom', rtl: tr.rtl, textDirection: tr.rtl ? 'rtl' : 'ltr', labels: { boxWidth: 12, font } },
+        tooltip: { enabled: responsive, rtl: tr.rtl, titleFont: font, bodyFont: font }
       }
     }
   };
 }
 
 export function doughnutChart(counts) {
+  const tr = cur();
   const total = counts.reduce((a, b) => a + b, 0);
-  const label = `Complete processes by tier: ${TIERS.map((t, i) => `${t.label} ${counts[i]}`).join(', ')}. Total ${total}.`;
+  const label = tr('chart.doughnut', { list: TIERS.map((tier, i) => `${tr(`tier.${tier.id}`)} ${counts[i]}`).join(tr.rtl ? '، ' : ', '), total });
   const canvas = h('canvas', { role: 'img', 'aria-label': label });
   const el = h(
     'figure',
@@ -189,9 +207,9 @@ export function doughnutChart(counts) {
       h(
       'table',
       {},
-      h('caption', {}, 'Processes by tier'),
-      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Tier'), h('th', { scope: 'col' }, 'Processes'))),
-      h('tbody', {}, TIERS.map((t, i) => h('tr', {}, h('th', { scope: 'row' }, t.label), h('td', {}, String(counts[i])))))
+      h('caption', {}, tr('chart.tierCaption')),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, tr('col.tier')), h('th', { scope: 'col' }, tr('deps.col.processes')))),
+      h('tbody', {}, TIERS.map((tier, i) => h('tr', {}, h('th', { scope: 'row' }, tr(`tier.${tier.id}`)), h('td', {}, String(counts[i])))))
       )
     )
   );

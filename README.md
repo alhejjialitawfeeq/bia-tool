@@ -23,6 +23,8 @@ It is a static site with no backend. All data stays in your browser.
 - **Settings**: threshold T (3/4/5), time buckets (5 to 8; changing them clears ratings after a confirmation) and editable rating descriptors with "Restore defaults".
 - **Data**: autosave to localStorage, JSON export/import with full schema validation, and a reset that requires typing `RESET`.
 - **PDF report** (A4): cover, scope and context, methodology, results (prioritized table, heat map, tier chart, dependency summary), one sheet per process with its chart, the validation appendix and the disclaimer, with page footers.
+- **English and Arabic**: an `EN | عربي` switch in the header translates the whole interface (navigation, buttons, headings, validation messages, the methodology page and the disclaimer). Arabic uses a full right-to-left layout, including tables, lists and charts, and a bundled Arabic font (IBM Plex Sans Arabic, no CDN). The choice is remembered in localStorage. The PDF report is always generated in English, because the standard jsPDF fonts cannot render Arabic; the app says so in the Arabic interface.
+- **Guided tour**: a short tour opens on the first visit and can be restarted from **Tour** in the navigation.
 - **Accessible and responsive**: keyboard operable throughout (tabs, grid, dialogs, sortable headers, tag inputs), live regions, chart text alternatives and reduced-motion support. Works from 360px wide.
 
 ## Methodology summary
@@ -100,6 +102,7 @@ All paths are relative and routing is hash-based (`#/dashboard`, `#/processes/{i
 
 - Vanilla JavaScript ES modules, HTML and CSS, with no framework and no build step
 - [Chart.js](https://www.chartjs.org/) 4, [jsPDF](https://github.com/parallax/jsPDF) 2 and [jsPDF-AutoTable](https://github.com/simonbengtsson/jsPDF-AutoTable) 3, vendored in `lib/` (MIT, see `lib/VERSIONS.md`)
+- [IBM Plex Sans Arabic](https://github.com/IBM/plex) font for the Arabic interface, vendored in `fonts/` (SIL Open Font License 1.1)
 - Node's built-in `node:test` for unit tests
 
 The project is laid out as follows:
@@ -112,8 +115,12 @@ js/constants.js       categories, buckets, descriptors, tiers, colours, disclaim
 js/demo.js            demo dataset (fictional)
 js/store.js           state, subscribe/notify, debounced autosave
 js/storage.js         localStorage, JSON import/export, schema handling
-js/pdf.js             PDF report
-js/ui/*.js            views and components
+js/pdf.js             PDF report (always English)
+js/i18n/en.js         English UI strings
+js/i18n/ar.js         Arabic UI strings (same keys; checked by tests/i18n.test.js)
+js/i18n/index.js      language switch, t(), RTL handling
+js/ui/*.js            views, components and the guided tour
+fonts/                Arabic UI font (woff2, OFL)
 tests/*.test.js       unit tests
 ```
 
@@ -121,7 +128,8 @@ tests/*.test.js       unit tests
 
 - There is no server: the app is static files.
 - Data is stored only in your browser's localStorage (key `bia-tool-v1`).
-- There are no analytics, cookies, web fonts, CDNs or other external requests.
+- There are no analytics, cookies, CDNs or other external requests. The only web font is bundled with the site.
+- Contact links (author section, footer, tour) only open when you click them.
 - Export a JSON file to back up your data or move it to another browser.
 
 ## Disclaimer
@@ -134,4 +142,12 @@ This tool is an educational and portfolio project. It supports, but does not rep
 
 ## Author
 
-**Ali Alhejji**, Risk Management student. Portfolio: <https://github.com/> _(placeholder: set `PORTFOLIO_URL` in `js/constants.js` and update this link)_
+<a href="https://ali-alhejji.netlify.app/" target="_blank" rel="noopener noreferrer"><strong>Ali Alhejji</strong></a> | علي آل حجي
+
+Risk Management & Business Continuity student, Imam Abdulrahman Bin Faisal University (IAU). Open to internships and entry-level roles in risk, GRC and business continuity.
+
+- Portfolio: <a href="https://ali-alhejji.netlify.app/" target="_blank" rel="noopener noreferrer">ali-alhejji.netlify.app</a>
+- LinkedIn: <a href="https://www.linkedin.com/in/ali-al-hejji-45073037a" target="_blank" rel="noopener noreferrer">ali-al-hejji</a>
+- Email: <a href="mailto:alhejjialitawfeeq@gmail.com">alhejjialitawfeeq@gmail.com</a>
+- WhatsApp: <a href="https://wa.me/966567787184" target="_blank" rel="noopener noreferrer">wa.me/966567787184</a>
+- Telegram channel (RM | ALI TAWFEEQ): <a href="https://t.me/+LrCfQXjUvYdlNDk0" target="_blank" rel="noopener noreferrer">t.me/+LrCfQXjUvYdlNDk0</a>

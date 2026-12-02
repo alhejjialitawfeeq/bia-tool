@@ -5,8 +5,16 @@ export const STORAGE_KEY = 'bia-tool-v1';
 export const SCHEMA_VERSION = 1;
 export const CURRENCY = 'SAR';
 
-// TODO: replace with the author's portfolio URL.
-export const PORTFOLIO_URL = 'https://github.com/';
+export const PORTFOLIO_URL = 'https://ali-alhejji.netlify.app/';
+
+// Author contact links (About page, footer and the last tour step).
+export const CONTACTS = {
+  portfolio: PORTFOLIO_URL,
+  linkedin: 'https://www.linkedin.com/in/ali-al-hejji-45073037a',
+  email: 'mailto:alhejjialitawfeeq@gmail.com',
+  whatsapp: 'https://wa.me/966567787184',
+  telegram: 'https://t.me/+LrCfQXjUvYdlNDk0'
+};
 export const AUTHOR = 'Ali Alhejji';
 export const AUTHOR_ROLE = 'Risk Management student';
 

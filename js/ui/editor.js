@@ -3,20 +3,17 @@
 // "Not saved: fix N error(s)".
 
 import { getState, update, setDraftStatus } from '../store.js';
-import { CATEGORIES, DEPENDENCY_TYPES, HEAT_COLORS, SCALE, RTO_OVERRIDE_LABEL } from '../constants.js';
+import { CATEGORIES, DEPENDENCY_TYPES, HEAT_COLORS, SCALE } from '../constants.js';
+import { t, fmtHours, tMtpd, tRating, tIssue, tCount, descriptorText } from '../i18n/index.js';
 import {
   computeMetrics,
   validateProcess,
-  formatHours,
-  formatMtpd,
   emptyRatings,
   emptyDependencies,
   fillForward,
-  describeRating,
   contrastText,
   knownTags,
-  compareNames,
-  MESSAGES
+  compareNames
 } from '../engine.js';
 import { h, clear, tabs, tagInput, tierBadge, incompleteBadge, issueCounts, confirmDialog, icon, visuallyHidden, toast, nextId } from './components.js';
 import { impactChart } from './charts.js';
@@ -77,8 +74,8 @@ export function renderEditor(container, route) {
 
   if (!isNew && !original) {
     container.append(
-      h('div', { class: 'page-header' }, h('h1', { tabindex: '-1', id: 'page-title' }, 'Process not found')),
-      h('p', {}, 'This process does not exist (it may have been deleted). ', h('a', { href: '#/processes' }, 'Back to processes'))
+      h('div', { class: 'page-header' }, h('h1', { tabindex: '-1', id: 'page-title' }, t('ed.notFound'))),
+      h('p', {}, t('ed.notFoundText'), ' ', h('a', { href: '#/processes' }, t('ed.back')))
     );
     return {};
   }
@@ -129,7 +126,7 @@ export function renderEditor(container, route) {
       }
     } else {
       dirty = true;
-      setDraftStatus(`Not saved: fix ${v.errors.length} error(s)`);
+      setDraftStatus(v.errors.length);
     }
     refresh(v);
   }
@@ -143,15 +140,15 @@ export function renderEditor(container, route) {
   const header = h('div', { class: 'page-header' }, titleEl, headerActions);
 
   function renderTitle() {
-    titleEl.textContent = draft.name.trim() ? draft.name.trim() : isNew && !committed ? 'New process' : 'Untitled process';
+    titleEl.textContent = draft.name.trim() ? draft.name.trim() : isNew && !committed ? t('ed.new') : t('ed.untitled');
   }
 
   function renderHeaderActions() {
     clear(headerActions);
-    headerActions.append(h('a', { class: 'btn', href: '#/processes' }, 'Back to processes'));
+    headerActions.append(h('a', { class: 'btn', href: '#/processes' }, t('ed.back')));
     if (committed) {
       headerActions.append(
-        h('button', { type: 'button', class: 'btn', onclick: () => duplicateProcess(draft.id) }, 'Duplicate'),
+        h('button', { type: 'button', class: 'btn', onclick: () => duplicateProcess(draft.id) }, t('common.duplicate')),
         h(
           'button',
           {
@@ -164,14 +161,14 @@ export function renderEditor(container, route) {
               }
             }
           },
-          'Delete'
+          t('common.delete')
         )
       );
     }
   }
 
-  const summary = h('section', { class: 'editor-summary', 'aria-label': 'Live results' });
-  const validationBox = h('section', { class: 'validation-summary', 'aria-live': 'polite', 'aria-label': 'Validation summary' });
+  const summary = h('section', { class: 'editor-summary', 'aria-label': t('ed.liveResults') });
+  const validationBox = h('section', { class: 'validation-summary', 'aria-live': 'polite', 'aria-label': t('ed.validation') });
 
   // -------------------------------------------------------------------------
   // Field helpers
@@ -196,7 +193,8 @@ export function renderEditor(container, route) {
       'aria-required': required ? 'true' : null,
       list,
       inputmode,
-      autocomplete: 'off'
+      autocomplete: 'off',
+      dir: inputmode ? 'ltr' : 'auto'
     };
     const input = multiline ? h('textarea', { ...attrs, rows: 3 }) : h('input', { ...attrs, type: 'text' });
     if (multiline) input.value = value;
@@ -225,13 +223,13 @@ export function renderEditor(container, route) {
   const detailsPanel = h(
     'div',
     { class: 'form-grid' },
-    h('p', { class: 'muted span-2' }, 'Fields marked * are required.'),
-    textField({ field: 'name', label: 'Process name', required: true }),
-    textField({ field: 'department', label: 'Department', required: true, list: deptListId }),
+    h('p', { class: 'muted span-2' }, t('ed.requiredNote')),
+    textField({ field: 'name', label: t('f.name'), required: true }),
+    textField({ field: 'department', label: t('f.department'), required: true, list: deptListId }),
     h('datalist', { id: deptListId }, departments.map((d) => h('option', { value: d }))),
-    textField({ field: 'owner', label: 'Process owner', required: true, hint: 'A role title is fine, e.g. "Operations Manager".' }),
-    h('div', { class: 'span-2' }, textField({ field: 'description', label: 'Description', multiline: true })),
-    h('div', { class: 'span-2' }, textField({ field: 'notes', label: 'Notes', multiline: true }))
+    textField({ field: 'owner', label: t('f.owner'), required: true, hint: t('f.ownerHint') }),
+    h('div', { class: 'span-2' }, textField({ field: 'description', label: t('f.description'), multiline: true })),
+    h('div', { class: 'span-2' }, textField({ field: 'notes', label: t('f.notes'), multiline: true }))
   );
 
   // -------------------------------------------------------------------------
@@ -241,19 +239,19 @@ export function renderEditor(container, route) {
   const depsPanel = h(
     'div',
     {},
-    h('p', { class: 'muted' }, 'Record the resources this activity needs. The same tag in several processes is treated as one shared dependency (matching ignores case and surrounding spaces).'),
+    h('p', { class: 'muted' }, t('ed.depsIntro')),
     h(
       'div',
       { class: 'form-grid' },
-      DEPENDENCY_TYPES.map((t) =>
+      DEPENDENCY_TYPES.map((dt) =>
         tagInput({
-          id: `dep-${t.key}`,
-          label: t.label,
-          values: draft.dependencies[t.key],
-          suggestions: () => knownTags(getState().processes, t.key),
-          hint: t.key === 'people' ? 'Example: "Dispatchers (6)". Press Enter to add.' : null,
+          id: `dep-${dt.key}`,
+          label: t(`dep.${dt.key}`),
+          values: draft.dependencies[dt.key],
+          suggestions: () => knownTags(getState().processes, dt.key),
+          hint: dt.key === 'people' ? t('ed.peopleHint') : null,
           onChange: (vals) => {
-            draft.dependencies[t.key] = vals;
+            draft.dependencies[dt.key] = vals;
             changed();
           }
         })
@@ -282,9 +280,9 @@ export function renderEditor(container, route) {
     const el = cells[cat][b];
     const v = draft.ratings[cat][b];
     const s = settings();
-    const catLabel = CATEGORIES.find((c) => c.key === cat).label;
     const warn = decreaseAt(cat, b);
-    const desc = `${catLabel} at ${formatHours(s.buckets[b])}: ${describeRating(cat, v, s.descriptors)}${warn ? `. Warning: ${MESSAGES.ratingDecrease}` : ''}`;
+    const base = t('ed.cellLabel', { category: cat, bucketHours: s.buckets[b], desc: tRating(cat, v, s.descriptors) });
+    const desc = warn ? t('ed.cellWarn', { label: base, msg: t('v.ratingDecreaseShort') }) : base;
     el.style.backgroundColor = HEAT_COLORS[v];
     el.style.color = contrastText(HEAT_COLORS[v]);
     el.title = desc;
@@ -320,10 +318,10 @@ export function renderEditor(container, route) {
         'caption',
         {},
         mode === 'tap'
-          ? 'Impact ratings. Tap a cell to cycle 0 (unrated) to 5. With a keyboard: Enter or Space cycles, number keys 0 to 5 set a value, arrow keys move.'
-          : 'Impact ratings. Choose a rating from 1 (Negligible) to 5 (Severe) for each category and time bucket.'
+          ? t('ed.captionTap')
+          : t('ed.captionSelect')
       ),
-      h('thead', {}, h('tr', {}, h('th', { scope: 'col', class: 'sticky-col' }, 'Category'), s.buckets.map((b) => h('th', { scope: 'col' }, formatHours(b))))),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col', class: 'sticky-col' }, t('col.category')), s.buckets.map((b) => h('th', { scope: 'col' }, fmtHours(b))))),
       h(
         'tbody',
         {},
@@ -332,7 +330,7 @@ export function renderEditor(container, route) {
           return h(
             'tr',
             {},
-            h('th', { scope: 'row', class: 'sticky-col' }, c.label),
+            h('th', { scope: 'row', class: 'sticky-col' }, t(`cat.${c.key}`)),
             s.buckets.map((_, b) => {
               let control;
               if (mode === 'select') {
@@ -340,7 +338,7 @@ export function renderEditor(container, route) {
                   'select',
                   { class: 'rating-select', onchange: (e) => setCell(c.key, b, Number(e.target.value)) },
                   h('option', { value: '0' }, '–'),
-                  SCALE.map((sc) => h('option', { value: String(sc.value) }, `${sc.value} ${sc.label}`))
+                  SCALE.map((sc) => h('option', { value: String(sc.value) }, `${sc.value} ${t(`scale.${sc.value}`)}`))
                 );
               } else {
                 control = h('button', { type: 'button', class: 'rating-btn' }, h('span', { class: 'cell-val' }));
@@ -383,15 +381,15 @@ export function renderEditor(container, route) {
     return h(
       'details',
       { class: 'criteria' },
-      h('summary', {}, 'Rating criteria (descriptors)'),
+      h('summary', {}, t('ed.criteria')),
       h(
         'div',
         { class: 'table-wrap' },
         h(
           'table',
           { class: 'data-table criteria-table' },
-          h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Category'), SCALE.map((sc) => h('th', { scope: 'col' }, `${sc.value} ${sc.label}`)))),
-          h('tbody', {}, CATEGORIES.map((c) => h('tr', {}, h('th', { scope: 'row' }, c.key === 'financial' ? `${c.label} (SAR loss)` : c.label), s.descriptors[c.key].map((d) => h('td', {}, d)))))
+          h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, t('col.category')), SCALE.map((sc) => h('th', { scope: 'col' }, `${sc.value} ${t(`scale.${sc.value}`)}`)))),
+          h('tbody', {}, CATEGORIES.map((c) => h('tr', {}, h('th', { scope: 'row' }, c.key === 'financial' ? t('cat.financialSar') : t(`cat.${c.key}`)), [0, 1, 2, 3, 4].map((i) => h('td', { dir: 'auto' }, descriptorText(s.descriptors, c.key, i))))))
         )
       )
     );
@@ -400,13 +398,13 @@ export function renderEditor(container, route) {
   const ratingsPanel = h(
     'div',
     {},
-    h('p', { class: 'muted' }, 'Rate how severe the impact would be if the activity were disrupted for each period. Rate non-applicable categories 1. Impacts normally stay level or grow over time.'),
+    h('p', { class: 'muted' }, t('ed.ratingsIntro')),
     descriptorTable(),
     h(
       'div',
-      { class: 'legend', 'aria-label': 'Heat colour legend' },
+      { class: 'legend', role: 'group', 'aria-label': t('ed.legend') },
       [0, 1, 2, 3, 4, 5].map((v) =>
-        h('span', { class: 'legend-item' }, h('span', { class: 'swatch', style: { backgroundColor: HEAT_COLORS[v] } }), v ? `${v} ${SCALE[v - 1].label}` : '– Not rated')
+        h('span', { class: 'legend-item' }, h('span', { class: 'swatch', style: { backgroundColor: HEAT_COLORS[v] } }), v ? `${v} ${t(`scale.${v}`)}` : `– ${t('rating.notRated')}`)
       )
     ),
     gridHost,
@@ -423,17 +421,17 @@ export function renderEditor(container, route) {
             draft.ratings = fillForward(draft.ratings);
             for (const c of CATEGORIES) for (let b = 0; b < settings().buckets.length; b += 1) styleCell(c.key, b);
             const same = before === JSON.stringify(draft.ratings);
-            gridLive.textContent = same ? 'Nothing to fill.' : 'Empty cells filled from the previous rating in each category.';
+            gridLive.textContent = same ? t('ed.nothingToFill') : t('ed.filled');
             if (!same) changed();
           }
         },
-        'Fill forward'
+        t('ed.fillForward')
       ),
-      h('p', { class: 'hint' }, 'Fill forward copies each rating into the later empty cells of the same category. Rated cells never change.')
+      h('p', { class: 'hint' }, t('ed.fillHint'))
     ),
     msgEl('ratings'),
     gridLive,
-    h('h3', {}, 'Impact over time'),
+    h('h3', {}, t('ed.impactOverTime')),
     chartHost
   );
   inputs.ratings = null;
@@ -444,7 +442,7 @@ export function renderEditor(container, route) {
     clear(chartHost);
     const m = computeMetrics(draft, settings());
     if (!m.complete) {
-      chartHost.append(h('p', { class: 'empty-inline' }, 'Complete all ratings to see the chart'));
+      chartHost.append(h('p', { class: 'empty-inline' }, t('ed.completeForChart')));
       return;
     }
     chartHandle = impactChart(draft, settings());
@@ -469,16 +467,16 @@ export function renderEditor(container, route) {
     h('div', { class: 'span-2' }, rtoInfo),
     textField({
       field: 'rtoOverride',
-      label: RTO_OVERRIDE_LABEL,
+      label: t('f.rtoOverride'),
       inputmode: 'decimal',
-      hint: 'RTO override in hours (decimals allowed). Leave blank to use the suggested RTO.',
+      hint: t('f.rtoHint'),
       onInput: (v) => (draft.rtoOverride = parseHoursInput(v))
     }),
     textField({
       field: 'rpoHours',
-      label: 'RPO (hours)',
+      label: t('f.rpo'),
       inputmode: 'decimal',
-      hint: 'Recovery Point Objective: the maximum acceptable data loss, in hours (0 or more).',
+      hint: t('f.rpoHint'),
       onInput: (v) => (draft.rpoHours = parseHoursInput(v))
     }),
     h(
@@ -486,9 +484,9 @@ export function renderEditor(container, route) {
       { class: 'span-2' },
       textField({
         field: 'mbco',
-        label: 'MBCO (minimum business continuity objective)',
+        label: t('f.mbco'),
         multiline: true,
-        hint: 'The minimum acceptable level of service during disruption, e.g. "Dispatch 40% of daily loads using manual route sheets".'
+        hint: t('f.mbcoHint')
       })
     )
   );
@@ -517,18 +515,18 @@ export function renderEditor(container, route) {
     clear(summary);
     const item = (label, value) => h('div', { class: 'summary-item' }, h('span', { class: 'summary-label' }, label), h('span', { class: 'summary-value' }, value));
     summary.append(
-      item('Status', m.complete ? 'Complete' : incompleteBadge()),
-      item('MTPD', m.complete ? formatMtpd(m, s.buckets) : 'Incomplete'),
+      item(t('ed.status'), m.complete ? t('common.complete') : incompleteBadge()),
+      item(t('col.mtpd'), tMtpd(m, s.buckets)),
       item(
-        'RTO',
+        t('col.rto'),
         m.complete
-          ? h('span', {}, formatHours(m.effectiveRto), ' ', h('span', { class: `rto-tag rto-${m.rtoSource}` }, m.rtoSource), visuallyHidden(m.rtoSource === 'O' ? ' (override)' : ' (suggested)'))
-          : 'Incomplete'
+          ? h('span', {}, fmtHours(m.effectiveRto), ' ', h('span', { class: `rto-tag rto-${m.rtoSource}`, 'aria-hidden': 'true' }, t(`rto.${m.rtoSource}`)), visuallyHidden(` (${t(m.rtoSource === 'O' ? 'rto.override' : 'rto.suggested')})`))
+          : t('common.incomplete')
       ),
-      item('Tier', m.complete ? tierBadge(m.tier) : 'Incomplete'),
-      item('Checks', issueCounts(v.errors.length, v.warnings.length))
+      item(t('col.tier'), m.complete ? tierBadge(m.tier) : t('common.incomplete')),
+      item(t('ed.checks'), issueCounts(v.errors.length, v.warnings.length))
     );
-    if (m.complete && m.beyondHorizon) summary.append(h('p', { class: 'summary-note' }, icon('warning'), 'Beyond assessment horizon'));
+    if (m.complete && m.beyondHorizon) summary.append(h('p', { class: 'summary-note' }, icon('warning'), t('ed.beyond')));
 
     // Validation summary
     clear(validationBox);
@@ -542,15 +540,15 @@ export function renderEditor(container, route) {
               'li',
               {},
               icon(kind),
-              h('button', { type: 'button', class: 'link-btn', onclick: () => goToIssue(it) }, it.message)
+              h('button', { type: 'button', class: 'link-btn', onclick: () => goToIssue(it) }, tIssue(it))
             )
           )
         );
       if (v.errors.length) {
-        validationBox.append(h('h2', { class: 'issue-heading issue-heading-error' }, `Errors (${v.errors.length}): changes are not saved until these are fixed`), list(v.errors, 'error'));
+        validationBox.append(h('h2', { class: 'issue-heading issue-heading-error' }, t('ed.errorsHeading', { n: v.errors.length })), list(v.errors, 'error'));
       }
       if (v.warnings.length) {
-        validationBox.append(h('h2', { class: 'issue-heading issue-heading-warning' }, `Warnings (${v.warnings.length}): saving is allowed`), list(v.warnings, 'warning'));
+        validationBox.append(h('h2', { class: 'issue-heading issue-heading-warning' }, t('ed.warningsHeading', { n: v.warnings.length })), list(v.warnings, 'warning'));
       }
     }
 
@@ -559,8 +557,8 @@ export function renderEditor(container, route) {
       clear(el);
       const errs = v.errors.filter((e) => e.field === field);
       const warns = v.warnings.filter((w) => w.field === field || (field === 'ratings' && w.field.startsWith('ratings')));
-      for (const e of errs) el.append(h('p', { class: 'field-error' }, icon('error'), e.message));
-      for (const w of warns) el.append(h('p', { class: 'field-warning' }, icon('warning'), w.message));
+      for (const e of errs) el.append(h('p', { class: 'field-error' }, icon('error'), tIssue(e)));
+      for (const w of warns) el.append(h('p', { class: 'field-warning' }, icon('warning'), tIssue(w)));
       const input = inputs[field];
       if (input && input.setAttribute) {
         if (errs.length) input.setAttribute('aria-invalid', 'true');
@@ -576,15 +574,15 @@ export function renderEditor(container, route) {
       let badge = btn.querySelector('.tab-count');
       if (badge) badge.remove();
       if (e || w) {
-        badge = h('span', { class: `tab-count ${e ? 'tab-count-error' : 'tab-count-warning'}` }, icon(e ? 'error' : 'warning'), String(e || w), visuallyHidden(e ? ` error${e > 1 ? 's' : ''}` : ` warning${w > 1 ? 's' : ''}`));
+        badge = h('span', { class: `tab-count ${e ? 'tab-count-error' : 'tab-count-warning'}` }, icon(e ? 'error' : 'warning'), String(e || w), visuallyHidden(` ${e ? tCount('issue.errors', e) : tCount('issue.warnings', w)}`));
         btn.append(badge);
       }
     }
 
     // RTO info
     rtoInfo.textContent = m.complete
-      ? `MTPD: ${formatMtpd(m, s.buckets)}. Suggested RTO: ${formatHours(m.suggestedRto)}. Effective RTO: ${formatHours(m.effectiveRto)} (${m.rtoSource === 'O' ? 'override' : 'suggested'}).`
-      : 'MTPD and the suggested RTO appear once all impact ratings are filled in.';
+      ? t('ed.rtoInfo', { mtpd: tMtpd(m, s.buckets), suggested: fmtHours(m.suggestedRto), effective: fmtHours(m.effectiveRto), source: t(m.rtoSource === 'O' ? 'rto.override' : 'rto.suggested') })
+      : t('ed.rtoInfoIncomplete');
 
     renderChart();
   }
@@ -595,12 +593,12 @@ export function renderEditor(container, route) {
 
   tabsApi = tabs(
     [
-      { id: 'details', label: 'Details', panel: detailsPanel },
-      { id: 'dependencies', label: 'Dependencies', panel: depsPanel },
-      { id: 'ratings', label: 'Impact Ratings', panel: ratingsPanel },
-      { id: 'objectives', label: 'Objectives', panel: objectivesPanel }
+      { id: 'details', label: t('tab.details'), panel: detailsPanel },
+      { id: 'dependencies', label: t('tab.dependencies'), panel: depsPanel },
+      { id: 'ratings', label: t('tab.ratings'), panel: ratingsPanel },
+      { id: 'objectives', label: t('tab.objectives'), panel: objectivesPanel }
     ],
-    { label: 'Process editor sections' }
+    { label: t('ed.tabsLabel') }
   );
 
   renderTitle();
@@ -620,9 +618,9 @@ export function renderEditor(container, route) {
     async canLeave() {
       if (!dirty) return true;
       const ok = await confirmDialog(
-        'Discard unsaved changes?',
-        'This process has errors, so your latest changes have not been saved. Leave and discard them?',
-        { confirmLabel: 'Discard changes', danger: true }
+        t('ed.discardTitle'),
+        t('ed.discardText'),
+        { confirmLabel: t('ed.discardBtn'), danger: true }
       );
       if (ok) {
         dirty = false;

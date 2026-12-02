@@ -109,6 +109,6 @@ describe('Demo validation', () => {
   test('organisation and settings valid; import schema valid', () => {
     assert.deepEqual(validateOrganization(state.organization).errors, []);
     assert.deepEqual(validateSettings(s).errors, []);
-    assert.deepEqual(validateImport(JSON.parse(JSON.stringify(state))), { ok: true, errors: [] });
+    assert.deepEqual(validateImport(JSON.parse(JSON.stringify(state))), { ok: true, errors: [], issues: [] });
   });
 });

@@ -1,7 +1,7 @@
 // Dependency summary: one table per dependency type.
 
-import { dependencySummary, formatHours } from '../engine.js';
-import { SPOF_LABEL } from '../constants.js';
+import { dependencySummary } from '../engine.js';
+import { t, fmtHours } from '../i18n/index.js';
 import { h, tierBadge, incompleteBadge } from './components.js';
 
 export function dependencySummaryView(state) {
@@ -9,9 +9,10 @@ export function dependencySummaryView(state) {
   const wrap = h('div', { class: 'dep-summary' });
   for (const type of summary) {
     const headingId = `dep-h-${type.key}`;
-    const section = h('section', { class: 'dep-type', 'aria-labelledby': headingId }, h('h3', { id: headingId }, type.label));
+    const label = t(`dep.${type.key}`);
+    const section = h('section', { class: 'dep-type', 'aria-labelledby': headingId }, h('h3', { id: headingId }, label));
     if (!type.rows.length) {
-      section.append(h('p', { class: 'muted' }, `No ${type.label.toLowerCase()} recorded.`));
+      section.append(h('p', { class: 'muted' }, t('deps.none', { type: label })));
     } else {
       section.append(
         h(
@@ -20,11 +21,11 @@ export function dependencySummaryView(state) {
           h(
             'table',
             { class: 'data-table responsive-table dep-table' },
-            h('caption', { class: 'visually-hidden' }, `${type.label} dependencies`),
+            h('caption', { class: 'visually-hidden' }, t('deps.caption', { type: label })),
             h(
               'thead',
               {},
-              h('tr', {}, ['Dependency', 'Dependent processes', 'Highest tier supported', 'Required resource recovery time', 'Processes'].map((t) => h('th', { scope: 'col' }, t)))
+              h('tr', {}, ['deps.col.dependency', 'deps.col.count', 'deps.col.tier', 'deps.col.rto', 'deps.col.processes'].map((k) => h('th', { scope: 'col' }, t(k))))
             ),
             h(
               'tbody',
@@ -33,17 +34,17 @@ export function dependencySummaryView(state) {
                 h(
                   'tr',
                   {},
-                  h('td', { 'data-label': 'Dependency', class: 'card-title' }, h('div', { class: 'dep-name' }, h('strong', {}, r.name), r.spof ? h('span', { class: 'badge badge-spof' }, SPOF_LABEL) : null)),
-                  h('td', { 'data-label': 'Dependent processes', class: 'num' }, String(r.count)),
-                  h('td', { 'data-label': 'Highest tier supported' }, r.highestTier ? tierBadge(r.highestTier) : '–'),
-                  h('td', { 'data-label': 'Required resource recovery time' }, r.minRto === null ? '–' : formatHours(r.minRto)),
+                  h('td', { 'data-label': t('deps.col.dependency'), class: 'card-title' }, h('div', { class: 'dep-name' }, h('strong', { dir: 'auto' }, r.name), r.spof ? h('span', { class: 'badge badge-spof' }, t('spof')) : null)),
+                  h('td', { 'data-label': t('deps.col.count'), class: 'num' }, String(r.count)),
+                  h('td', { 'data-label': t('deps.col.tier') }, r.highestTier ? tierBadge(r.highestTier) : '–'),
+                  h('td', { 'data-label': t('deps.col.rto') }, r.minRto === null ? '–' : fmtHours(r.minRto)),
                   h(
                     'td',
-                    { 'data-label': 'Processes' },
+                    { 'data-label': t('deps.col.processes') },
                     h(
                       'ul',
                       { class: 'dep-list' },
-                      r.processes.map((p) => h('li', {}, h('a', { href: `#/processes/${encodeURIComponent(p.id)}` }, p.name), p.complete ? null : [' ', incompleteBadge()]))
+                      r.processes.map((p) => h('li', {}, h('a', { href: `#/processes/${encodeURIComponent(p.id)}`, dir: 'auto' }, p.name), p.complete ? null : [' ', incompleteBadge()]))
                     )
                   )
                 )
