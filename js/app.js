@@ -3,7 +3,11 @@
 
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus } from './store.js';
 import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
-import { exportJson } from './actions.js';
+import { exportJson, sampleActive, setSample, clearSample, navigate } from './actions.js';
+import { buildDemoData } from './demo.js';
+import { todayISO } from './storage.js';
+import { replaceState, flushSave, getState } from './store.js';
+import { HERO_KEY } from './ui/dashboard.js';
 import { routerState, parseRoute, currentRoute } from './router.js';
 import { t, getLang, setLang, loadLang, applyDocumentLang, isRtl } from './i18n/index.js';
 import { renderDashboard } from './ui/dashboard.js';
@@ -106,6 +110,26 @@ function buildShell() {
         h('a', { href: '#/dashboard', class: 'brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'BIA'), h('span', { class: 'brand-name' }, t('app.name'))),
         statusEl,
         langSwitch(),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'help-btn',
+            'aria-label': t('hero.show'),
+            title: t('hero.show'),
+            onclick: () => {
+              try {
+                window.localStorage.removeItem(HERO_KEY);
+              } catch (e) {
+                /* ignore */
+              }
+              if (current.key === 'dashboard') renderRoute(currentRoute(), { focus: false });
+              else navigate('#/dashboard');
+              setTimeout(() => document.getElementById('hero-title')?.focus(), 50);
+            }
+          },
+          '?'
+        ),
         navToggle,
         h('nav', { 'aria-label': t('nav.label'), class: 'site-nav' }, navList)
       )
@@ -136,6 +160,19 @@ function buildShell() {
   const setH = () => document.documentElement.style.setProperty('--header-h', `${header.offsetHeight}px`);
   setH();
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(setH).observe(header);
+}
+
+function sampleBanner() {
+  const org = getState().organization;
+  if (!sampleActive() || org.name !== 'Najd Horizon Logistics Co.') return;
+  showBanner('sample', {
+    kind: 'info',
+    text: t('sample.text'),
+    actions: [
+      { label: t('sample.clear'), onClick: clearSample, primary: true },
+      { label: t('common.dismiss'), onClick: () => setSample(false) }
+    ]
+  });
 }
 
 function storageBanner() {
@@ -229,6 +266,7 @@ async function switchLanguage(code) {
   current.view = null;
   buildShell();
   renderRoute(currentRoute(), { focus: false });
+  sampleBanner();
   const pressed = root.querySelector(`.lang-btn[lang="${code}"]`);
   if (pressed) pressed.focus();
 }
@@ -237,7 +275,13 @@ async function start() {
   root = document.getElementById('app');
   loadLang();
   applyDocumentLang();
-  initStore();
+  const loaded = initStore();
+  if (loaded.fresh) {
+    // Very first visit (empty storage): show a finished sample BIA straight away.
+    replaceState(buildDemoData(todayISO()));
+    flushSave();
+    setSample(true);
+  }
   await ensureFont();
   applyChartDefaults();
   buildShell();
@@ -280,8 +324,11 @@ async function start() {
     }
   });
 
+  window.addEventListener('bia:data-replaced', () => setSample(false));
+
   routerState.hash = location.hash || '#/dashboard';
   renderRoute(parseRoute(routerState.hash), { focus: false });
+  sampleBanner();
   maybeAutoStartTour();
 }
 

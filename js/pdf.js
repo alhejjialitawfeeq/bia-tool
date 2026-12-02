@@ -5,6 +5,7 @@ import { rankProcesses, computeMetrics, validateProcess, dependencySummary, form
 import { impactChartConfig, doughnutConfig, renderOffscreen, tierCounts } from './ui/charts.js';
 import { downloadBlob, todayISO } from './storage.js';
 import { translator } from './i18n/index.js';
+import { keyFindings, findingText } from './findings.js';
 
 // The report is always English: standard jsPDF fonts cannot render Arabic script.
 const EN = translator('en');
@@ -194,6 +195,27 @@ export async function generatePdf(state) {
     doc.text(pdfText(v), M + 45, y);
     y += 9;
   }
+
+  // ------------------------------------------------------------ Executive summary
+  doc.addPage();
+  y = M;
+  heading('Executive summary');
+  para('Key findings, generated from the ratings and dependencies in this assessment:', { color: MUTED });
+  const findings = keyFindings(state).map((f) => findingText(f, EN));
+  if (findings.length) bullets(findings, 10.5);
+  else para('No processes have been assessed yet.');
+  if (ranked.length) {
+    heading('Recovery priorities', 2);
+    table({
+      head: [['Rank', 'Process', 'MTPD', 'Target RTO', 'Tier']],
+      body: ranked.map((e) => [String(e.rank), e.process.name, formatMtpd(e.metrics, buckets), `${formatHours(e.metrics.effectiveRto)} ${e.metrics.rtoSource}`, tierInfo(e.metrics.tier).label]),
+      columnStyles: { 0: { halign: 'center', cellWidth: 12 }, 2: { cellWidth: 20, halign: 'center' }, 3: { cellWidth: 24, halign: 'center' }, 4: { cellWidth: 26 } },
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 4) tierCellStyle(data, ranked[data.row.index].metrics.tier);
+      }
+    });
+  }
+  para('MTPD: Maximum Tolerable Period of Disruption. RTO: Recovery Time Objective (S = suggested, O = override). Tier: T1 Critical <= 4h, T2 High <= 24h, T3 Medium <= 1 week, T4 Low > 1 week.', { size: 8.5, color: MUTED });
 
   // ------------------------------------------------------------ Scope & Context
   doc.addPage();

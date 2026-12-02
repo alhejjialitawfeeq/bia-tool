@@ -154,9 +154,9 @@ export function showBanner(id, { kind = 'error', text, actions = [] }) {
   b = h(
     'div',
     { class: `banner banner-${kind}`, id: `banner-${id}`, role: kind === 'error' ? 'alert' : 'status' },
-    icon(kind === 'error' ? 'error' : 'warning'),
+    kind === 'info' ? null : icon(kind === 'error' ? 'error' : 'warning'),
     h('p', {}, text),
-    h('div', { class: 'banner-actions' }, actions.map((a) => h('button', { type: 'button', class: 'btn btn-small', onclick: a.onClick }, a.label)))
+    h('div', { class: 'banner-actions' }, actions.map((a) => h('button', { type: 'button', class: `btn btn-small${a.primary ? ' btn-primary' : ''}`, onclick: a.onClick }, a.label)))
   );
   host.append(b);
 }
@@ -435,4 +435,134 @@ export function emptyState({ title, text, actions = [] }) {
 
 export function pageHeader(title, ...actions) {
   return h('div', { class: 'page-header' }, h('h1', { tabindex: '-1', id: 'page-title' }, title), actions.length ? h('div', { class: 'button-row' }, actions) : null);
+}
+
+
+// ---------------------------------------------------------------------------
+// Info toggletip: a small "i" button that shows a one-line plain definition.
+// ---------------------------------------------------------------------------
+
+const TERM_LABEL = { mtpd: 'col.mtpd', rto: 'col.rto', rpo: 'col.rpo', tier: 'col.tier', mbco: 'term.mbcoShort' };
+
+export function infoTip(term) {
+  const id = nextId('tip');
+  const pop = h('span', { class: 'info-pop', id, role: 'status', hidden: true });
+  const btn = h(
+    'button',
+    {
+      type: 'button',
+      class: 'info-tip',
+      'aria-label': t('info.what', { term: t(TERM_LABEL[term]) }),
+      'aria-expanded': 'false',
+      'aria-controls': id,
+      title: t(`term.${term}`)
+    },
+    'i'
+  );
+  const close = () => {
+    pop.hidden = true;
+    pop.textContent = '';
+    btn.setAttribute('aria-expanded', 'false');
+  };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (!pop.hidden) return close();
+    // Setting text after un-hiding makes screen readers announce it.
+    pop.hidden = false;
+    pop.textContent = t(`term.${term}`);
+    btn.setAttribute('aria-expanded', 'true');
+  });
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !pop.hidden) {
+      e.stopPropagation();
+      close();
+    }
+  });
+  btn.addEventListener('blur', () => setTimeout(close, 150));
+  return h('span', { class: 'info-wrap' }, btn, pop);
+}
+
+// ---------------------------------------------------------------------------
+// Menu button (e.g. "Data ▾"): arrow keys, Esc and outside click close it.
+// ---------------------------------------------------------------------------
+
+export function menuButton(label, items, { cls = '' } = {}) {
+  const menuId = nextId('menu');
+  const btn = h('button', { type: 'button', class: `btn ${cls}`.trim(), 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': menuId }, label, h('span', { 'aria-hidden': 'true', class: 'caret' }, ' ▾'));
+  const menu = h('ul', { class: 'menu', id: menuId, role: 'menu', hidden: true });
+  const entries = items.filter(Boolean).map((it) =>
+    h(
+      'li',
+      { role: 'none' },
+      h(
+        'button',
+        {
+          type: 'button',
+          role: 'menuitem',
+          tabindex: '-1',
+          class: 'menu-item',
+          onclick: () => {
+            close(false);
+            it.onClick();
+          }
+        },
+        it.label
+      )
+    )
+  );
+  menu.append(...entries);
+  const buttons = () => [...menu.querySelectorAll('[role="menuitem"]')];
+  function open(focusIndex = 0) {
+    menu.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    const b = buttons();
+    (b[(focusIndex + b.length) % b.length] || b[0]).focus();
+    setTimeout(() => document.addEventListener('click', outside), 0);
+  }
+  function close(focusBtn = true) {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('click', outside);
+    if (focusBtn) btn.focus();
+  }
+  function outside(e) {
+    if (!wrap.contains(e.target)) close(false);
+  }
+  btn.addEventListener('click', () => (menu.hidden ? open(0) : close()));
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      open(0);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      open(-1);
+    }
+  });
+  menu.addEventListener('keydown', (e) => {
+    const b = buttons();
+    const i = b.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      b[(i + 1) % b.length].focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      b[(i - 1 + b.length) % b.length].focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      b[0].focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      b[b.length - 1].focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    } else if (e.key === 'Tab') {
+      close(false);
+    }
+  });
+  const wrap = h('div', { class: 'menu-wrap' }, btn, menu);
+  return wrap;
 }

@@ -104,7 +104,7 @@ export function loadState() {
   } catch (e) {
     return { state: createInitialState(todayISO()), error: 'unavailable' };
   }
-  if (!text) return { state: createInitialState(todayISO()), error: null };
+  if (!text) return { state: createInitialState(todayISO()), error: null, fresh: true };
   const parsed = parseImportText(text);
   if (!parsed.ok) return { state: createInitialState(todayISO()), error: 'corrupt', details: parsed.errors };
   return { state: parsed.state, error: null };

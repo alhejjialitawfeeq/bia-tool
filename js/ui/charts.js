@@ -67,6 +67,21 @@ const markersPlugin = {
   }
 };
 
+const LINE_OFFSETS = [-0.12, -0.07, -0.025, 0.025, 0.07, 0.12];
+
+/**
+ * Legend click isolates a category (shows only that line); clicking the same
+ * category again shows all lines.
+ */
+function isolateCategory(_e, item, legend) {
+  const chart = legend.chart;
+  const idx = item.datasetIndex;
+  const visible = chart.data.datasets.map((_, i) => chart.isDatasetVisible(i));
+  const onlyThis = visible.every((v, i) => (i === idx ? v : !v));
+  chart.data.datasets.forEach((_, i) => chart.setDatasetVisibility(i, onlyThis || i === idx));
+  chart.update();
+}
+
 export function impactChartConfig(process, settings, { animate = true, responsive = true, legend = true, tr = cur() } = {}) {
   const m = computeMetrics(process, settings);
   const labels = settings.buckets.map((b) => tr.hours(b));
@@ -76,9 +91,12 @@ export function impactChartConfig(process, settings, { animate = true, responsiv
     type: 'line',
     data: {
       labels,
-      datasets: CATEGORIES.map((c) => ({
+      datasets: CATEGORIES.map((c, i) => ({
         label: tr(`cat.${c.key}`),
-        data: process.ratings[c.key].map((v) => (v > 0 ? v : null)),
+        // A small vertical offset per category keeps overlapping lines visible;
+        // tooltips and the data table show the exact rating.
+        data: process.ratings[c.key].map((v) => (v > 0 ? v + LINE_OFFSETS[i] : null)),
+        ratings: process.ratings[c.key],
         borderColor: CATEGORY_STYLES[c.key].color,
         backgroundColor: CATEGORY_STYLES[c.key].color,
         pointStyle: CATEGORY_STYLES[c.key].point,
@@ -101,17 +119,27 @@ export function impactChartConfig(process, settings, { animate = true, responsiv
         // RTL: time runs right-to-left and the value axis sits on the right.
         x: { reverse: rtl, title: { display: true, text: tr('chart.x'), font }, ticks: { font }, grid: { color: '#EEF0F3' } },
         y: {
-          min: 1,
-          max: 5,
+          min: 0.8,
+          max: 5.2,
           position: rtl ? 'right' : 'left',
-          ticks: { stepSize: 1, precision: 0, font },
+          afterBuildTicks: (axis) => {
+            axis.ticks = [1, 2, 3, 4, 5].map((value) => ({ value }));
+          },
+          ticks: { font },
           title: { display: true, text: tr('chart.y'), font },
           grid: { color: '#EEF0F3' }
         }
       },
       plugins: {
-        legend: { display: legend, position: 'bottom', rtl, textDirection: rtl ? 'rtl' : 'ltr', labels: { usePointStyle: true, boxWidth: 10, font } },
-        tooltip: { enabled: responsive, rtl, textDirection: rtl ? 'rtl' : 'ltr', titleFont: font, bodyFont: font },
+        legend: { display: legend, position: 'bottom', rtl, textDirection: rtl ? 'rtl' : 'ltr', labels: { usePointStyle: true, boxWidth: 10, font }, onClick: isolateCategory },
+        tooltip: {
+          enabled: responsive,
+          rtl,
+          textDirection: rtl ? 'rtl' : 'ltr',
+          titleFont: font,
+          bodyFont: font,
+          callbacks: { label: (ctx) => `${ctx.dataset.label}: ${ctx.dataset.ratings[ctx.dataIndex]}` }
+        },
         biaMarkers: {
           rtl,
           threshold: settings.threshold,

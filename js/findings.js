@@ -1,0 +1,87 @@
+// Plain-language findings and explanations generated from the data.
+// PURE module: structured findings + text through a translator (UI language or English for the PDF).
+
+import { rankProcesses, computeMetrics, validateProcess, dependencySummary } from './engine.js';
+import { CATEGORY_KEYS } from './constants.js';
+
+/** Structured key findings for the current state. */
+export function keyFindings(state) {
+  const s = state.settings;
+  const { ranked, incomplete } = rankProcesses(state.processes, s);
+  const out = [];
+  if (!state.processes.length) return out;
+  if (ranked.length) {
+    const top = ranked[0];
+    out.push({ type: 'first', name: top.process.name, mtpdHours: top.metrics.mtpdHours, beyond: top.metrics.beyondHorizon, rtoHours: top.metrics.effectiveRto });
+  }
+  const shared = dependencySummary(state.processes, s)
+    .flatMap((type) => type.rows.filter((r) => r.shared).map((r) => ({ name: r.name, count: r.count, spof: r.spof, possible: r.possibleSpof })))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  if (shared.length) out.push({ type: 'shared', items: shared });
+  if (ranked.length) {
+    const counts = [0, 0, 0, 0];
+    for (const e of ranked) counts[e.metrics.tier - 1] += 1;
+    out.push({ type: 'tiers', counts });
+  }
+  if (incomplete.length) out.push({ type: 'incomplete', n: incomplete.length });
+  const withIssues = state.processes.filter((p) => {
+    const v = validateProcess(p, state);
+    return v.warnings.length || v.errors.length;
+  }).length;
+  out.push({ type: 'warnings', n: withIssues });
+  return out;
+}
+
+function joinList(items, tr) {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(tr('list.sep'))}${tr('list.and')}${items[items.length - 1]}`;
+}
+
+/** Sentence for one finding. tr = translator(lang). */
+export function findingText(f, tr) {
+  switch (f.type) {
+    case 'first':
+      return f.beyond
+        ? tr('find.firstBeyond', { name: f.name, rto: tr.hours(f.rtoHours) })
+        : tr('find.first', { name: f.name, mtpd: tr.hours(f.mtpdHours), rto: tr.hours(f.rtoHours) });
+    case 'shared': {
+      const items = f.items.map((i) => tr('find.sharedItem', { name: i.name, n: i.count }));
+      return tr(f.items.length === 1 ? 'find.shared.one' : 'find.shared.other', { n: f.items.length, list: joinList(items, tr) });
+    }
+    case 'tiers': {
+      const parts = f.counts.map((n, i) => tr(`find.tier${i + 1}`, { n }));
+      return tr('find.tiers', { list: joinList(parts, tr) });
+    }
+    case 'incomplete':
+      return tr(f.n === 1 ? 'find.incomplete.one' : 'find.incomplete.other', { n: f.n });
+    case 'warnings':
+      return f.n ? tr(f.n === 1 ? 'find.warnings.one' : 'find.warnings.other', { n: f.n }) : tr('find.noWarnings');
+    default:
+      return '';
+  }
+}
+
+/**
+ * Why a process got its tier, e.g. "Tier 1 because Operational impact reaches 4 (Major)
+ * at 4h → MTPD 4h; suggested RTO is the previous step (1h)."
+ */
+export function tierExplanation(process, settings, tr) {
+  const m = computeMetrics(process, settings);
+  if (!m.complete) return null;
+  const last = settings.buckets[settings.buckets.length - 1];
+  if (m.beyondHorizon) {
+    return tr('why.beyond', { tier: m.tier, t: settings.threshold, last: tr.hours(last), rto: tr.hours(m.suggestedRto) });
+  }
+  const b = m.mtpdIndex;
+  const cats = CATEGORY_KEYS.filter((k) => process.ratings[k][b] >= settings.threshold);
+  const parts = cats.map((k) => tr('why.cat', { cat: tr(`cat.${k}`), v: process.ratings[k][b], label: tr(`scale.${process.ratings[k][b]}`) }));
+  const rtoKey = b === 0 ? 'why.rtoHalf' : 'why.rtoPrev';
+  const base = tr('why.main', {
+    tier: m.tier,
+    cats: joinList(parts, tr),
+    at: tr.hours(m.mtpdHours),
+    mtpd: tr.hours(m.mtpdHours),
+    rto: tr(rtoKey, { rto: tr.hours(m.suggestedRto) })
+  });
+  return m.rtoSource === 'O' ? `${base} ${tr('why.override', { rto: tr.hours(m.effectiveRto) })}` : base;
+}

@@ -15,6 +15,9 @@ import {
   knownTags,
   compareNames
 } from '../engine.js';
+import { infoTip } from './components.js';
+import { tierExplanation } from '../findings.js';
+import { translator, getLang } from '../i18n/index.js';
 import { h, clear, tabs, tagInput, tierBadge, incompleteBadge, issueCounts, confirmDialog, icon, visuallyHidden, toast, nextId } from './components.js';
 import { impactChart } from './charts.js';
 import { newId, duplicateProcess, deleteProcess } from './processes.js';
@@ -187,6 +190,7 @@ export function renderEditor(container, route) {
 
   const summary = h('section', { class: 'editor-summary', 'aria-label': t('ed.liveResults') });
   const validationBox = h('section', { class: 'validation-summary', 'aria-live': 'polite', 'aria-label': t('ed.validation') });
+  const whyEl = h('p', { class: 'why-tier', hidden: true });
 
   // -------------------------------------------------------------------------
   // Field helpers
@@ -198,7 +202,7 @@ export function renderEditor(container, route) {
     return el;
   }
 
-  function textField({ field, label, required = false, multiline = false, list = null, hint = null, inputmode = null, onInput }) {
+  function textField({ field, label, required = false, multiline = false, list = null, hint = null, inputmode = null, onInput, tip = null }) {
     const id = `f-${field}`;
     const hintId = hint ? `${id}-hint` : null;
     const value = draft[field] === null || draft[field] === undefined ? '' : String(draft[field]);
@@ -225,7 +229,9 @@ export function renderEditor(container, route) {
     return h(
       'div',
       { class: 'field' },
-      h('label', { for: id }, label, required ? h('span', { class: 'req', 'aria-hidden': 'true' }, ' *') : null),
+      tip
+        ? h('div', { class: 'label-row' }, h('label', { for: id }, label, required ? h('span', { class: 'req', 'aria-hidden': 'true' }, ' *') : null), infoTip(tip))
+        : h('label', { for: id }, label, required ? h('span', { class: 'req', 'aria-hidden': 'true' }, ' *') : null),
       input,
       hint ? h('p', { class: 'hint', id: hintId }, hint) : null,
       msgEl(field)
@@ -486,6 +492,7 @@ export function renderEditor(container, route) {
     textField({
       field: 'rtoOverride',
       label: t('f.rtoOverride'),
+      tip: 'rto',
       inputmode: 'decimal',
       hint: t('f.rtoHint'),
       onInput: (v) => (draft.rtoOverride = parseHoursInput(v))
@@ -493,6 +500,7 @@ export function renderEditor(container, route) {
     textField({
       field: 'rpoHours',
       label: t('f.rpo'),
+      tip: 'rpo',
       inputmode: 'decimal',
       hint: t('f.rpoHint'),
       onInput: (v) => (draft.rpoHours = parseHoursInput(v))
@@ -503,6 +511,7 @@ export function renderEditor(container, route) {
       textField({
         field: 'mbco',
         label: t('f.mbco'),
+        tip: 'mbco',
         multiline: true,
         hint: t('f.mbcoHint')
       })
@@ -531,20 +540,27 @@ export function renderEditor(container, route) {
 
     // Sticky summary
     clear(summary);
-    const item = (label, value) => h('div', { class: 'summary-item' }, h('span', { class: 'summary-label' }, label), h('span', { class: 'summary-value' }, value));
+    const item = (label, value, tip = null) => h('div', { class: 'summary-item' }, h('span', { class: 'summary-label' }, label, tip ? infoTip(tip) : null), h('span', { class: 'summary-value' }, value));
     summary.append(
       item(t('ed.status'), m.complete ? t('common.complete') : incompleteBadge()),
-      item(t('col.mtpd'), tMtpd(m, s.buckets)),
+      item(t('col.mtpd'), tMtpd(m, s.buckets), 'mtpd'),
       item(
         t('col.rto'),
         m.complete
           ? h('span', {}, fmtHours(m.effectiveRto), ' ', h('span', { class: `rto-tag rto-${m.rtoSource}`, 'aria-hidden': 'true' }, t(`rto.${m.rtoSource}`)), visuallyHidden(` (${t(m.rtoSource === 'O' ? 'rto.override' : 'rto.suggested')})`))
-          : t('common.incomplete')
+          : t('common.incomplete'),
+        'rto'
       ),
-      item(t('col.tier'), m.complete ? tierBadge(m.tier) : t('common.incomplete')),
+      item(t('col.tier'), m.complete ? tierBadge(m.tier) : t('common.incomplete'), 'tier'),
       item(t('ed.checks'), issueCounts(v.errors.length, v.warnings.length))
     );
     if (m.complete && m.beyondHorizon) summary.append(h('p', { class: 'summary-note' }, icon('warning'), t('ed.beyond')));
+
+    // "Why this tier?"
+    const why = tierExplanation(draft, s, translator(getLang()));
+    clear(whyEl);
+    whyEl.hidden = !why;
+    if (why) whyEl.append(h('strong', {}, t('why.title')), ' ', h('span', { dir: 'auto' }, why));
 
     // Validation summary
     clear(validationBox);
@@ -622,7 +638,7 @@ export function renderEditor(container, route) {
   renderTitle();
   renderHeaderActions();
   buildGrid();
-  container.append(header, summary, validationBox, tabsApi.root);
+  container.append(header, summary, whyEl, validationBox, tabsApi.root);
   // A stored process can have errors (e.g. after T changed): show it at once.
   const initial = validateProcess(draft, ctxState());
   if (committed && initial.errors.length) setDraftStatus(initial.errors.length);

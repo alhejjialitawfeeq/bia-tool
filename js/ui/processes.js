@@ -5,6 +5,7 @@ import { getState, update } from '../store.js';
 import { rankProcesses, validateProcess, copyName, compareNames } from '../engine.js';
 import { t, fmtHours, tMtpd } from '../i18n/index.js';
 import { TIERS } from '../constants.js';
+import { infoTip } from './components.js';
 import { h, clear, tierBadge, incompleteBadge, issueCounts, confirmDialog, toast, emptyState, pageHeader, visuallyHidden, nextId } from './components.js';
 import { addProcess, loadDemo } from '../actions.js';
 
@@ -146,7 +147,8 @@ function prioritizedTable(entries, state) {
             },
             t(c.label),
             h('span', { class: 'sort-ind', 'aria-hidden': 'true' }, active ? (ui.sortDir === 'ascending' ? '▲' : '▼') : '↕')
-          )
+          ),
+          ['mtpd', 'rto', 'rpo', 'tier'].includes(c.key) ? infoTip(c.key) : null
         );
       }),
       h('th', { scope: 'col' }, t('col.actions'))

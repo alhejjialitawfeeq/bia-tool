@@ -523,7 +523,9 @@ export function dependencySummary(processes, settings) {
         highestTier,
         minRto,
         tier12Count,
-        spof: tier12Count >= 2
+        shared: tier12Count >= 2,
+        spof: tier12Count >= 2,
+        possibleSpof: false
       };
     });
 

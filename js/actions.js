@@ -3,7 +3,7 @@
 import { getState, replaceState, resetState, flushSave } from './store.js';
 import { buildDemoData } from './demo.js';
 import { exportJSON, parseImportText, readFileText, todayISO, clearStorage } from './storage.js';
-import { h, confirmDialog, messageDialog, toast } from './ui/components.js';
+import { h, confirmDialog, messageDialog, toast, menuButton, hideBanner } from './ui/components.js';
 import { t, tIssue, getLang } from './i18n/index.js';
 
 function hasData(state) {
@@ -116,14 +116,52 @@ export function addProcess() {
   navigate('#/processes/new');
 }
 
-/** Toolbar of data actions (used on Dashboard and Settings). */
+/** Toolbar: "Data ▾" menu (demo, JSON import/export) and the primary Export PDF button. */
 export function dataActions({ includeDemo = true } = {}) {
   return [
-    includeDemo ? h('button', { type: 'button', class: 'btn', onclick: loadDemo }, t('act.loadDemo')) : null,
-    h('button', { type: 'button', class: 'btn', onclick: importJson }, t('act.importJson')),
-    h('button', { type: 'button', class: 'btn', onclick: exportJson }, t('act.exportJson')),
+    menuButton(t('menu.data'), [
+      includeDemo ? { label: t('act.loadDemo'), onClick: loadDemo } : null,
+      { label: t('act.importJson'), onClick: importJson },
+      { label: t('act.exportJson'), onClick: exportJson }
+    ]),
     h('button', { type: 'button', class: 'btn btn-primary', onclick: exportPdf, 'aria-describedby': getLang() === 'ar' ? 'pdf-note' : null }, t('act.exportPdf'))
   ];
+}
+
+// ---------------------------------------------------------------------------
+// Sample company shown on the very first visit
+// ---------------------------------------------------------------------------
+
+export const SAMPLE_KEY = 'bia-tool-sample';
+
+export function sampleActive() {
+  try {
+    return window.localStorage.getItem(SAMPLE_KEY) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+export function setSample(on) {
+  try {
+    window.localStorage.setItem(SAMPLE_KEY, on ? '1' : '0');
+  } catch (e) {
+    /* ignore */
+  }
+  if (!on) hideBanner('sample');
+}
+
+/** "Clear it and start your own BIA": removes the sample after a confirmation. */
+export async function clearSample() {
+  const ok = await confirmDialog(t('sample.confirmTitle'), t('sample.confirmText'), { confirmLabel: t('sample.confirmBtn'), danger: true });
+  if (!ok) return;
+  window.dispatchEvent(new CustomEvent('bia:data-replaced'));
+  clearStorage();
+  resetState();
+  flushSave();
+  setSample(false);
+  toast(t('sample.cleared'));
+  navigate('#/organization');
 }
 
 /** Shown in the Arabic UI next to Export PDF: the report is always in English. */

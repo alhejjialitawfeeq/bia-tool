@@ -5,12 +5,67 @@ import { getState } from '../store.js';
 import { TIERS, HEAT_COLORS } from '../constants.js';
 import { rankProcesses, contrastText } from '../engine.js';
 import { t, fmtHours } from '../i18n/index.js';
-import { h, clear, emptyState, pageHeader, tierBadge, nextId } from './components.js';
+import { h, clear, emptyState, pageHeader, tierBadge, nextId, contactLinks, infoTip } from './components.js';
+import { keyFindings, findingText } from '../findings.js';
+import { translator, getLang } from '../i18n/index.js';
+import { startTour } from './tour.js';
 import { doughnutChart, tierCounts, impactChart } from './charts.js';
 import { dependencySummaryView, watchOutsView } from './dependencies.js';
 import { dataActions, addProcess, loadDemo, pdfNote } from '../actions.js';
 
 let selectedProcessId = null;
+
+export const HERO_KEY = 'bia-tool-hero-hidden';
+
+function heroHidden() {
+  try {
+    return window.localStorage.getItem(HERO_KEY) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+/** Dismissible intro card; the "?" button in the header shows it again. */
+function heroCard(onHide) {
+  return h(
+    'section',
+    { class: 'card hero', 'aria-labelledby': 'hero-title' },
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'hero-close',
+        'aria-label': t('hero.hide'),
+        title: t('hero.hide'),
+        onclick: () => {
+          try {
+            window.localStorage.setItem(HERO_KEY, '1');
+          } catch (e) {
+            /* ignore */
+          }
+          onHide();
+        }
+      },
+      '×'
+    ),
+    h('h2', { id: 'hero-title', tabindex: '-1' }, t('hero.title')),
+    h('p', { class: 'hero-text' }, t('hero.text')),
+    h('div', { class: 'hero-actions' }, contactLinks(['linkedin', 'portfolio']), h('button', { type: 'button', class: 'btn', onclick: () => startTour() }, t('hero.tour')))
+  );
+}
+
+/** Plain-language findings generated from the data (update on every render). */
+export function findingsCard(state) {
+  const tr = translator(getLang());
+  const items = keyFindings(state).map((f) => findingText(f, tr));
+  if (!items.length) return null;
+  return h(
+    'section',
+    { class: 'card findings', 'aria-labelledby': 'd-find' },
+    h('h2', { id: 'd-find' }, t('find.title')),
+    h('ul', { class: 'findings-list' }, items.map((x) => h('li', {}, x)))
+  );
+}
 
 function kpi(label, value, extraClass = '') {
   return h('div', { class: `kpi ${extraClass}` }, h('p', { class: 'kpi-label' }, label), h('p', { class: 'kpi-value' }, String(value)));
@@ -60,6 +115,13 @@ export function renderDashboard(container) {
   const handles = [];
   const org = state.organization;
   container.append(pageHeader(t('title.dashboard'), ...dataActions()));
+  if (!heroHidden()) {
+    const hero = heroCard(() => {
+      hero.remove();
+      document.getElementById('page-title')?.focus();
+    });
+    container.append(hero);
+  }
   const note = pdfNote();
   if (note) container.append(note);
 
@@ -113,6 +175,9 @@ export function renderDashboard(container) {
     )
   );
 
+  const findings = findingsCard(state);
+  if (findings) container.append(findings);
+
   if (!ranked.length) {
     const empty = () => emptyState({ title: t('proc.rateToSee'), text: t('dash.resultsEmptyText'), actions: [h('a', { class: 'btn btn-primary', href: '#/processes' }, t('dash.goProcesses'))] });
     container.append(h('section', { class: 'card', 'aria-labelledby': 'd-res' }, h('h2', { id: 'd-res' }, t('dash.results')), empty()));
@@ -123,7 +188,7 @@ export function renderDashboard(container) {
       h(
         'div',
         { class: 'grid-2' },
-        h('section', { class: 'card', 'aria-labelledby': 'd-tier' }, h('h2', { id: 'd-tier' }, t('dash.byTier')), doughnut.el, h('p', { class: 'hint' }, t('dash.completeOnly'))),
+        h('section', { class: 'card', 'aria-labelledby': 'd-tier' }, h('h2', { id: 'd-tier' }, t('dash.byTier'), ' ', infoTip('tier')), doughnut.el, h('p', { class: 'hint' }, t('dash.completeOnly'))),
         h(
           'section',
           { class: 'card', 'aria-labelledby': 'd-heat' },

@@ -10,7 +10,7 @@ export const TOUR_KEY = 'bia-tool-tour-seen';
 
 const STEPS = [
   { id: 'welcome' },
-  { id: 'demo', action: 'demo' },
+  { id: 'demo' },
   { id: 'processes' },
   { id: 'results' },
   { id: 'export' },

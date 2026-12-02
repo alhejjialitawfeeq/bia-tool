@@ -75,7 +75,7 @@ test('default descriptors display translated; edited ones as stored', () => {
 
 test('every literal key used in the code exists in both dictionaries', async () => {
   const { readFileSync, readdirSync } = await import('node:fs');
-  const files = ['js/app.js', 'js/actions.js', 'js/engine.js', ...readdirSync('js/ui').map((f) => `js/ui/${f}`)];
+  const files = ['js/app.js', 'js/actions.js', 'js/engine.js', 'js/findings.js', ...readdirSync('js/ui').map((f) => `js/ui/${f}`)];
   const used = new Set();
   for (const f of files) {
     const src = readFileSync(f, 'utf8');
