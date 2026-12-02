@@ -477,3 +477,6 @@ th[aria-sort="ascending"] .sort-ind, th[aria-sort="descending"] .sort-ind { colo
 .priority-list { margin: 0; padding-left: 1.5rem; display: grid; gap: 0.35rem; }
 .org-line { margin: 0; }
 .dep-type + .dep-type { margin-top: 1.25rem; }
+@media (max-width: 1023px) {
+  .responsive-table td > * { justify-self: start; }
+}
