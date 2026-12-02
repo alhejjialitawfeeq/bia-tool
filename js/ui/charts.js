@@ -119,11 +119,15 @@ export function impactChartSummary(process, settings) {
 
 function ratingsTable(process, settings) {
   return h(
-    'table',
+    'div',
     { class: 'visually-hidden' },
+    h(
+    'table',
+    {},
     h('caption', {}, `Impact ratings for ${process.name}`),
     h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Category'), settings.buckets.map((b) => h('th', { scope: 'col' }, formatHours(b))))),
     h('tbody', {}, CATEGORIES.map((c) => h('tr', {}, h('th', { scope: 'row' }, c.label), process.ratings[c.key].map((v) => h('td', {}, v ? String(v) : '–')))))
+    )
   );
 }
 
@@ -180,11 +184,15 @@ export function doughnutChart(counts) {
     { class: 'chart-figure' },
     h('div', { class: 'chart-box chart-doughnut' }, canvas),
     h(
-      'table',
+      'div',
       { class: 'visually-hidden' },
+      h(
+      'table',
+      {},
       h('caption', {}, 'Processes by tier'),
       h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Tier'), h('th', { scope: 'col' }, 'Processes'))),
       h('tbody', {}, TIERS.map((t, i) => h('tr', {}, h('th', { scope: 'row' }, t.label), h('td', {}, String(counts[i])))))
+      )
     )
   );
   let chart = null;
