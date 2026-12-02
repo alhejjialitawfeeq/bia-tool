@@ -251,6 +251,33 @@ export function renderProcesses(container) {
 
     const deptId = nextId('flt-dept');
     const tierId = nextId('flt-tier');
+    const sortId = nextId('sort-by');
+    const dirId = nextId('sort-dir');
+    const sortControls = h(
+      'div',
+      { class: 'sort-controls cards-only' },
+      h(
+        'div',
+        { class: 'field field-inline' },
+        h('label', { for: sortId }, t('proc.sortBy')),
+        h(
+          'select',
+          { id: sortId, onchange: (e) => { ui.sortKey = e.target.value; draw(); document.getElementById(sortId)?.focus(); } },
+          COLUMNS.map((c) => h('option', { value: c.key, selected: ui.sortKey === c.key }, t(c.label)))
+        )
+      ),
+      h(
+        'div',
+        { class: 'field field-inline' },
+        h('label', { for: dirId }, t('proc.sortDir')),
+        h(
+          'select',
+          { id: dirId, onchange: (e) => { ui.sortDir = e.target.value; draw(); document.getElementById(dirId)?.focus(); } },
+          h('option', { value: 'ascending', selected: ui.sortDir === 'ascending' }, t('proc.asc')),
+          h('option', { value: 'descending', selected: ui.sortDir === 'descending' }, t('proc.desc'))
+        )
+      )
+    );
     const filters = h(
       'div',
       { class: 'filters' },
@@ -292,7 +319,7 @@ export function renderProcesses(container) {
       );
     }
 
-    container.append(h('section', { class: 'card', 'aria-label': t('proc.filters') }, filters), rankedSection);
+    container.append(h('section', { class: 'card', 'aria-label': t('proc.filters') }, filters, ranked.length ? sortControls : null), rankedSection);
 
     if (incomplete.length) {
       container.append(

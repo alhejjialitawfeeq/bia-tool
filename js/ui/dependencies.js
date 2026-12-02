@@ -4,13 +4,54 @@ import { dependencySummary } from '../engine.js';
 import { t, fmtHours } from '../i18n/index.js';
 import { h, tierBadge, incompleteBadge } from './components.js';
 
+const isMobile = () => typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+
+/** Watch-outs: shared critical dependencies, listed above the detailed tables. */
+export function watchOutsView(state) {
+  const summary = dependencySummary(state.processes, state.settings);
+  const items = summary.flatMap((type) => type.rows.filter((r) => r.spof).map((r) => ({ type, r })));
+  const card = h('section', { class: 'card watch-outs', 'aria-labelledby': 'd-watch' }, h('h2', { id: 'd-watch' }, t('watch.title')));
+  if (!items.length) {
+    card.append(h('p', { class: 'muted' }, t('watch.none')));
+    return card;
+  }
+  card.append(
+    h(
+      'ul',
+      { class: 'watch-list' },
+      items.map(({ type, r }) =>
+        h(
+          'li',
+          {},
+          h('strong', { dir: 'auto' }, r.name),
+          ` (${t(`dep.${type.key}`)}): `,
+          t('watch.item', { n: r.tier12Count, rto: fmtHours(r.minRto) })
+        )
+      )
+    )
+  );
+  return card;
+}
+
+/** One collapsible section per dependency type (collapsed by default on small screens). */
 export function dependencySummaryView(state) {
   const summary = dependencySummary(state.processes, state.settings);
   const wrap = h('div', { class: 'dep-summary' });
+  const open = !isMobile();
   for (const type of summary) {
-    const headingId = `dep-h-${type.key}`;
     const label = t(`dep.${type.key}`);
-    const section = h('section', { class: 'dep-type', 'aria-labelledby': headingId }, h('h3', { id: headingId }, label));
+    const flagged = type.rows.filter((r) => r.spof).length;
+    const section = h(
+      'details',
+      { class: 'dep-type', open },
+      h(
+        'summary',
+        { class: 'dep-summary-head' },
+        h('span', { class: 'dep-type-name' }, label),
+        h('span', { class: 'dep-type-count' }, t('deps.count', { n: type.rows.length })),
+        flagged ? h('span', { class: 'badge badge-spof' }, t('deps.flagged', { n: flagged })) : null
+      )
+    );
     if (!type.rows.length) {
       section.append(h('p', { class: 'muted' }, t('deps.none', { type: label })));
     } else {

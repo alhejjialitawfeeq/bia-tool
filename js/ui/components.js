@@ -403,9 +403,21 @@ export function tabs(tabsDef, { initial, onSelect, label = t('tabs.label') } = {
       btns[i].tabIndex = on ? 0 : -1;
       panels.querySelector(`#panel-${t.id}`).hidden = !on;
       if (on && focus) btns[i].focus();
+      if (on && btns[i].isConnected && btns[i].scrollIntoView) btns[i].scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
+    updateFades();
     if (onSelect) onSelect(id);
   }
+
+  // Fade edges show that the tab strip scrolls (small screens).
+  function updateFades() {
+    const max = tablist.scrollWidth - tablist.clientWidth;
+    const pos = Math.abs(tablist.scrollLeft);
+    tablist.classList.toggle('fade-start', max > 2 && pos > 2);
+    tablist.classList.toggle('fade-end', max > 2 && pos < max - 2);
+  }
+  tablist.addEventListener('scroll', updateFades, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(updateFades).observe(tablist);
 
   select(initial || tabsDef[0].id);
   return { root: h('div', { class: 'tabs' }, tablist, panels), select, buttons: btns };

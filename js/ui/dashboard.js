@@ -7,7 +7,7 @@ import { rankProcesses, contrastText } from '../engine.js';
 import { t, fmtHours } from '../i18n/index.js';
 import { h, clear, emptyState, pageHeader, tierBadge, nextId } from './components.js';
 import { doughnutChart, tierCounts, impactChart } from './charts.js';
-import { dependencySummaryView } from './dependencies.js';
+import { dependencySummaryView, watchOutsView } from './dependencies.js';
 import { dataActions, addProcess, loadDemo, pdfNote } from '../actions.js';
 
 let selectedProcessId = null;
@@ -17,14 +17,14 @@ function kpi(label, value, extraClass = '') {
 }
 
 export function heatMap(ranked, buckets) {
-  return h(
+  const wrap = h(
     'div',
-    { class: 'table-wrap' },
+    { class: 'table-wrap scroll-region heat-scroll', role: 'region', tabindex: '0', 'aria-label': t('dash.heatRegion') },
     h(
       'table',
       { class: 'heatmap' },
       h('caption', { class: 'visually-hidden' }, t('dash.heatCaption')),
-      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, t('col.process')), buckets.map((b) => h('th', { scope: 'col' }, fmtHours(b))))),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col', class: 'sticky-col' }, t('col.process')), buckets.map((b) => h('th', { scope: 'col' }, fmtHours(b))))),
       h(
         'tbody',
         {},
@@ -32,7 +32,7 @@ export function heatMap(ranked, buckets) {
           h(
             'tr',
             {},
-            h('th', { scope: 'row', class: 'hm-name' }, h('span', { class: 'hm-rank' }, `${e.rank}.`), h('a', { href: `#/processes/${encodeURIComponent(e.process.id)}`, dir: 'auto' }, e.process.name)),
+            h('th', { scope: 'row', class: 'hm-name sticky-col' }, h('span', { class: 'hm-rank' }, `${e.rank}.`), h('a', { href: `#/processes/${encodeURIComponent(e.process.id)}`, dir: 'auto' }, e.process.name)),
             e.metrics.peaks.map((v, b) => {
               const isMtpd = e.metrics.mtpdIndex === b;
               const bg = HEAT_COLORS[v];
@@ -52,6 +52,7 @@ export function heatMap(ranked, buckets) {
       )
     )
   );
+  return [h('p', { class: 'scroll-hint', 'aria-hidden': 'true' }, t('dash.scrollHint')), wrap];
 }
 
 export function renderDashboard(container) {
@@ -189,6 +190,7 @@ export function renderDashboard(container) {
     );
   }
 
+  container.append(watchOutsView(state));
   container.append(
     h(
       'section',

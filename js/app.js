@@ -131,6 +131,11 @@ function buildShell() {
     h('div', { id: 'toast-region', class: 'toast-region', role: 'status', 'aria-live': 'polite' })
   );
   renderStatus(currentStatus());
+  // Sticky elements below the header (editor summary) use its real height.
+  const header = root.querySelector('.site-header');
+  const setH = () => document.documentElement.style.setProperty('--header-h', `${header.offsetHeight}px`);
+  setH();
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(setH).observe(header);
 }
 
 function storageBanner() {
