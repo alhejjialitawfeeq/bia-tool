@@ -2,19 +2,21 @@
 
 import { getState, update, setDraftStatus } from '../store.js';
 import { SECTORS, CURRENCY } from '../constants.js';
-import { validateOrganization } from '../engine.js';
+import { validateOrganization, APPROVAL_STATUSES } from '../engine.js';
+import { todayISO, defaultApproval } from '../storage.js';
 import { h, clear, icon, pageHeader, confirmDialog } from './components.js';
 import { t, tIssue } from '../i18n/index.js';
 
 export function renderOrganization(container) {
-  const draft = { ...getState().organization };
+  const org0 = getState().organization;
+  const draft = { ...org0, approval: { ...defaultApproval(org0.assessmentDate), ...(org0.approval || {}) } };
   let dirty = false;
   const msgs = {};
   const inputs = {};
   setDraftStatus(null);
 
   function changed() {
-    const v = validateOrganization(draft);
+    const v = validateOrganization(draft, todayISO());
     if (!v.errors.length) {
       dirty = false;
       setDraftStatus(null);
@@ -26,7 +28,9 @@ export function renderOrganization(container) {
     refresh(v);
   }
 
-  function refresh(v = validateOrganization(draft)) {
+  function refresh(v = validateOrganization(draft, todayISO())) {
+    clear(reviewMsg);
+    for (const w of v.warnings) reviewMsg.append(h('p', { class: 'field-warning' }, icon('warning'), tIssue(w)));
     for (const [field, el] of Object.entries(msgs)) {
       clear(el);
       const errs = v.errors.filter((e) => e.field === field);
@@ -81,6 +85,29 @@ export function renderOrganization(container) {
   }
 
   const summary = h('div', { class: 'org-summary', 'aria-live': 'polite' });
+  const reviewMsg = h('div', { class: 'field-msgs', id: 'ap-review-msg', 'aria-live': 'polite' });
+
+  /** Approval and version record fields (draft.approval.*). */
+  function apField(key, label, { type = 'text', options = null, hint = null, describedBy = null } = {}) {
+    const id = `ap-${key}`;
+    const desc = [hint ? `${id}-hint` : null, describedBy].filter(Boolean).join(' ') || null;
+    let input;
+    if (options) {
+      input = h('select', { id, 'aria-describedby': desc }, options.map((o) => h('option', { value: o, selected: draft.approval[key] === o }, t(`ap.status.${o}`))));
+      input.addEventListener('change', () => {
+        draft.approval[key] = input.value;
+        changed();
+      });
+    } else {
+      input = h('input', { id, type, dir: type === 'date' ? null : 'auto', autocomplete: 'off', 'aria-describedby': desc });
+      input.value = draft.approval[key] || '';
+      input.addEventListener('input', () => {
+        draft.approval[key] = input.value;
+        changed();
+      });
+    }
+    return h('div', { class: 'field' }, h('label', { for: id }, label), input, hint ? h('p', { class: 'hint', id: `${id}-hint` }, hint) : null);
+  }
 
   container.append(
     pageHeader(t('title.organization')),
@@ -99,6 +126,23 @@ export function renderOrganization(container) {
         field('assessmentDate', t('org.date'), { type: 'date' }),
         h('div', { class: 'field' }, h('span', { class: 'label', id: 'org-currency-label' }, t('org.currency')), h('p', { class: 'static-value', 'aria-labelledby': 'org-currency-label' }, t('org.currencyValue', { c: CURRENCY }))),
         field('scope', t('org.scope'), { multiline: true, hint: t('org.scopeHint') })
+      )
+    ),
+    h(
+      'section',
+      { class: 'card', 'aria-labelledby': 'ap-h' },
+      h('h2', { id: 'ap-h' }, t('ap.title')),
+      h('p', { class: 'muted' }, t('ap.intro')),
+      h(
+        'form',
+        { class: 'form-grid', onsubmit: (e) => e.preventDefault(), novalidate: true },
+        apField('version', t('ap.version')),
+        apField('status', t('ap.status'), { options: APPROVAL_STATUSES }),
+        apField('preparedBy', t('ap.preparedBy')),
+        apField('approvedBy', t('ap.approvedBy')),
+        apField('approverRole', t('ap.approverRole')),
+        apField('approvalDate', t('ap.approvalDate'), { type: 'date' }),
+        h('div', { class: 'field' }, apField('nextReviewDate', t('ap.nextReview'), { type: 'date', hint: t('ap.nextReviewHint'), describedBy: 'ap-review-msg' }), reviewMsg)
       )
     )
   );

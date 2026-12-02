@@ -33,6 +33,8 @@ const FIELD_TAB = {
   dependencies: 'dependencies',
   ratings: 'ratings',
   rtoOverride: 'objectives',
+  rtoReason: 'objectives',
+  rationale: 'ratings',
   rpoHours: 'objectives',
   mbco: 'objectives'
 };
@@ -51,8 +53,10 @@ function blankProcess(state) {
     description: '',
     ratings: emptyRatings(state.settings.buckets.length),
     rtoOverride: null,
+    rtoReason: '',
     rpoHours: null,
     mbco: '',
+    rationale: '',
     notes: '',
     createdAt: now,
     updatedAt: now,
@@ -423,6 +427,7 @@ export function renderEditor(container, route) {
     'div',
     {},
     h('p', { class: 'muted' }, t('ed.ratingsIntro')),
+    textField({ field: 'rationale', label: t('f.rationale'), multiline: true, hint: t('f.rationaleHint') }),
     descriptorTable(),
     h(
       'div',
@@ -497,6 +502,7 @@ export function renderEditor(container, route) {
       hint: t('f.rtoHint'),
       onInput: (v) => (draft.rtoOverride = parseHoursInput(v))
     }),
+    textField({ field: 'rtoReason', label: t('f.rtoReason'), hint: t('f.rtoReasonHint') }),
     textField({
       field: 'rpoHours',
       label: t('f.rpo'),

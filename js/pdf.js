@@ -1,7 +1,7 @@
 // PDF report (jsPDF + AutoTable, A4 portrait). Uses window.jspdf.jsPDF.
 
-import { CATEGORIES, SCALE, TIERS, HEAT_COLORS, DEPENDENCY_TYPES, DISCLAIMER, SPOF_LABEL, CITATIONS, CURRENCY } from './constants.js';
-import { rankProcesses, computeMetrics, validateProcess, dependencySummary, formatHours, formatMtpd, contrastText, tierInfo, slugify } from './engine.js';
+import { CATEGORIES, SCALE, TIERS, HEAT_COLORS, DEPENDENCY_TYPES, DISCLAIMER, SPOF_LABEL, SHARED_POSSIBLE_LABEL, SHARED_WORKAROUND_LABEL, CITATIONS, CURRENCY } from './constants.js';
+import { rankProcesses, computeMetrics, validateProcess, validateOrganization, dependencySummary, formatHours, formatMtpd, contrastText, tierInfo, slugify } from './engine.js';
 import { impactChartConfig, doughnutConfig, renderOffscreen, tierCounts } from './ui/charts.js';
 import { downloadBlob, todayISO } from './storage.js';
 import { translator } from './i18n/index.js';
@@ -196,12 +196,27 @@ export async function generatePdf(state) {
     y += 9;
   }
 
+  // Approval and version record
+  const ap = org.approval || {};
+  const STATUS = { draft: 'Draft', review: 'Under review', approved: 'Approved' };
+  const overdue = validateOrganization(org, generated).warnings.some((w) => w.code === 'REVIEW_OVERDUE');
+  y += 10;
+  heading('Approval and version record', 2);
+  kvTable([
+    ['BIA version', ap.version || '-'],
+    ['Status', STATUS[ap.status] || 'Draft'],
+    ['Prepared by', ap.preparedBy || '-'],
+    ['Approved by', [ap.approvedBy, ap.approverRole].filter(Boolean).join(', ') || '-'],
+    ['Approval date', ap.approvalDate || '-'],
+    ['Next review date', ap.nextReviewDate ? `${ap.nextReviewDate}${overdue ? ' (OVERDUE: review and re-approve)' : ''}` : '-']
+  ]);
+
   // ------------------------------------------------------------ Executive summary
   doc.addPage();
   y = M;
   heading('Executive summary');
   para('Key findings, generated from the ratings and dependencies in this assessment:', { color: MUTED });
-  const findings = keyFindings(state).map((f) => findingText(f, EN));
+  const findings = keyFindings(state, generated).map((f) => findingText(f, EN));
   if (findings.length) bullets(findings, 10.5);
   else para('No processes have been assessed yet.');
   if (ranked.length) {
@@ -258,8 +273,16 @@ export async function generatePdf(state) {
     'Suggested RTO = the bucket before the MTPD; 50% of the first bucket if the MTPD is the first bucket; the last bucket if beyond the horizon. An RTO override must be below the MTPD. Effective RTO = override (O) if set, otherwise suggestion (S).',
     'Tier from MTPD: T1 Critical <= 4h; T2 High <= 24h; T3 Medium <= 1 week (168h); T4 Low > 1 week (including beyond the horizon).',
     'Ranking (Complete processes only): MTPD shortest first; then peak at the MTPD bucket (highest first); then number of categories >= T at the MTPD bucket (highest first); then cumulative score (highest first); then name (A-Z). Ranks are sequential from 1.',
-    'Dependencies: required resource recovery time = the shortest effective RTO among Complete dependents. A resource supporting two or more Tier 1 or Tier 2 processes is a single point of failure candidate.'
+    'Dependencies: required resource recovery time = the shortest effective RTO among Complete dependents. A resource supporting two or more Tier 1 or Tier 2 processes is a shared critical dependency; it is a single point of failure when no alternative or workaround exists ("Unknown" = possible SPOF). A gap is shown when the current recovery capability is slower than the required recovery time.'
   ]);
+  heading('Limitations', 2);
+  bullets([
+    'MTPD has step resolution: it can only take the values of the configured time buckets.',
+    'The suggested RTO is the previous step and needs expert judgement; a manual override with a reason may be more realistic.',
+    'RPO greater than RTO is a sanity check, not a rule.',
+    'Ratings are subjective and must be validated by process owners and approved by top management.'
+  ], 9.5);
+  para('Regional context: Saudi organisations may also align with the SAMA Business Continuity Management Framework (financial sector) and NCA / NCEMA requirements where applicable. These are cited by name only; this report makes no compliance claim.', { size: 9, color: MUTED });
   para(`References (titles only): ${CITATIONS.join('; ')}.`, { size: 8.5, color: MUTED });
 
   // ------------------------------------------------------------ Results
@@ -342,7 +365,7 @@ export async function generatePdf(state) {
   }
 
   heading('Dependency summary', 2);
-  const deps = dependencySummary(state.processes, s);
+  const deps = dependencySummary(state.processes, s, state.resources);
   for (const type of deps) {
     heading(type.label, 3);
     if (!type.rows.length) {
@@ -350,19 +373,35 @@ export async function generatePdf(state) {
       continue;
     }
     table({
-      head: [['Dependency', 'Count', 'Highest tier', 'Required resource recovery time', 'Dependent processes']],
+      head: [['Dependency', 'Count', 'Highest tier', 'Required recovery time', 'Alternative?', 'Current capability', 'Gap', 'Dependent processes']],
       body: type.rows.map((r) => [
-        r.spof ? `${r.name}\n[${SPOF_LABEL}]` : r.name,
+        r.spof ? `${r.name}\n[${SPOF_LABEL}]` : r.possibleSpof ? `${r.name}\n[${SHARED_POSSIBLE_LABEL}]` : r.shared ? `${r.name}\n[${SHARED_WORKAROUND_LABEL}]` : r.name,
         String(r.count),
         r.highestTier ? tierInfo(r.highestTier).label : '-',
         r.minRto === null ? '-' : formatHours(r.minRto),
+        { yes: 'Yes', no: 'No', unknown: 'Unknown' }[r.alternative],
+        r.capabilityHours === null ? '-' : formatHours(r.capabilityHours),
+        r.gap ? `Gap: ${formatHours(r.gapHours)}` : r.capabilityHours === null || r.minRto === null ? '-' : 'No gap',
         r.processes.map((p) => (p.complete ? p.name : `${p.name} (Incomplete)`)).join('\n')
       ]),
-      styles: { fontSize: 8 },
-      columnStyles: { 0: { cellWidth: 45, fontStyle: 'bold' }, 1: { cellWidth: 14, halign: 'center' }, 2: { cellWidth: 22 }, 3: { cellWidth: 28 } },
+      styles: { fontSize: 7.5 },
+      headStyles: { ...baseTable.headStyles, fontSize: 7 },
+      columnStyles: {
+        0: { cellWidth: 38, fontStyle: 'bold' },
+        1: { cellWidth: 11, halign: 'center' },
+        2: { cellWidth: 19 },
+        3: { cellWidth: 17, halign: 'center' },
+        4: { cellWidth: 18, halign: 'center' },
+        5: { cellWidth: 18, halign: 'center' },
+        6: { cellWidth: 15, halign: 'center' }
+      },
       didParseCell: (data) => {
         if (data.section === 'body' && data.column.index === 2) tierCellStyle(data, type.rows[data.row.index].highestTier);
-        if (data.section === 'body' && data.column.index === 0 && type.rows[data.row.index].spof) data.cell.styles.textColor = [138, 59, 0];
+        if (data.section === 'body' && data.column.index === 6 && type.rows[data.row.index].gap) {
+          data.cell.styles.textColor = [180, 83, 9];
+          data.cell.styles.fontStyle = 'bold';
+        }
+        if (data.section === 'body' && data.column.index === 0 && (type.rows[data.row.index].spof || type.rows[data.row.index].possibleSpof)) data.cell.styles.textColor = [138, 59, 0];
       }
     });
   }
@@ -383,10 +422,12 @@ export async function generatePdf(state) {
       ['Status', m.complete ? 'Complete' : 'Incomplete'],
       ['MTPD', formatMtpd(m, buckets) + (m.complete && m.beyondHorizon ? ' (beyond assessment horizon)' : '')],
       ['Effective RTO', !m.complete ? 'Incomplete' : m.rtoSource === 'O' ? `${formatHours(m.effectiveRto)} (override; suggested ${formatHours(m.suggestedRto)})` : `${formatHours(m.effectiveRto)} (suggested)`],
+      ...(m.complete && m.rtoSource === 'O' ? [['RTO override reason', p.rtoReason || '-']] : []),
       ['Tier', m.complete ? tierInfo(m.tier).label : 'Incomplete'],
       ['RPO', p.rpoHours === null ? 'Not set' : formatHours(p.rpoHours)],
       ['MBCO', p.mbco || '-'],
       ['Cumulative score', String(m.cumulative)],
+      ['Rating rationale / assumptions', p.rationale || '-'],
       ['Notes', p.notes || '-']
     ], true);
     heading('Impact ratings', 3);

@@ -7,6 +7,7 @@ import { rankProcesses, contrastText } from '../engine.js';
 import { t, fmtHours } from '../i18n/index.js';
 import { h, clear, emptyState, pageHeader, tierBadge, nextId, contactLinks, infoTip } from './components.js';
 import { keyFindings, findingText } from '../findings.js';
+import { todayISO } from '../storage.js';
 import { translator, getLang } from '../i18n/index.js';
 import { startTour } from './tour.js';
 import { doughnutChart, tierCounts, impactChart } from './charts.js';
@@ -57,7 +58,7 @@ function heroCard(onHide) {
 /** Plain-language findings generated from the data (update on every render). */
 export function findingsCard(state) {
   const tr = translator(getLang());
-  const items = keyFindings(state).map((f) => findingText(f, tr));
+  const items = keyFindings(state, todayISO()).map((f) => findingText(f, tr));
   if (!items.length) return null;
   return h(
     'section',

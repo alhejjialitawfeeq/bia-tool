@@ -673,3 +673,11 @@ html[dir="rtl"] .tablist.fade-start:not(.fade-end) { -webkit-mask-image: linear-
 }
 .menu-item:hover, .menu-item:focus { background: var(--c-subtle); }
 .banner-info { background: #EAF1FB; border-color: #9DB8DE; color: #1F3A5F; }
+
+/* Part D: dependency flags and gaps */
+.badge-spof-hard { background: #B3261E; color: #fff; }
+.badge-shared { background: #EEF1F5; color: #1F3A5F; border: 1px solid #9DB8DE; }
+.gap-text { display: inline-flex; align-items: flex-start; gap: 0.25rem; color: var(--c-warning); font-weight: 600; }
+.row-gap td { background: #FFF9EE; }
+.dep-alt { min-width: 7.5rem; }
+.dep-cap { max-width: 7rem; }

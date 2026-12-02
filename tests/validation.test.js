@@ -167,3 +167,23 @@ describe('Empty descriptors', () => {
     assert.equal(describeRating('financial', 4, s.descriptors), '4 Major, 1M–5M');
   });
 });
+
+describe('Round 2 validation', () => {
+  test('RTO override needs a reason (warning)', () => {
+    const p = proc('a', '1145555', '1111111', { rtoOverride: 3 });
+    assert.ok(codes(validateProcess(p, stateWith([p])).warnings).includes('RTO_REASON_MISSING'));
+    p.rtoReason = 'Vendor SLA';
+    assert.ok(!codes(validateProcess(p, stateWith([p])).warnings).includes('RTO_REASON_MISSING'));
+  });
+  test('review date overdue warning', () => {
+    const org = { name: 'X', assessor: 'Y', approval: { nextReviewDate: '2026-01-31' } };
+    assert.deepEqual(codes(validateOrganization(org, '2026-12-02').warnings), ['REVIEW_OVERDUE']);
+    assert.deepEqual(validateOrganization(org, '2026-01-31').warnings, []);
+  });
+  test('addMonths', async () => {
+    const { addMonths } = await import('../js/engine.js');
+    assert.equal(addMonths('2026-12-02', 12), '2027-12-02');
+    assert.equal(addMonths('2024-02-29', 12), '2025-02-28');
+    assert.equal(addMonths('bad', 12), '');
+  });
+});

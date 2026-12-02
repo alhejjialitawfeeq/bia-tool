@@ -396,12 +396,30 @@ export function validateSettings(settings) {
   return { errors, warnings };
 }
 
-export function validateOrganization(org) {
+export const APPROVAL_STATUSES = ['draft', 'review', 'approved'];
+
+/** today: ISO date (yyyy-mm-dd) used for the review-date check. */
+export function validateOrganization(org, today = null) {
   const errors = [];
+  const warnings = [];
   const o = org || {};
   if (!String(o.name || '').trim()) errors.push(issue('REQUIRED', 'name', 'v.required.orgName'));
   if (!String(o.assessor || '').trim()) errors.push(issue('REQUIRED', 'assessor', 'v.required.assessor'));
-  return { errors, warnings: [] };
+  const next = o.approval && o.approval.nextReviewDate;
+  if (today && next && /^\d{4}-\d{2}-\d{2}$/.test(next) && next < today) {
+    warnings.push(issue('REVIEW_OVERDUE', 'approval.nextReviewDate', 'v.reviewOverdue', { date: next }));
+  }
+  return { errors, warnings };
+}
+
+/** Adds 12 months to an ISO date (yyyy-mm-dd); '' if the date is invalid. */
+export function addMonths(iso, months = 12) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return '';
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1 + months, 1));
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(+m[3], last));
+  return d.toISOString().slice(0, 10);
 }
 
 /**
@@ -429,6 +447,10 @@ export function validateProcess(process, state) {
     errors.push(issue('RTO_INVALID', 'rtoOverride', 'v.rtoInvalid'));
   } else if (overrideSet && metrics.complete && !metrics.beyondHorizon && process.rtoOverride >= metrics.mtpdHours) {
     errors.push(issue('RTO_GE_MTPD', 'rtoOverride', 'v.rtoGeMtpd', { overrideHours: process.rtoOverride, mtpdHours: metrics.mtpdHours }));
+  }
+
+  if (overrideSet && isValidHours(process.rtoOverride) && !String(process.rtoReason || '').trim()) {
+    warnings.push(issue('RTO_REASON_MISSING', 'rtoReason', 'v.rtoReasonMissing'));
   }
 
   const rpoSet = hasValue(process.rpoHours);
@@ -484,7 +506,29 @@ export function validateProcess(process, state) {
  * highestTier, minRto, tier12Count, spof }. Tags match case-insensitively
  * after trimming. Only Complete dependents affect tier, RTO and SPOF.
  */
-export function dependencySummary(processes, settings) {
+export const ALTERNATIVES = ['yes', 'no', 'unknown'];
+
+/** Stored attributes of one resource (type + normalised tag), with defaults. */
+export function resourceInfo(resources, typeKey, tagKey) {
+  const r = (resources && resources[typeKey] && resources[typeKey][tagKey]) || {};
+  return {
+    alternative: ALTERNATIVES.includes(r.alternative) ? r.alternative : 'unknown',
+    capabilityHours: isValidHours(r.capabilityHours) ? r.capabilityHours : null
+  };
+}
+
+/**
+ * One table per dependency type. Each row: { key, name, count, processes,
+ * highestTier, minRto, tier12Count, shared, alternative, spof, possibleSpof,
+ * capabilityHours, gap, gapHours }. Tags match case-insensitively after trimming.
+ * Only Complete dependents affect tier, RTO and the flags.
+ *
+ * - shared: supports >= 2 Tier 1/2 processes ("Shared critical dependency")
+ * - spof: shared AND no alternative/workaround ("Single point of failure")
+ * - possibleSpof: shared AND alternative unknown ("possible SPOF")
+ * - gap: current recovery capability (hours) exceeds the required recovery time
+ */
+export function dependencySummary(processes, settings, resources = {}) {
   const metricsById = new Map();
   for (const p of processes || []) metricsById.set(p.id, computeMetrics(p, settings));
 
@@ -517,15 +561,22 @@ export function dependencySummary(processes, settings) {
       const minRto = done.length ? Math.min(...done.map((d) => d.effectiveRto)) : null;
       const tier12Count = done.filter((d) => d.tier === 1 || d.tier === 2).length;
       row.processes.sort((a, b) => compareNames(a.name, b.name));
+      const info = resourceInfo(resources, type.key, row.key);
+      const shared = tier12Count >= 2;
+      const gap = info.capabilityHours !== null && minRto !== null && info.capabilityHours > minRto;
       return {
         ...row,
         count: row.processes.length,
         highestTier,
         minRto,
         tier12Count,
-        shared: tier12Count >= 2,
-        spof: tier12Count >= 2,
-        possibleSpof: false
+        shared,
+        alternative: info.alternative,
+        spof: shared && info.alternative === 'no',
+        possibleSpof: shared && info.alternative === 'unknown',
+        capabilityHours: info.capabilityHours,
+        gap,
+        gapHours: gap ? info.capabilityHours - minRto : 0
       };
     });
 
@@ -600,6 +651,16 @@ export function validateImport(json) {
       add('organization', 'imp.unknownSector', { sector: org.sector });
     }
     if ('currency' in org && typeof org.currency !== 'string') add('', 'imp.notText', { path: 'organization.currency' });
+    if ('approval' in org) {
+      const ap = org.approval;
+      if (!isPlainObject(ap)) add('', 'imp.missingObject', { path: 'organization.approval' });
+      else {
+        for (const f of ['version', 'preparedBy', 'approvedBy', 'approverRole', 'approvalDate', 'nextReviewDate']) {
+          if (f in ap && typeof ap[f] !== 'string') add('', 'imp.notText', { path: `organization.approval.${f}` });
+        }
+        if ('status' in ap && !APPROVAL_STATUSES.includes(ap.status)) add('', 'imp.badValue', { path: 'organization.approval.status' });
+      }
+    }
   }
 
   const settings = json.settings;
@@ -610,6 +671,26 @@ export function validateImport(json) {
     const sv = validateSettings(settings);
     for (const e of sv.errors) add('settings', e.key, e.params);
     if (Array.isArray(settings.buckets)) bucketCount = settings.buckets.length;
+  }
+
+  if ('resources' in json) {
+    if (!isPlainObject(json.resources)) add('', 'imp.missingObject', { path: 'resources' });
+    else {
+      for (const [k, group] of Object.entries(json.resources)) {
+        if (!DEPENDENCY_KEYS.includes(k) || !isPlainObject(group)) {
+          add('', 'imp.badValue', { path: `resources.${k}` });
+          continue;
+        }
+        for (const [tag, v] of Object.entries(group)) {
+          const path = `resources.${k}["${tag}"]`;
+          if (!isPlainObject(v)) add('', 'imp.missingObject', { path });
+          else {
+            if ('alternative' in v && !ALTERNATIVES.includes(v.alternative)) add('', 'imp.badValue', { path: `${path}.alternative` });
+            if ('capabilityHours' in v && !nullableHours(v.capabilityHours)) add('', 'imp.hours', { path: `${path}.capabilityHours` });
+          }
+        }
+      }
+    }
   }
 
   if (!Array.isArray(json.processes)) {
@@ -642,6 +723,9 @@ export function validateImport(json) {
     }
     if (!('rtoOverride' in p) || !nullableHours(p.rtoOverride)) add(label, 'imp.hours', { path: 'rtoOverride' });
     if (!('rpoHours' in p) || !nullableHours(p.rpoHours)) add(label, 'imp.hours', { path: 'rpoHours' });
+    for (const f of ['rationale', 'rtoReason']) {
+      if (f in p && typeof p[f] !== 'string') add(label, 'imp.notText', { path: f });
+    }
     if (!isPlainObject(p.ratings)) {
       add(label, 'imp.missingObject', { path: 'ratings' });
     } else {

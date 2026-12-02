@@ -106,7 +106,9 @@ export const DEPENDENCY_TYPES = [
 ];
 export const DEPENDENCY_KEYS = DEPENDENCY_TYPES.map((d) => d.key);
 
-export const SPOF_LABEL = 'Single point of failure candidate';
+export const SPOF_LABEL = 'Single point of failure';
+export const SHARED_POSSIBLE_LABEL = 'Shared critical dependency (possible SPOF)';
+export const SHARED_WORKAROUND_LABEL = 'Shared critical dependency (workaround available)';
 export const RTO_OVERRIDE_LABEL = 'Set RTO with a margin below MTPD that is enough for recovery';
 
 export const DISCLAIMER =
