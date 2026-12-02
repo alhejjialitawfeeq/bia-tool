@@ -163,7 +163,15 @@ export function renderSettings(container) {
                 { source: 'settings' }
               );
             });
-            return h('div', { class: 'field field-compact' }, h('label', { for: id }, `${sc.value} ${t(`scale.${sc.value}`)}`), input);
+            const msg = h('div', { class: 'field-msgs', id: `${id}-msg`, 'aria-live': 'polite' });
+            input.setAttribute('aria-describedby', `${id}-msg`);
+            const check = () => {
+              clear(msg);
+              if (!input.value.trim()) msg.append(h('p', { class: 'field-warning' }, icon('warning'), t('s.descriptorEmpty', { category: c.key, value: sc.value })));
+            };
+            input.addEventListener('input', check);
+            check();
+            return h('div', { class: 'field field-compact' }, h('label', { for: id }, `${sc.value} ${t(`scale.${sc.value}`)}`), input, msg);
           })
         )
       );

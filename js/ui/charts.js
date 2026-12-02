@@ -221,8 +221,11 @@ export function doughnutChart(counts) {
   return { el, destroy: () => chart && chart.destroy() };
 }
 
-/** Offscreen render to a PNG data URL (for the PDF). */
-export function renderOffscreen(config, width, height) {
+/**
+ * Offscreen render to a compressed JPEG data URL (for the PDF). JPEG keeps each
+ * chart around 100 KB; jsPDF stores PNGs as raw pixels, which made reports ~35 MB.
+ */
+export function renderOffscreen(config, width, height, { scale = 1.5, quality = 0.85 } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -232,9 +235,9 @@ export function renderOffscreen(config, width, height) {
   holder.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:${height}px;`;
   holder.append(canvas);
   document.body.append(holder);
-  config.options = { ...config.options, animation: false, responsive: false, devicePixelRatio: 2 };
+  config.options = { ...config.options, animation: false, responsive: false, devicePixelRatio: scale };
   const chart = new (ChartLib())(canvas, config);
-  // White background so the PNG is not transparent.
+  // White background (JPEG has no transparency).
   const out = document.createElement('canvas');
   out.width = canvas.width;
   out.height = canvas.height;
@@ -242,7 +245,7 @@ export function renderOffscreen(config, width, height) {
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, out.width, out.height);
   ctx.drawImage(canvas, 0, 0);
-  const url = out.toDataURL('image/png');
+  const url = out.toDataURL('image/jpeg', quality);
   chart.destroy();
   holder.remove();
   return url;

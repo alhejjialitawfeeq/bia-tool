@@ -131,6 +131,10 @@ export function renderEditor(container, route) {
     refresh(v);
   }
 
+  function confirmDiscard() {
+    return confirmDialog(t('ed.discardTitle'), t('ed.discardText'), { confirmLabel: t('ed.discardBtn'), danger: true });
+  }
+
   // -------------------------------------------------------------------------
   // Layout
   // -------------------------------------------------------------------------
@@ -148,7 +152,21 @@ export function renderEditor(container, route) {
     headerActions.append(h('a', { class: 'btn', href: '#/processes' }, t('ed.back')));
     if (committed) {
       headerActions.append(
-        h('button', { type: 'button', class: 'btn', onclick: () => duplicateProcess(draft.id) }, t('common.duplicate')),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn',
+            onclick: async () => {
+              // Duplicating re-renders the editor from saved data, so unsaved edits would be lost.
+              if (dirty && !(await confirmDiscard())) return;
+              dirty = false;
+              setDraftStatus(null);
+              duplicateProcess(draft.id);
+            }
+          },
+          t('common.duplicate')
+        ),
         h(
           'button',
           {
@@ -605,7 +623,10 @@ export function renderEditor(container, route) {
   renderHeaderActions();
   buildGrid();
   container.append(header, summary, validationBox, tabsApi.root);
-  refresh();
+  // A stored process can have errors (e.g. after T changed): show it at once.
+  const initial = validateProcess(draft, ctxState());
+  if (committed && initial.errors.length) setDraftStatus(initial.errors.length);
+  refresh(initial);
 
   const onReplaced = () => {
     dirty = false;
@@ -617,11 +638,7 @@ export function renderEditor(container, route) {
     isDirty: () => dirty,
     async canLeave() {
       if (!dirty) return true;
-      const ok = await confirmDialog(
-        t('ed.discardTitle'),
-        t('ed.discardText'),
-        { confirmLabel: t('ed.discardBtn'), danger: true }
-      );
+      const ok = await confirmDiscard();
       if (ok) {
         dirty = false;
         setDraftStatus(null);

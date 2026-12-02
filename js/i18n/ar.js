@@ -442,6 +442,7 @@ export default {
   's.bucketsPositive': 'يجب أن تكون كل فترة زمنية عدد ساعات موجباً.',
   's.bucketsOrder': 'يجب أن تكون الفترات الزمنية متصاعدة تماماً.',
   's.descriptorsMissing': 'أوصاف التقييم مفقودة.',
+  's.descriptorEmpty': 'التقييم {value} في الفئة {category} بلا وصف، وسيظهر "-" في التقرير؛ يُرجى كتابة وصف له.',
   's.descriptorsInvalid': 'الفئة {category} تحتاج إلى 5 أوصاف نصية.',
   'imp.notJson': 'الملف ليس بصيغة JSON صالحة.',
   'imp.notObject': 'الملف لا يحتوي على بيانات من أداة BIA.',

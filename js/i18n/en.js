@@ -446,6 +446,7 @@ export default {
   's.bucketsPositive': 'Every time bucket must be a positive number of hours.',
   's.bucketsOrder': 'Time buckets must be strictly ascending.',
   's.descriptorsMissing': 'Rating descriptors are missing.',
+  's.descriptorEmpty': '{category} rating {value} has no descriptor. It will show as "-" in the report; please describe it.',
   's.descriptorsInvalid': '{category} needs 5 text descriptors.',
   'imp.notJson': 'The file is not valid JSON.',
   'imp.notObject': 'The file does not contain a BIA Tool data object.',

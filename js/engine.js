@@ -298,11 +298,12 @@ export function fillForward(ratings) {
 }
 
 /** Text describing one rating, e.g. "3 Moderate, 250K–1M". */
+/** Empty descriptors are omitted, so tooltips never end with a dangling comma. */
 export function describeRating(categoryKey, value, descriptors) {
   if (!value) return 'Not rated';
   const scale = SCALE.find((s) => s.value === value);
   const desc = descriptors && descriptors[categoryKey] ? descriptors[categoryKey][value - 1] : '';
-  return `${value} ${scale ? scale.label : ''}${desc ? `, ${desc}` : ''}`;
+  return `${value} ${scale ? scale.label : ''}${desc && String(desc).trim() ? `, ${String(desc).trim()}` : ''}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -384,6 +385,11 @@ export function validateSettings(settings) {
       const row = d[cat.key];
       if (!Array.isArray(row) || row.length !== 5 || !row.every((x) => typeof x === 'string')) {
         errors.push(issue('DESCRIPTORS_INVALID', `descriptors.${cat.key}`, 's.descriptorsInvalid', { category: cat.key }));
+      }
+      else {
+        row.forEach((x, i) => {
+          if (!x.trim()) warnings.push(issue('DESCRIPTOR_EMPTY', `descriptors.${cat.key}.${i}`, 's.descriptorEmpty', { category: cat.key, value: i + 1 }));
+        });
       }
     }
   }

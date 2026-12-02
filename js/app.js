@@ -4,7 +4,7 @@
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus } from './store.js';
 import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
 import { exportJson } from './actions.js';
-import { routerState } from './router.js';
+import { routerState, parseRoute, currentRoute } from './router.js';
 import { t, getLang, setLang, loadLang, applyDocumentLang, isRtl } from './i18n/index.js';
 import { renderDashboard } from './ui/dashboard.js';
 import { renderProcesses } from './ui/processes.js';
@@ -31,15 +31,6 @@ let navList;
 let navToggle;
 let statusEl;
 let current = { key: null, view: null, route: null };
-
-function parseRoute(hash) {
-  const parts = (hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
-  const [first, second] = parts;
-  if (!first || first === 'dashboard') return { key: 'dashboard' };
-  if (first === 'processes' && second) return { key: 'editor', id: decodeURIComponent(second) };
-  if (['processes', 'organization', 'settings', 'about'].includes(first)) return { key: first };
-  return { key: 'notfound' };
-}
 
 function closeNav() {
   if (!navToggle) return;
@@ -232,7 +223,7 @@ async function switchLanguage(code) {
   if (current.view && current.view.destroy) current.view.destroy();
   current.view = null;
   buildShell();
-  renderRoute(current.route, { focus: false });
+  renderRoute(currentRoute(), { focus: false });
   const pressed = root.querySelector(`.lang-btn[lang="${code}"]`);
   if (pressed) pressed.focus();
 }
@@ -273,7 +264,7 @@ async function start() {
       if (current.view && current.view.onExternal) current.view.onExternal();
       return;
     }
-    renderRoute(current.route, { focus: false });
+    renderRoute(currentRoute(), { focus: false });
   });
 
   window.addEventListener('hashchange', onHashChange);

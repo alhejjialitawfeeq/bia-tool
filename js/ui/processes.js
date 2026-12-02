@@ -44,6 +44,19 @@ export async function deleteProcess(id) {
   return true;
 }
 
+/** Delete from the list, then move focus to the next row (or the list heading). */
+async function deleteFromList(id) {
+  const before = [...document.querySelectorAll('main .process-link')];
+  const idx = before.findIndex((a) => a.getAttribute('href') === `#/processes/${encodeURIComponent(id)}`);
+  if (!(await deleteProcess(id))) return;
+  const after = [...document.querySelectorAll('main .process-link')];
+  const target = after[Math.min(Math.max(idx, 0), after.length - 1)] || document.getElementById('prio-h') || document.getElementById('page-title');
+  if (target) {
+    if (!target.matches('a, button')) target.setAttribute('tabindex', '-1');
+    target.focus();
+  }
+}
+
 // Module-level UI state so sorting and filters survive re-renders.
 const ui = { sortKey: 'rank', sortDir: 'ascending', dept: '', tier: '' };
 
@@ -95,7 +108,7 @@ function rowActions(p) {
     { class: 'row-actions' },
     h('a', { class: 'btn btn-small', href: `#/processes/${encodeURIComponent(p.id)}` }, t('common.edit'), visuallyHidden(` ${p.name}`)),
     h('button', { type: 'button', class: 'btn btn-small', onclick: () => duplicateProcess(p.id) }, t('common.duplicate'), visuallyHidden(` ${p.name}`)),
-    h('button', { type: 'button', class: 'btn btn-small btn-danger-outline', onclick: () => deleteProcess(p.id) }, t('common.delete'), visuallyHidden(` ${p.name}`))
+    h('button', { type: 'button', class: 'btn btn-small btn-danger-outline', onclick: () => deleteFromList(p.id) }, t('common.delete'), visuallyHidden(` ${p.name}`))
   );
 }
 

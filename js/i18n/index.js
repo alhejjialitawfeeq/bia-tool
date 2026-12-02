@@ -104,5 +104,5 @@ export function tRating(cat, value, descriptors, tr = translator(lang)) {
   if (!value) return tr('rating.notRated');
   const label = tr(`scale.${value}`);
   const desc = descriptorText(descriptors, cat, value - 1, tr);
-  return desc ? tr('rating.withDesc', { value, label, desc }) : tr('rating.full', { value, label });
+  return desc && String(desc).trim() ? tr('rating.withDesc', { value, label, desc: String(desc).trim() }) : tr('rating.full', { value, label });
 }

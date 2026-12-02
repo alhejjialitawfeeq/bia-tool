@@ -47,7 +47,7 @@ function hexToRgb(hex) {
 
 export async function generatePdf(state) {
   if (!window.jspdf || !window.jspdf.jsPDF) throw new Error('jsPDF failed to load.');
-  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
   if (typeof doc.autoTable !== 'function') throw new Error('jsPDF-AutoTable failed to load.');
 
   const s = state.settings;
@@ -163,7 +163,7 @@ export async function generatePdf(state) {
 
   const image = (dataUrl, w, h) => {
     ensure(h + 4);
-    doc.addImage(dataUrl, 'PNG', M + (CONTENT_W - w) / 2, y, w, h);
+    doc.addImage(dataUrl, 'JPEG', M + (CONTENT_W - w) / 2, y, w, h, undefined, 'FAST');
     y += h + 4;
   };
 
@@ -225,7 +225,7 @@ export async function generatePdf(state) {
   heading('Rating scale (organisation-defined descriptors)', 2);
   table({
     head: [['Category', ...SCALE.map((x) => `${x.value} ${x.label}`)]],
-    body: CATEGORIES.map((c) => [c.key === 'financial' ? `${c.label} (${CURRENCY} loss)` : c.label, ...s.descriptors[c.key]]),
+    body: CATEGORIES.map((c) => [c.key === 'financial' ? `${c.label} (${CURRENCY} loss)` : c.label, ...s.descriptors[c.key].map((d) => (String(d).trim() ? d : '-'))]),
     styles: { fontSize: 8 },
     columnStyles: { 0: { fontStyle: 'bold', cellWidth: 30 } }
   });
@@ -241,8 +241,8 @@ export async function generatePdf(state) {
   para(`References (titles only): ${CITATIONS.join('; ')}.`, { size: 8.5, color: MUTED });
 
   // ------------------------------------------------------------ Results
-  doc.addPage();
-  y = M;
+  // Results start on a new page only when the remaining space is small (avoids a near-blank page).
+  ensure(120);
   heading('3. Results');
   heading('Prioritized processes', 2);
   if (!ranked.length) {
@@ -263,7 +263,19 @@ export async function generatePdf(state) {
         String(e.metrics.cumulative)
       ]),
       styles: { fontSize: 8 },
-      columnStyles: { 0: { halign: 'center', cellWidth: 10 }, 1: { cellWidth: 38 }, 7: { cellWidth: 19 } },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 11 },
+        1: { cellWidth: 'auto' },
+        2: { cellWidth: 24 },
+        3: { cellWidth: 24 },
+        4: { cellWidth: 12, halign: 'center' },
+        5: { cellWidth: 15, halign: 'center' },
+        6: { cellWidth: 11, halign: 'center' },
+        7: { cellWidth: 20 },
+        8: { cellWidth: 11, halign: 'center' },
+        9: { cellWidth: 11, halign: 'center' }
+      },
+      headStyles: { ...baseTable.headStyles, overflow: 'visible', fontSize: 7.5 },
       didParseCell: (data) => {
         if (data.section === 'body' && data.column.index === 7) tierCellStyle(data, ranked[data.row.index].metrics.tier);
       }
@@ -299,6 +311,7 @@ export async function generatePdf(state) {
     });
     para('Each cell is the highest rating across categories at that time. The outlined cell is the MTPD.', { size: 8, color: MUTED });
 
+    ensure(84); // keep the heading with its chart
     heading('Processes by tier', 2);
     const counts = tierCounts(ranked);
     const dImg = renderOffscreen(doughnutConfig(counts, { animate: false, responsive: false, tr: EN }), 600, 360);
@@ -347,7 +360,7 @@ export async function generatePdf(state) {
       ['Description', p.description || '-'],
       ['Status', m.complete ? 'Complete' : 'Incomplete'],
       ['MTPD', formatMtpd(m, buckets) + (m.complete && m.beyondHorizon ? ' (beyond assessment horizon)' : '')],
-      ['Effective RTO', m.complete ? `${formatHours(m.effectiveRto)} (${m.rtoSource === 'O' ? 'override' : 'suggested'}; suggested ${formatHours(m.suggestedRto)})` : 'Incomplete'],
+      ['Effective RTO', !m.complete ? 'Incomplete' : m.rtoSource === 'O' ? `${formatHours(m.effectiveRto)} (override; suggested ${formatHours(m.suggestedRto)})` : `${formatHours(m.effectiveRto)} (suggested)`],
       ['Tier', m.complete ? tierInfo(m.tier).label : 'Incomplete'],
       ['RPO', p.rpoHours === null ? 'Not set' : formatHours(p.rpoHours)],
       ['MBCO', p.mbco || '-'],

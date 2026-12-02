@@ -154,3 +154,16 @@ describe('Settings and organisation validation', () => {
     assert.deepEqual(validateOrganization({ name: 'X', assessor: 'Y' }).errors, []);
   });
 });
+
+describe('Empty descriptors', () => {
+  test('warn (not block) and never leave a dangling comma', async () => {
+    const { describeRating } = await import('../js/engine.js');
+    const s = settings();
+    s.descriptors.financial[2] = '   ';
+    const v = validateSettings(s);
+    assert.deepEqual(v.errors, []);
+    assert.deepEqual(v.warnings.map((w) => [w.code, w.field]), [['DESCRIPTOR_EMPTY', 'descriptors.financial.2']]);
+    assert.equal(describeRating('financial', 3, s.descriptors), '3 Moderate');
+    assert.equal(describeRating('financial', 4, s.descriptors), '4 Major, 1M–5M');
+  });
+});
