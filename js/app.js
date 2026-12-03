@@ -3,7 +3,7 @@
 
 import { normalizeDigits } from './i18n/format.js';
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus } from './store.js';
-import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
+import { h, clear, icon, showBanner, hideBanner } from './ui/components.js';
 import { exportJson, sampleActive, setSample, startOwnBia, navigate, markExported, translateDemoIfUnchanged } from './actions.js';
 import { renderHome } from './ui/home.js';
 import { nextStepBar } from './ui/nextstep.js';
@@ -163,14 +163,32 @@ function buildShell() {
       h(
         'div',
         { class: 'footer-inner' },
-        h('p', { class: 'disclaimer' }, h('strong', {}, t('footer.disclaimer')), ' ', t('disclaimer')),
+        // One line; the full disclaimer is on the Methodology page.
         h(
-          'div',
-          { class: 'footer-author' },
-          h('p', { class: 'built-by' }, t('footer.builtBy', { name: t('author.name') })),
-          contactLinks(['linkedin', 'email', 'portfolio'], { compact: true })
-        ),
-        h('p', { class: 'muted' }, t('footer.meta'))
+          'p',
+          { class: 'footer-line' },
+          t('footer.short'),
+          ' ',
+          h(
+            'a',
+            {
+              href: '#/about',
+              id: 'footer-disclaimer',
+              onclick: (e) => {
+                e.preventDefault();
+                navigate('#/about');
+                const t0 = performance.now();
+                const go = () => {
+                  const el = document.getElementById('a-disc');
+                  if (el) el.scrollIntoView({ block: 'start' });
+                  else if (performance.now() - t0 < 2000) requestAnimationFrame(go);
+                };
+                requestAnimationFrame(go);
+              }
+            },
+            t('footer.readDisclaimer')
+          )
+        )
       )
     ),
     h('div', { id: 'toast-region', class: 'toast-region', role: 'status', 'aria-live': 'polite' })
@@ -191,7 +209,13 @@ function sampleBanner() {
     text: t('sample.text'),
     actions: [
       { label: t('sample.clear'), onClick: startOwnBia, primary: true },
-      { label: t('common.dismiss'), onClick: () => setSample(false) }
+      {
+        label: t('common.dismiss'),
+        onClick: () => {
+          setSample(false);
+          if (current.key === 'dashboard') renderRoute(currentRoute(), { focus: false });
+        }
+      }
     ]
   });
 }

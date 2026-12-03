@@ -151,10 +151,4 @@ export function durationParts(hours) {
   return { unit: 'h', n: hours };
 }
 
-/** Plural form used by the duration keys: one, two, few (3–10), many. */
-export function pluralForm(n) {
-  if (n === 1) return 'one';
-  if (n === 2) return 'two';
-  if (Number.isInteger(n) && n >= 3 && n <= 10) return 'few';
-  return 'many';
-}
+export { pluralForm } from './i18n/format.js';

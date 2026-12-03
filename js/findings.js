@@ -56,7 +56,7 @@ export function findingText(f, tr) {
         ? tr('find.firstBeyond', { name: f.name, rto: tr.hours(f.rtoHours) })
         : tr('find.first', { name: f.name, mtpd: tr.hours(f.mtpdHours), rto: tr.hours(f.rtoHours) });
     case 'shared': {
-      const items = f.items.map((i) => tr('find.sharedItem', { name: i.name, n: i.count }));
+      const items = f.items.map((i) => tr('find.sharedItem', { name: i.name, procs: tr.count('cnt.proc', i.count) }));
       return tr(f.items.length === 1 ? 'find.shared.one' : 'find.shared.other', { n: f.items.length, list: joinList(items, tr) });
     }
     case 'spof':

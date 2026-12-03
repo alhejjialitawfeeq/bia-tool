@@ -262,8 +262,9 @@ export function renderWizard(container) {
     const live = h('p', { class: 'visually-hidden', 'aria-live': 'polite' });
 
     function sync() {
-      questions.forEach(({ inputs, note }, b) => {
+      questions.forEach(({ inputs, note, chosen }, b) => {
         const min = minAllowed(s.overall, b);
+        chosen.textContent = s.overall[b] ? `${s.overall[b]} · ${t(`scale.${s.overall[b]}`)}` : '';
         inputs.forEach((input, i) => {
           const v = i + 1;
           input.checked = s.overall[b] === v;
@@ -281,10 +282,12 @@ export function renderWizard(container) {
         const noteId = `wiz-q-${b}-note`;
         const inputs = [];
         const note = h('p', { class: 'hint wiz-min-note', id: noteId, hidden: true });
+        // phones: the options shrink to 1–5 buttons, so the chosen level is shown beside the question
+        const chosen = h('span', { class: 'wiz-q-chosen', 'aria-hidden': 'true' });
         const fs = h(
           'fieldset',
           { class: 'wiz-q', 'aria-describedby': noteId },
-          h('legend', {}, t('wiz.question', { dur: durationWords(hours) })),
+          h('legend', {}, h('span', { class: 'wiz-q-long' }, t('wiz.question', { dur: durationWords(hours) })), h('span', { class: 'wiz-q-short', 'aria-hidden': 'true' }, t('wiz.questionShort', { dur: durationWords(hours) })), ' ', chosen),
           h(
             'div',
             { class: 'wiz-scale' },
@@ -307,7 +310,7 @@ export function renderWizard(container) {
           ),
           note
         );
-        questions.push({ inputs, note });
+        questions.push({ inputs, note, chosen });
         return fs;
       })
     );
@@ -340,7 +343,8 @@ export function renderWizard(container) {
       )
     );
 
-    const body = h('div', { class: 'wiz-body' }, h('p', { class: 'muted' }, t('wiz.impactIntro')), list, areas, live);
+    const key = h('p', { class: 'wiz-scale-key', 'aria-hidden': 'true' }, SCALE.map((sc) => h('span', {}, h('b', {}, String(sc.value)), ` ${t(`scale.${sc.value}`)}`)));
+    const body = h('div', { class: 'wiz-body' }, h('p', { class: 'muted' }, t('wiz.impactIntro')), key, list, areas, live);
     sync();
     return body;
   }

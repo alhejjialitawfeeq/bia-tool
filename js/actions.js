@@ -140,6 +140,18 @@ export function showSample() {
   else loadDemo();
 }
 
+/** Data ▾ → "Download sample PDF report": the English PDF of the logistics demo (your data is untouched). */
+export async function downloadSamplePdf() {
+  try {
+    const { generatePdf } = await import('./pdf.js');
+    await generatePdf(buildDemoData(todayISO(), { demo: 'logistics', lang: 'en' }));
+    toast(t('act.pdfDone'));
+  } catch (e) {
+    console.error(e);
+    await messageDialog(t('act.pdfFailTitle'), t('act.pdfFailText', { error: e && e.message ? e.message : String(e) }));
+  }
+}
+
 export async function exportPdf() {
   try {
     const { generatePdf } = await import('./pdf.js');
@@ -186,6 +198,7 @@ export function dataActions({ includeDemo = true } = {}) {
       { label: t('act.importJson'), onClick: importJson },
       { label: t('act.exportJson'), onClick: exportJson },
       { label: t('act.exportPdfEn'), onClick: exportPdf },
+      { label: t('act.samplePdf'), onClick: downloadSamplePdf },
       { label: t('act.printAr'), onClick: printArabic }
     ]),
     h('span', { class: 'export-wrap' },

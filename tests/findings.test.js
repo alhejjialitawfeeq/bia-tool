@@ -57,3 +57,15 @@ test('"Why this tier?" explanation', () => {
   p.ratings.customer = [4, 5, 5, 5, 5, 5, 5];
   assert.match(tierExplanation(p, state.settings, en), /half of the first step \(0.5h\)/);
 });
+
+test('Arabic counts use dual/plural forms and dates are isolated LTR', () => {
+  assert.equal(ar.count('cnt.proc', 1), 'عملية واحدة');
+  assert.equal(ar.count('cnt.proc', 2), 'عمليتان');
+  assert.equal(ar.count('cnt.proc', 3), '3 عمليات');
+  assert.equal(ar.count('cnt.proc', 11), '11 عملية');
+  const state = buildDemoData('2026-12-02');
+  const shared = findingText(keyFindings(state).find((f) => f.type === 'shared'), ar);
+  assert.ok(shared.includes('(4 عمليات)') && shared.includes('(عمليتان)'), shared);
+  const review = findingText(keyFindings(state, '2028-01-01').find((f) => f.type === 'review'), ar);
+  assert.ok(review.includes('⁦2027-12-02⁩'), review);
+});

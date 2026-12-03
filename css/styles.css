@@ -571,8 +571,7 @@ html[dir="rtl"] .formula { unicode-bidi: isolate; }
 .author-sep { color: var(--c-muted); }
 .author-bio { max-width: 70ch; }
 .author-links { margin-top: 0.75rem; }
-.footer-author { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0.75rem 0; }
-.built-by { margin: 0; font-weight: 600; }
+.footer-line { margin: 0; color: var(--c-muted); }
 
 /* Tour (spotlight) */
 dialog.tour-spot {
@@ -681,6 +680,7 @@ html[dir="rtl"] .heat-scroll.more-end { box-shadow: inset 14px 0 10px -10px var(
 .hero h2 { font-size: 1.35rem; padding-inline-end: 2.5rem; }
 .hero h2:focus { outline: none; }
 .hero-text { max-width: 70ch; }
+.intro-line { margin: 0 0 0.75rem; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .hero-close {
   position: absolute; top: 0.5rem; inset-inline-end: 0.5rem;
@@ -765,7 +765,31 @@ html[dir="rtl"] .heat-scroll.more-end { box-shadow: inset 14px 0 10px -10px var(
 
 /* Five big answer buttons (native radios, so arrow keys and screen readers work). */
 .wiz-scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem; margin-top: 0.5rem; }
-@media (max-width: 599px) { .wiz-scale { grid-template-columns: 1fr; } }
+.wiz-q-chosen, .wiz-q-short { display: none; }
+.wiz-scale-key { display: none; }
+/* phones: one compact row of 1–5 buttons per question (D6), with a key once above */
+@media (max-width: 599px) {
+  .wiz-scale-key { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin: 0; font-size: 0.8rem; color: var(--c-muted); }
+  .wiz-questions { gap: 0.5rem; }
+  .wiz-q legend { font-size: 0.95rem; }
+  .wiz-q-chosen { display: inline; font-weight: 400; color: var(--c-primary); }
+  .wiz-scale { gap: 0.3rem; margin-top: 0.25rem; }
+  .wiz-opt { grid-template-columns: 1fr; justify-items: center; padding: 0.2rem; }
+  .wiz-opt-num { grid-row: auto; }
+  .wiz-opt-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .wiz-opt-desc { display: none; }
+  .wiz-card .wiz-q { border: 0; border-block-start: 1px solid var(--c-border); border-radius: 0; padding: 0.4rem 0 0; }
+  .wiz-q-short { display: inline; }
+  /* long question stays the accessible name; the short one is what sighted users see */
+  .wiz-q-long, .wiz-min-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .wiz-q legend { padding: 0; }
+  .wiz-card { padding: 0.75rem; }
+  .wiz-card h2 { font-size: 1.15rem; margin-bottom: 0.4rem; }
+  .wiz-body > .muted:first-child { font-size: 0.85rem; line-height: 1.4; }
+  .wiz-card .wiz-areas { padding: 0.5rem 0.6rem 0.6rem; }
+  .wiz-areas .chip-row { gap: 0.35rem; }
+  .wiz-body > * + * { margin-top: 0.6rem; }
+}
 .wiz-opt { position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: 0.5rem; align-items: center; min-height: var(--touch); padding: 0.5rem 0.6rem; border: 2px solid var(--c-border); border-radius: var(--radius); background: var(--c-surface); cursor: pointer; }
 .wiz-opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .wiz-opt-num { grid-row: span 2; display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 50%; font-weight: 700; }

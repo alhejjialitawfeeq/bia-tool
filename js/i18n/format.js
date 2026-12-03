@@ -59,3 +59,11 @@ export function parseNumberInput(text) {
   if (s === '') return null;
   return Number(s);
 }
+
+/** Plural form used by count keys (Arabic needs all four): one, two, few (3–10), many. */
+export function pluralForm(n) {
+  if (n === 1) return 'one';
+  if (n === 2) return 'two';
+  if (Number.isInteger(n) && n >= 3 && n <= 10) return 'few';
+  return 'many';
+}

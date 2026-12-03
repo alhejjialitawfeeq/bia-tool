@@ -68,9 +68,11 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
 
   // Sample company on the first visit
   assert.match(await page.locator('#banner-sample').innerText(), /sample company/);
-  // The banner and the Dashboard button name the same action the same way
+  // One compact sample banner carries "Start your own BIA" (no second button in the page header)
   assert.equal(await page.locator('#banner-sample button.btn-primary').innerText(), 'Start your own BIA →');
-  assert.equal(await page.locator('.page-header #start-own-bia').innerText(), 'Start your own BIA');
+  assert.equal(await page.locator('.page-header #start-own-bia').count(), 0);
+  // Key findings come before the KPI tiles
+  assert.ok(await page.evaluate(() => document.querySelector('.card.findings').compareDocumentPosition(document.querySelector('.kpis')) & Node.DOCUMENT_POSITION_FOLLOWING));
   const kpis = (await page.locator('.kpi .kpi-value').allInnerTexts()).join(',');
   assert.equal(kpis, '6,6,0,1,2,3,0');
   assert.match(await page.locator('.findings-list li').first().innerText(), /^Recover Shipment Dispatch & Fleet Routing first/);
@@ -132,8 +134,9 @@ test('"Start your own BIA" offers a backup, clears everything and opens the Orga
       // dir flips first; the view re-renders after the Arabic font loads (up to 1.5 s)
       await page.waitForFunction(() => /لوحة النتائج/.test(document.getElementById('page-title')?.textContent || ''));
     }
-    const button = page.locator('.page-header #start-own-bia');
-    assert.equal(await button.innerText(), lang === 'ar' ? 'ابدأ تحليلك الخاص' : 'Start your own BIA');
+    // With the sample shown, the action is in the sample banner
+    const button = page.locator('#banner-sample button.btn-primary');
+    assert.equal(await button.innerText(), lang === 'ar' ? 'ابدأ تحليلك الخاص ←' : 'Start your own BIA →');
 
     // Cancel keeps the data
     await button.click();
@@ -265,6 +268,9 @@ test('Quick add in Arabic on a phone: Save & add another and Fine-tune', async (
     assert.match(await page.locator('.wiz-q legend').first().innerText(), /إذا توقفت هذه العملية لمدة ساعة واحدة/);
     const sw = await page.evaluate(() => document.documentElement.scrollWidth);
     assert.ok(sw <= 360, `wizard scrolls sideways (${sw})`);
+    // D6: the impact step stays under 1.5 phone screens
+    const ratio = await page.evaluate(() => document.querySelector('.wiz-card').getBoundingClientRect().height / innerHeight);
+    assert.ok(ratio < 1.5, `impact step is ${ratio.toFixed(2)} screens tall`);
     await page.click('#wiz-next');
     await page.click('#wiz-skip');
     await page.waitForSelector('#wiz-summary');
@@ -527,6 +533,30 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
   await page.goto(`${base}#/settings`);
   await page.click('#tier-restore');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('bia-tool-v1') || '{}').settings?.tierThresholds?.join() === '4,24,168');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('Round 3 / Part D: sample PDF from Data ▾, one-line footer, intro collapses after the first visit', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.findings-list li');
+  assert.equal(await page.locator('.card.hero').count(), 1, 'introduction card on the first visit');
+  await page.goto(`${base}#/settings`);
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.intro-line');
+  assert.equal(await page.locator('.card.hero').count(), 0, 'one line after the first visit');
+  // Footer: one line with a link to the full disclaimer
+  assert.equal(await page.locator('.site-footer p').count(), 1);
+  assert.match(await page.locator('.footer-line').innerText(), /^Educational\/portfolio tool — not a substitute for a professional BIA\. Data stays in your browser\. Read full disclaimer$/);
+  await page.click('#footer-disclaimer');
+  await page.waitForFunction(() => location.hash === '#/about');
+  await page.waitForSelector('#a-disc');
+  // Sample PDF from Data ▾ on a page with the user's own data
+  await page.goto(`${base}#/settings`);
+  await page.click('main .menu-wrap > button >> nth=0');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('.menu-item:has-text("Download sample PDF report")')]);
+  assert.match(download.suggestedFilename(), /^bia-report-najd-horizon-logistics-co-\d{4}-\d{2}-\d{2}\.pdf$/);
   assert.deepEqual(problems, []);
   await ctx.close();
 });
