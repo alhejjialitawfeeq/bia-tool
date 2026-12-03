@@ -104,7 +104,19 @@ export function markExported(on = true) {
 
 /** The report for the current UI language (Arabic: print report; English: PDF). */
 export function exportReport() {
-  return exportPdf();
+  return getLang() === 'ar' ? printArabic() : exportPdf();
+}
+
+/** "Print / Save as PDF": the HTML report in Arabic, through the browser's print dialog. */
+export async function printArabic() {
+  try {
+    const { printReport } = await import('./print.js');
+    await printReport(getState(), 'ar');
+    markExported();
+  } catch (e) {
+    console.error(e);
+    await messageDialog(t('act.printFailTitle'), t('act.pdfFailText', { error: e && e.message ? e.message : String(e) }));
+  }
 }
 
 /** "See a sample analysis": shows the demo, loading it first if needed. */
@@ -156,9 +168,14 @@ export function dataActions({ includeDemo = true } = {}) {
     menuButton(t('menu.data'), [
       includeDemo ? { label: t('act.loadDemo'), onClick: loadDemo } : null,
       { label: t('act.importJson'), onClick: importJson },
-      { label: t('act.exportJson'), onClick: exportJson }
+      { label: t('act.exportJson'), onClick: exportJson },
+      { label: t('act.exportPdfEn'), onClick: exportPdf },
+      { label: t('act.printAr'), onClick: printArabic }
     ]),
-    h('button', { type: 'button', class: 'btn btn-primary', onclick: exportPdf, 'aria-describedby': getLang() === 'ar' ? 'pdf-note' : null }, t('act.exportPdf'))
+    h('span', { class: 'export-wrap' },
+      h('button', { type: 'button', class: 'btn btn-primary', id: 'export-report', onclick: exportReport, 'aria-describedby': getLang() === 'ar' ? 'pdf-note' : null }, t(getLang() === 'ar' ? 'act.printReport' : 'act.exportPdf')),
+      pdfNote()
+    )
   ];
 }
 
@@ -225,8 +242,8 @@ export function startOwnButton() {
   return h('button', { type: 'button', class: 'btn btn-start', id: 'start-own-bia', onclick: startOwnBia }, t('start.button'));
 }
 
-/** Shown in the Arabic UI next to Export PDF: the report is always in English. */
+/** Arabic UI: a short note next to the export button (print dialog; English PDF in Data ▾). */
 export function pdfNote() {
   if (getLang() !== 'ar') return null;
-  return h('p', { class: 'pdf-note', id: 'pdf-note' }, t('pdf.note'));
+  return h('span', { class: 'pdf-note', id: 'pdf-note' }, t('pdf.note'));
 }

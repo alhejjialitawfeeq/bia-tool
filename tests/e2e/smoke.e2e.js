@@ -87,7 +87,7 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
 
   // Export PDF (< 2 MB)
   await page.goto(`${base}#/dashboard`);
-  const [download] = await Promise.all([page.waitForEvent('download'), page.click('main button:has-text("Export PDF")')]);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-report')]);
   const path = await download.path();
   const size = (await stat(path)).size;
   assert.ok(size < 2 * 1024 * 1024, `PDF is ${size} bytes`);
@@ -402,6 +402,44 @@ test('tour on a phone: no auto-start, a chip offers it instead', async () => {
   assert.equal(await page.locator('#tour-chip').count(), 0);
   await page.click('dialog.tour .tour-skip');
   assert.equal(await page.evaluate(() => localStorage.getItem('bia-tool-tour-seen')), '1');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('Arabic UI: Export opens the Arabic print report (real Arabic text, A4, charts as images)', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await page.addInitScript(() => {
+    localStorage.setItem('bia-tool-lang', 'ar');
+    window.print = () => {
+      window.top.__printed = (window.top.__printed || 0) + 1;
+    };
+  });
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.findings-list li');
+  assert.match(await page.locator('#export-report').innerText(), /طباعة/);
+  assert.match(await page.locator('#pdf-note').innerText(), /PDF/);
+  assert.equal(await page.locator('.pdf-note').count(), 1, 'only the short note, no long jsPDF notice');
+  await page.click('#export-report');
+  await page.waitForFunction(() => window.__printed === 1);
+  const frame = page.frameLocator('#bia-print-frame');
+  const html = await page.evaluate(() => document.getElementById('bia-print-frame').srcdoc);
+  assert.match(html, /<html lang="ar" dir="rtl">/);
+  assert.match(html, /size: A4/);
+  assert.match(await frame.locator('h1').innerText(), /^تقرير تحليل أثر الأعمال$/);
+  assert.ok((await frame.locator('img.chart').count()) >= 2, 'charts rendered as images');
+  for (const h of ['الملخص التنفيذي', 'المنهجية', 'الملحق أ: صحائف العمليات', 'سجل الإصدار والاعتماد']) {
+    assert.ok(html.includes(h), `report has "${h}"`);
+  }
+  // Printed with the bundled Arabic font: the PDF embeds IBM Plex Sans Arabic
+  const pdfPage = await ctx.newPage();
+  await pdfPage.goto(`${base}index.html#/home`);
+  await pdfPage.setContent(html, { waitUntil: 'load' });
+  await pdfPage.evaluate(() => document.fonts.ready);
+  const pdf = await pdfPage.pdf({ preferCSSPageSize: true });
+  assert.ok(pdf.includes('IBMPlexSansArabic'), 'Arabic font embedded in the printed PDF');
+  // The English PDF is still in Data ▾
+  await page.click('main .menu-wrap > button >> nth=0');
+  assert.ok(await page.locator('text=تصدير PDF (إنجليزي)').isVisible());
   assert.deepEqual(problems, []);
   await ctx.close();
 });

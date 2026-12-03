@@ -554,11 +554,8 @@ html[dir="rtl"] .formula { unicode-bidi: isolate; }
 .nav-tour-btn:hover { background: rgba(255, 255, 255, 0.12); }
 @media (min-width: 1100px) { .nav-tour-btn { width: auto; } }
 
-.pdf-note {
-  background: #FFF7E6; border: 1px solid #E8C48A; color: #6B3A06;
-  border-radius: var(--radius); padding: 0.6rem 0.9rem; font-size: 0.9rem; margin: 0;
-}
-.card .pdf-note { margin-top: 0.75rem; }
+.export-wrap { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; max-width: 100%; }
+.pdf-note { font-size: 0.8rem; color: var(--c-muted); max-width: 16rem; line-height: 1.35; }
 
 /* Contact links */
 .contact-links { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -848,6 +845,7 @@ html[dir="rtl"] .heat-scroll.more-end { box-shadow: inset 14px 0 10px -10px var(
 
 .next-step { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem; padding: 0.6rem 0.75rem; border-top: 1px solid var(--c-border); background: var(--c-subtle); border-radius: var(--radius); }
 .next-step-text { color: var(--c-muted); font-weight: 600; }
+.next-step-btn { max-width: 100%; white-space: normal; text-align: start; height: auto; min-height: var(--touch); }
 .next-num { display: inline-flex; align-items: center; justify-content: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: #fff; color: var(--c-primary); font-size: 0.8rem; font-weight: 700; }
 @media (min-width: 1100px) {
   .nav-sep { border-top: 0; border-inline-start: 1px solid rgba(255, 255, 255, 0.35); margin: 0.6rem 0.35rem; }

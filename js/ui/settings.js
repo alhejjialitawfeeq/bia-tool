@@ -6,7 +6,7 @@ import { CATEGORIES, SCALE, THRESHOLD_OPTIONS, DEFAULT_BUCKETS, DEFAULT_DESCRIPT
 import { validateSettings, emptyRatings } from '../engine.js';
 import { t, fmtHours, tIssue, descriptorText, getLang } from '../i18n/index.js';
 import { h, clear, icon, pageHeader, confirmDialog, toast } from './components.js';
-import { dataActions, resetAll, pdfNote } from '../actions.js';
+import { dataActions, resetAll } from '../actions.js';
 
 function anyRatings(state) {
   return state.processes.some((p) => Object.values(p.ratings).some((row) => row.some((v) => v > 0)));
@@ -231,8 +231,7 @@ export function renderSettings(container) {
       { class: 'card', 'aria-labelledby': 's-data' },
       h('h2', { id: 's-data' }, t('set.data')),
       h('p', { class: 'muted' }, t('set.dataIntro')),
-      h('div', { class: 'button-row' }, dataActions(), h('button', { type: 'button', class: 'btn btn-danger', onclick: resetAll }, t('act.reset'))),
-      pdfNote()
+      h('div', { class: 'button-row' }, dataActions(), h('button', { type: 'button', class: 'btn btn-danger', onclick: resetAll }, t('act.reset')))
     )
   );
   renderBuckets();

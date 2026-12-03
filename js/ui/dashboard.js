@@ -12,7 +12,7 @@ import { translator, getLang } from '../i18n/index.js';
 import { startTour } from './tour.js';
 import { doughnutChart, tierCounts, impactChart } from './charts.js';
 import { dependencySummaryView, watchOutsView } from './dependencies.js';
-import { dataActions, addProcess, loadDemo, pdfNote, startOwnButton } from '../actions.js';
+import { dataActions, addProcess, loadDemo, startOwnButton } from '../actions.js';
 
 let selectedProcessId = null;
 
@@ -158,8 +158,6 @@ export function renderDashboard(container) {
     });
     container.append(hero);
   }
-  const note = pdfNote();
-  if (note) container.append(note);
 
   if (org.name) {
     container.append(
