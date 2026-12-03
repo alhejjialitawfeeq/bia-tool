@@ -63,7 +63,7 @@ async function freshPage(opts = {}) {
 
 test('first visit loads the sample BIA; process, PDF and language switch work', async () => {
   const { ctx, page, problems, requests } = await freshPage();
-  await page.goto(base);
+  await page.goto(`${base}#/dashboard`);
   await page.waitForSelector('.findings-list li');
 
   // Sample company on the first visit
@@ -99,7 +99,7 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
   await page.reload();
   await page.waitForSelector('.findings-list li');
   assert.equal(await page.evaluate(() => document.documentElement.lang), 'ar');
-  assert.match(await page.locator('#page-title').innerText(), /لوحة المعلومات/);
+  assert.match(await page.locator('#page-title').innerText(), /لوحة النتائج/);
 
   assert.deepEqual(problems, []);
   await ctx.close();
@@ -125,12 +125,12 @@ test('a new process keeps its id after the first save (Duplicate does not reopen
 test('"Start your own BIA" offers a backup, clears everything and opens the Organization page', async () => {
   for (const lang of ['en', 'ar']) {
     const { ctx, page, problems } = await freshPage();
-    await page.goto(base);
+    await page.goto(`${base}#/dashboard`);
     await page.waitForSelector('.findings-list li');
     if (lang === 'ar') {
       await page.click('.lang-btn[lang="ar"]');
       // dir flips first; the view re-renders after the Arabic font loads (up to 1.5 s)
-      await page.waitForFunction(() => /لوحة المعلومات/.test(document.getElementById('page-title')?.textContent || ''));
+      await page.waitForFunction(() => /لوحة النتائج/.test(document.getElementById('page-title')?.textContent || ''));
     }
     const button = page.locator('.page-header #start-own-bia');
     assert.equal(await button.innerText(), lang === 'ar' ? 'ابدأ تحليلك الخاص' : 'Start your own BIA');
@@ -243,10 +243,10 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
 
 test('Quick add in Arabic on a phone: Save & add another and Fine-tune', async () => {
   const { ctx, page, problems } = await freshPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
-  await page.goto(base);
+  await page.goto(`${base}#/dashboard`);
   await page.waitForSelector('.findings-list li');
   await page.click('.lang-btn[lang="ar"]');
-  await page.waitForFunction(() => /لوحة المعلومات/.test(document.getElementById('page-title')?.textContent || ''));
+  await page.waitForFunction(() => /لوحة النتائج/.test(document.getElementById('page-title')?.textContent || ''));
   await page.goto(`${base}#/processes/quick`);
   await page.waitForSelector('#wiz-name');
   assert.match(await page.locator('.wiz-progress').innerText(), /الخطوة 1 من 4/);
@@ -324,6 +324,88 @@ test('first visit with an Arabic browser starts in Arabic; the tour can switch l
   await ctx.close();
 });
 
+test('Home is the landing page: hero, stepper from the data, numbered nav and Next step bars', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { ctx, page, problems } = await freshPage();
+    await page.addInitScript((l) => localStorage.setItem('bia-tool-lang', l), lang);
+    await page.goto(base);
+    await page.waitForSelector('.home-steps .step');
+    assert.match(await page.locator('#page-title').innerText(), lang === 'en' ? /^Business Impact Analysis Tool$/ : /^أداة تحليل أثر الأعمال$/);
+    assert.equal(await page.locator('.nav-list a').first().getAttribute('data-key'), 'home');
+    const nums = await page.locator('.nav-list .nav-num').allInnerTexts();
+    assert.deepEqual(nums, lang === 'en' ? ['1', '2', '3'] : ['١', '٢', '٣']);
+    assert.match(await page.locator('.nav-list a[data-key="dashboard"]').innerText(), lang === 'en' ? /Results/ : /النتائج/);
+    // The sample is complete, so steps 1-3 are done and Export is next
+    assert.equal(await page.locator('.home-steps .step.done').count(), 3);
+    assert.equal(await page.locator('.home-steps .step.next').getAttribute('data-step'), 'export');
+    assert.match(await page.locator('#header-author').innerText(), lang === 'en' ? /by Ali Alhejji/ : /علي آل حجي/);
+    // Next step bars follow the workflow
+    await page.goto(`${base}#/organization`);
+    await page.waitForSelector('.next-step a[href="#/processes"]');
+    await page.goto(`${base}#/processes`);
+    await page.waitForSelector('.next-step a[href="#/dashboard"]');
+    await page.goto(`${base}#/dashboard`);
+    await page.waitForSelector('.next-step button.next-step-btn');
+    assert.match(await page.locator('#page-title').innerText(), lang === 'en' ? /Results dashboard/ : /لوحة النتائج/);
+    // "See a sample analysis" goes to the Results dashboard
+    await page.goto(`${base}#/home`);
+    await page.click('#home-sample');
+    await page.waitForSelector('.findings-list li');
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  }
+});
+
+test('tour: auto-starts on desktop from Home and spotlights each step (English and Arabic)', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { ctx, page, problems } = await freshPage();
+    await page.addInitScript((l) => {
+      if (!sessionStorage.getItem('e2e-tour')) {
+        sessionStorage.setItem('e2e-tour', '1');
+        localStorage.removeItem('bia-tool-tour-seen');
+        localStorage.setItem('bia-tool-lang', l);
+      }
+    }, lang);
+    await page.goto(base);
+    await page.waitForSelector('dialog.tour[open][data-step="welcome"]');
+    assert.ok(await page.locator('dialog.tour .tour-contacts').isVisible(), 'author links in step 1');
+    const seen = [];
+    for (const id of ['welcome', 'why', 'findings', 'heat', 'start']) {
+      await page.waitForSelector(`dialog.tour[open][data-step="${id}"]`);
+      await page.waitForFunction(() => !document.querySelector('dialog.tour .tour-hole').hidden);
+      seen.push(await page.evaluate(() => location.hash.replace(/\/[0-9a-f-]{36}$/, '/:id')));
+      await page.click('dialog.tour .tour-next');
+    }
+    assert.deepEqual(seen, ['#/home', '#/processes/:id', '#/dashboard', '#/dashboard', '#/home']);
+    await page.waitForFunction(() => !document.querySelector('dialog.tour'));
+    assert.equal(await page.evaluate(() => localStorage.getItem('bia-tool-tour-seen')), '1');
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  }
+});
+
+test('tour on a phone: no auto-start, a chip offers it instead', async () => {
+  const { ctx, page, problems } = await freshPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('e2e-tour')) {
+      sessionStorage.setItem('e2e-tour', '1');
+      localStorage.removeItem('bia-tool-tour-seen');
+    }
+  });
+  await page.goto(base);
+  await page.waitForSelector('#tour-chip');
+  assert.equal(await page.locator('dialog.tour').count(), 0);
+  const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(sw <= 390, `chip causes overflow (${sw})`);
+  await page.click('#tour-chip .tour-chip-btn');
+  await page.waitForSelector('dialog.tour[open][data-step="welcome"]');
+  assert.equal(await page.locator('#tour-chip').count(), 0);
+  await page.click('dialog.tour .tour-skip');
+  assert.equal(await page.evaluate(() => localStorage.getItem('bia-tool-tour-seen')), '1');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
 // `--font` is a system-font stack, so text width depends on the host's fonts
 // (e.g. DejaVu Sans on Ubuntu CI is wider than Inter). The "wide text" pass adds
 // letter-spacing so a layout that only fits with a narrow font fails everywhere.
@@ -344,9 +426,9 @@ test('nothing is clipped at 360 px and 390 px (English and Arabic)', async () =>
           });
         }, WIDE_TEXT);
       }
-      await page.goto(base);
+      await page.goto(`${base}#/dashboard`);
       await page.waitForSelector('.findings-list li');
-      for (const route of ['#/dashboard', '#/processes', '#/processes/quick', '#/processes/new', '#/processes/00000000-0000-4000-8000-000000000001', '#/organization', '#/settings', '#/about']) {
+      for (const route of ['#/home', '#/dashboard', '#/processes', '#/processes/quick', '#/processes/new', '#/processes/00000000-0000-4000-8000-000000000001', '#/organization', '#/settings', '#/about']) {
         await page.goto(base + route);
         await page.waitForTimeout(250);
         const sw = await page.evaluate(() => document.documentElement.scrollWidth);

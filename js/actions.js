@@ -81,10 +81,43 @@ export function importJson() {
   input.click();
 }
 
+// "4 Export the report" counts as done once a report was exported for the
+// current data (cleared when the data is replaced or reset).
+export const EXPORTED_KEY = 'bia-tool-exported';
+
+export function wasExported() {
+  try {
+    return window.localStorage.getItem(EXPORTED_KEY) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+export function markExported(on = true) {
+  try {
+    if (on) window.localStorage.setItem(EXPORTED_KEY, '1');
+    else window.localStorage.removeItem(EXPORTED_KEY);
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+/** The report for the current UI language (Arabic: print report; English: PDF). */
+export function exportReport() {
+  return exportPdf();
+}
+
+/** "See a sample analysis": shows the demo, loading it first if needed. */
+export function showSample() {
+  if (sampleActive() && getState().processes.length) navigate('#/dashboard');
+  else loadDemo();
+}
+
 export async function exportPdf() {
   try {
     const { generatePdf } = await import('./pdf.js');
     await generatePdf(getState());
+    markExported();
     toast(t('act.pdfDone'));
   } catch (e) {
     console.error(e);

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { parseRoute, currentRoute, replaceHash, routerState } from '../js/router.js';
 
 test('parseRoute maps hashes to views', () => {
-  assert.deepEqual(parseRoute(''), { key: 'dashboard' });
+  assert.deepEqual(parseRoute(''), { key: 'home' });
+  assert.deepEqual(parseRoute('#/home'), { key: 'home' });
   assert.deepEqual(parseRoute('#/dashboard'), { key: 'dashboard' });
   assert.deepEqual(parseRoute('#/processes'), { key: 'processes' });
   assert.deepEqual(parseRoute('#/processes/new'), { key: 'editor', id: 'new' });

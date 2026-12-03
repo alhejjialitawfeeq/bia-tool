@@ -4,7 +4,11 @@
 import { normalizeDigits } from './i18n/format.js';
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus } from './store.js';
 import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
-import { exportJson, sampleActive, setSample, startOwnBia, navigate } from './actions.js';
+import { exportJson, sampleActive, setSample, startOwnBia, navigate, markExported } from './actions.js';
+import { renderHome } from './ui/home.js';
+import { nextStepBar } from './ui/nextstep.js';
+import { stepNumber } from './workflow.js';
+import { CONTACTS } from './constants.js';
 import { buildDemoData } from './demo.js';
 import { todayISO } from './storage.js';
 import { replaceState, flushSave, getState } from './store.js';
@@ -20,13 +24,19 @@ import { renderSettings } from './ui/settings.js';
 import { renderAbout } from './ui/about.js';
 import { startTour, maybeAutoStartTour } from './ui/tour.js';
 
+// Home first, then the workflow in order (numbered), then the reference pages.
 const NAV = [
-  { hash: '#/dashboard', key: 'dashboard' },
-  { hash: '#/processes', key: 'processes' },
-  { hash: '#/organization', key: 'organization' },
+  { hash: '#/home', key: 'home' },
+  { hash: '#/organization', key: 'organization', step: 1 },
+  { hash: '#/processes', key: 'processes', step: 2 },
+  { hash: '#/dashboard', key: 'dashboard', step: 3 },
+  { sep: true },
   { hash: '#/settings', key: 'settings' },
   { hash: '#/about', key: 'about' }
 ];
+const DEFAULT_HASH = '#/home';
+// Pages that end with a "Next step" bar, and their workflow step id.
+const NEXT_STEP_PAGES = { organization: 'organization', processes: 'processes', dashboard: 'results' };
 
 const UI_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const AR_FONT = `"IBM Plex Sans Arabic", ${UI_FONT}`;
@@ -81,7 +91,11 @@ function buildShell() {
   navList = h(
     'ul',
     { id: 'nav-list', class: 'nav-list' },
-    NAV.map((n) => h('li', {}, h('a', { href: n.hash, 'data-key': n.key }, t(`nav.${n.key}`)))),
+    NAV.map((n) =>
+      n.sep
+        ? h('li', { class: 'nav-sep', 'aria-hidden': 'true' })
+        : h('li', {}, h('a', { href: n.hash, 'data-key': n.key }, n.step ? h('span', { class: 'nav-num', 'aria-hidden': 'true' }, stepNumber(n.step, getLang())) : null, n.step ? h('span', { class: 'visually-hidden' }, `${n.step}. `) : null, t(`nav.${n.key}`)))
+    ),
     h(
       'li',
       { class: 'nav-tour' },
@@ -109,7 +123,12 @@ function buildShell() {
       h(
         'div',
         { class: 'header-inner' },
-        h('a', { href: '#/dashboard', class: 'brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'BIA'), h('span', { class: 'brand-name' }, t('app.name'))),
+        h(
+          'div',
+          { class: 'brand-wrap' },
+          h('a', { href: '#/home', class: 'brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'BIA'), h('span', { class: 'brand-name' }, t('app.name'))),
+          h('a', { href: CONTACTS.portfolio, class: 'brand-by', target: '_blank', rel: 'noopener', id: 'header-author' }, t('home.by'))
+        ),
         statusEl,
         langSwitch(),
         h(
@@ -125,9 +144,9 @@ function buildShell() {
               } catch (e) {
                 /* ignore */
               }
-              if (current.key === 'dashboard') renderRoute(currentRoute(), { focus: false });
-              else navigate('#/dashboard');
-              setTimeout(() => document.getElementById('hero-title')?.focus(), 50);
+              // The introduction lives on Home.
+              if (current.key === 'home') document.getElementById('page-title')?.focus();
+              else navigate('#/home');
             }
           },
           '?'
@@ -194,6 +213,7 @@ function setActiveNav(key) {
 }
 
 const VIEWS = {
+  home: renderHome,
   dashboard: renderDashboard,
   processes: renderProcesses,
   editor: renderEditor,
@@ -202,7 +222,7 @@ const VIEWS = {
   settings: renderSettings,
   about: renderAbout,
   notfound: (container) => {
-    container.append(h('div', { class: 'page-header' }, h('h1', { tabindex: '-1', id: 'page-title' }, t('title.notfound'))), h('p', {}, h('a', { href: '#/dashboard' }, t('notfound.link'))));
+    container.append(h('div', { class: 'page-header' }, h('h1', { tabindex: '-1', id: 'page-title' }, t('title.notfound'))), h('p', {}, h('a', { href: '#/home' }, t('notfound.link'))));
     return {};
   }
 };
@@ -215,6 +235,10 @@ function renderRoute(route, { focus = true } = {}) {
   current.key = route.key;
   current.route = route;
   current.view = VIEWS[route.key](container, route) || {};
+  if (NEXT_STEP_PAGES[route.key]) {
+    const bar = nextStepBar(NEXT_STEP_PAGES[route.key]);
+    if (bar) container.append(bar);
+  }
   setActiveNav(route.key);
   document.title = `${t(`title.${route.key}`)} – ${t('app.name')}`;
   if (focus) {
@@ -225,7 +249,7 @@ function renderRoute(route, { focus = true } = {}) {
 }
 
 async function onHashChange() {
-  const hash = location.hash || '#/dashboard';
+  const hash = location.hash || DEFAULT_HASH;
   if (current.view && current.view.canLeave && hash !== routerState.hash) {
     const ok = await current.view.canLeave();
     if (!ok) {
@@ -233,7 +257,7 @@ async function onHashChange() {
       return;
     }
   }
-  routerState.hash = location.hash || '#/dashboard';
+  routerState.hash = location.hash || DEFAULT_HASH;
   renderRoute(parseRoute(hash));
 }
 
@@ -348,9 +372,12 @@ async function start() {
     }
   });
 
-  window.addEventListener('bia:data-replaced', () => setSample(false));
+  window.addEventListener('bia:data-replaced', () => {
+    setSample(false);
+    markExported(false);
+  });
 
-  routerState.hash = location.hash || '#/dashboard';
+  routerState.hash = location.hash || DEFAULT_HASH;
   renderRoute(parseRoute(routerState.hash), { focus: false });
   sampleBanner();
   maybeAutoStartTour();

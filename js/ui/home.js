@@ -1,0 +1,98 @@
+// Home: the landing page. Explains what a BIA is, what the tool does and
+// where to start (a numbered stepper driven by the data), with two big CTAs.
+
+import { getState } from '../store.js';
+import { CONTACTS } from '../constants.js';
+import { t, getLang } from '../i18n/index.js';
+import { h, icon } from './components.js';
+import { workflowStatus, stepNumber } from '../workflow.js';
+import { startOwnBia, showSample, wasExported, exportReport, navigate } from '../actions.js';
+import { startTour } from './tour.js';
+
+function featureCard(iconName, titleKey, textKey) {
+  return h('li', { class: 'home-feature' }, h('span', { class: 'home-feature-icon' }, icon(iconName)), h('h3', {}, t(titleKey)), h('p', {}, t(textKey)));
+}
+
+export function renderHome(container) {
+  const state = getState();
+  const lang = getLang();
+  const status = workflowStatus(state, { exported: wasExported() });
+
+  const stepAction = {
+    organization: () => navigate('#/organization'),
+    processes: () => navigate(state.processes.length ? '#/processes' : '#/processes/quick'),
+    results: () => navigate('#/dashboard'),
+    export: () => exportReport()
+  };
+
+  container.append(
+    h(
+      'section',
+      { class: 'home-hero', 'aria-labelledby': 'page-title' },
+      h('h1', { id: 'page-title', tabindex: '-1' }, t('home.title')),
+      h('p', { class: 'home-subtitle' }, t('home.subtitle')),
+      h('p', { class: 'home-by' }, h('a', { href: CONTACTS.portfolio, target: '_blank', rel: 'noopener' }, t('home.by'))),
+      h(
+        'div',
+        { class: 'home-ctas' },
+        h('button', { type: 'button', class: 'btn btn-primary btn-big', id: 'home-sample', onclick: showSample }, t('home.ctaSample')),
+        h('button', { type: 'button', class: 'btn btn-start btn-big', id: 'home-start', onclick: startOwnBia }, t('start.button'))
+      ),
+      h(
+        'p',
+        { class: 'home-links' },
+        h('button', { type: 'button', class: 'link-btn', id: 'home-tour', onclick: () => startTour() }, t('home.tourLink')),
+        h('span', { 'aria-hidden': 'true' }, ' · '),
+        h('a', { href: '#/about' }, t('home.methodLink'))
+      )
+    ),
+
+    h(
+      'section',
+      { class: 'card home-what', 'aria-labelledby': 'home-what-title' },
+      h('h2', { id: 'home-what-title' }, t('home.whatTitle')),
+      h('p', {}, t('home.what1')),
+      h('p', {}, t('home.what2')),
+      h('p', { class: 'home-example' }, t('home.what3'))
+    ),
+
+    h(
+      'section',
+      { 'aria-labelledby': 'home-does-title' },
+      h('h2', { id: 'home-does-title' }, t('home.doesTitle')),
+      h(
+        'ul',
+        { class: 'home-features' },
+        featureCard('clock', 'home.f1Title', 'home.f1Text'),
+        featureCard('tiers', 'home.f2Title', 'home.f2Text'),
+        featureCard('report', 'home.f3Title', 'home.f3Text')
+      )
+    ),
+
+    h(
+      'section',
+      { class: 'card home-steps', 'aria-labelledby': 'home-steps-title' },
+      h('h2', { id: 'home-steps-title' }, t('home.stepsTitle')),
+      h(
+        'ol',
+        { class: 'stepper' },
+        status.steps.map((s, i) => {
+          const isNext = status.next === i;
+          return h(
+            'li',
+            { class: `step${s.done ? ' done' : ''}${isNext ? ' next' : ''}`, 'aria-current': isNext ? 'step' : null, 'data-step': s.id },
+            h('span', { class: 'step-num', 'aria-hidden': 'true' }, s.done ? icon('check') : stepNumber(s.n, lang)),
+            h(
+              'div',
+              { class: 'step-body' },
+              h('h3', {}, h('span', { class: 'visually-hidden' }, `${s.n}. `), t(`home.step.${s.id}`), s.done ? h('span', { class: 'visually-hidden' }, ` (${t('home.done')})`) : null),
+              h('p', { class: 'muted' }, t(`home.step.${s.id}Text`))
+            ),
+            h('button', { type: 'button', class: `btn ${isNext ? 'btn-primary' : ''}`, onclick: stepAction[s.id] }, t(`home.step.${s.id}Btn`))
+          );
+        })
+      )
+    )
+  );
+  return {};
+}
