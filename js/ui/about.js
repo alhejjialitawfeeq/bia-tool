@@ -46,7 +46,8 @@ export function renderAbout(container) {
         h('li', {}, h('strong', {}, t('about.rpo')), ' ', t('about.rpoRule')),
         h('li', {}, h('strong', {}, t('about.tier')), ' ', t('about.tierRule')),
         h('li', {}, h('strong', {}, t('about.ranking')), ' ', t('about.rankingRule')),
-        h('li', {}, h('strong', {}, t('about.deps')), ' ', t('about.depsRule'))
+        h('li', {}, h('strong', {}, t('about.deps')), ' ', t('about.depsRule')),
+        h('li', { id: 'about-quick' }, h('strong', {}, t('about.quick')), ' ', t('about.quickRule'))
       )
     ),
     h(
