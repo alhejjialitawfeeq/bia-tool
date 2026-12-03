@@ -6,6 +6,7 @@ import { validateOrganization, APPROVAL_STATUSES } from '../engine.js';
 import { todayISO, defaultApproval } from '../storage.js';
 import { h, clear, icon, pageHeader, confirmDialog } from './components.js';
 import { t, tIssue } from '../i18n/index.js';
+import { consumeStartHint } from '../actions.js';
 
 export function renderOrganization(container) {
   const org0 = getState().organization;
@@ -111,6 +112,7 @@ export function renderOrganization(container) {
 
   container.append(
     pageHeader(t('title.organization')),
+    consumeStartHint() ? h('p', { class: 'start-hint', role: 'status', id: 'start-hint' }, t('start.hint')) : null,
     h(
       'section',
       { class: 'card' },

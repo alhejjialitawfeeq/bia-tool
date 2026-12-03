@@ -43,7 +43,7 @@ function fieldTab(field) {
   return FIELD_TAB[field.split('.')[0]] || 'details';
 }
 
-function blankProcess(state) {
+export function blankProcess(state) {
   const now = new Date().toISOString();
   return {
     id: newId(),
@@ -151,12 +151,13 @@ export function renderEditor(container, route) {
   const header = h('div', { class: 'page-header' }, titleEl, headerActions);
 
   function renderTitle() {
-    titleEl.textContent = draft.name.trim() ? draft.name.trim() : isNew && !committed ? t('ed.new') : t('ed.untitled');
+    titleEl.textContent = draft.name.trim() ? draft.name.trim() : isNew && !committed ? t('ed.newAdvanced') : t('ed.untitled');
   }
 
   function renderHeaderActions() {
     clear(headerActions);
     headerActions.append(h('a', { class: 'btn', href: '#/processes' }, t('ed.back')));
+    if (isNew && !committed) headerActions.append(h('a', { class: 'btn', href: '#/processes/quick', id: 'ed-quick' }, t('wiz.quickAdd')));
     if (committed) {
       headerActions.append(
         h(

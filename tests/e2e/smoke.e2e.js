@@ -119,17 +119,188 @@ test('a new process keeps its id after the first save (Duplicate does not reopen
   await ctx.close();
 });
 
-test('nothing is clipped at 360 px and 390 px', async () => {
-  for (const width of [360, 390]) {
-    const { ctx, page } = await freshPage({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
+test('"Start your own BIA" offers a backup, clears everything and opens the Organization page', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { ctx, page, problems } = await freshPage();
     await page.goto(base);
     await page.waitForSelector('.findings-list li');
-    for (const route of ['#/dashboard', '#/processes', '#/processes/00000000-0000-4000-8000-000000000001', '#/organization', '#/settings', '#/about']) {
-      await page.goto(base + route);
-      await page.waitForTimeout(250);
-      const sw = await page.evaluate(() => document.documentElement.scrollWidth);
-      assert.ok(sw <= width, `${route} at ${width}px scrolls sideways (${sw})`);
+    if (lang === 'ar') {
+      await page.click('.lang-btn[lang="ar"]');
+      // dir flips first; the view re-renders after the Arabic font loads (up to 1.5 s)
+      await page.waitForFunction(() => /لوحة المعلومات/.test(document.getElementById('page-title')?.textContent || ''));
     }
+    const button = page.locator('.page-header #start-own-bia');
+    assert.equal(await button.innerText(), lang === 'ar' ? 'ابدأ تحليلك الخاص' : 'Start your own BIA');
+
+    // Cancel keeps the data
+    await button.click();
+    await page.click('dialog[open] [data-action="start-cancel"]');
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.ok(await page.locator('.findings-list li').count() > 0);
+
+    // Export backup first: downloads JSON and the dialog stays open
+    await button.click();
+    if (lang === 'en') assert.match(await page.locator('dialog[open] .dialog-body').innerText(), /This will clear all current data \(including the demo\) from this browser\. Export a JSON backup first if you need it\./);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('dialog[open] [data-action="start-export"]')]);
+    assert.match(download.suggestedFilename(), /\.json$/);
+    const backup = JSON.parse(await readFile(await download.path(), 'utf8'));
+    assert.equal(backup.processes.length, 6);
+    assert.equal(await page.locator('dialog[open]').count(), 1, 'dialog stays open after the backup');
+
+    // Clear and start: everything gone, Organization page with the Step 1 hint
+    await page.click('dialog[open] [data-action="start-clear"]');
+    await page.waitForFunction(() => location.hash === '#/organization');
+    await page.waitForSelector('#start-hint');
+    if (lang === 'en') assert.equal(await page.locator('#start-hint').innerText(), 'Step 1: enter your organization details, then add your first process.');
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('bia-tool-v1') || 'null'));
+    assert.ok(!stored || (stored.processes.length === 0 && !stored.organization.name), 'all data cleared');
+    assert.equal(await page.locator('#banner-sample').count(), 0, 'sample banner is gone');
+    assert.equal(await page.inputValue('#org-name'), '');
+
+    // The button stays on the Dashboard when there is no data
+    await page.goto(`${base}#/dashboard`);
+    await page.waitForSelector('.page-header #start-own-bia');
+    assert.deepEqual(problems, []);
     await ctx.close();
+  }
+});
+
+test('Quick add: Add process opens the wizard; answers fill the matrix and save', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await page.goto(`${base}#/processes`);
+  await page.waitForSelector('.page-header');
+  await page.click('main .page-header button:has-text("Add process")');
+  await page.waitForFunction(() => location.hash === '#/processes/quick');
+  assert.match(await page.locator('.wiz-progress').innerText(), /Step 1 of 4/);
+
+  // Step 1: required fields are checked before moving on
+  await page.click('#wiz-next');
+  assert.match(await page.locator('.wiz-errors').innerText(), /required/i);
+  await page.fill('#wiz-name', 'Online orders');
+  await page.fill('#wiz-department', 'Sales');
+  await page.fill('#wiz-owner', 'Sales Manager');
+  await page.click('label.chip:has-text("Sales & payments")');
+  await page.click('#wiz-next');
+
+  // Step 2: template answers are pre-filled; questions use plain durations
+  assert.match(await page.locator('.wiz-progress').innerText(), /Step 2 of 4/);
+  assert.match(await page.locator('.wiz-q legend').nth(1).innerText(), /If this process stopped for 4 hours, how bad would it be overall\?/);
+  assert.equal(await page.locator('input[name="wiz-q-1"]:checked').inputValue(), '4');
+  // Raise the first answer to 5: later answers follow, lower choices are disabled
+  await page.check('input[name="wiz-q-0"][value="5"]');
+  assert.equal(await page.locator('input[name="wiz-q-1"]:checked').inputValue(), '5');
+  assert.ok(await page.locator('input[name="wiz-q-1"][value="4"]').isDisabled());
+  // Lower it again to 3 (keyboard: arrow keys move within the radio group)
+  await page.check('input[name="wiz-q-0"][value="3"]');
+  await page.check('input[name="wiz-q-1"][value="4"]');
+  // Areas: keep only Financial and Customer
+  await page.uncheck('input[name="wiz-area"][value="reputational"]');
+  await page.click('#wiz-next');
+
+  // Step 3: template dependencies are selected; remove one, add one
+  assert.match(await page.locator('.wiz-progress').innerText(), /Step 3 of 4/);
+  await page.click('.chip-toggle:has-text("Point of sale (POS)")');
+  await page.selectOption('.wiz-dep-add select', 'facilities');
+  await page.fill('.wiz-dep-add input', 'Head office');
+  await page.keyboard.press('Enter');
+  await page.click('#wiz-next');
+
+  // Step 4: result and RPO
+  assert.match(await page.locator('.wiz-progress').innerText(), /Step 4 of 4/);
+  assert.deepEqual(await page.locator('#wiz-summary .summary-value').allInnerTexts(), ['4h', '1h', 'T1 Critical']);
+  assert.equal(
+    await page.locator('.wiz-card .why-tier').innerText(),
+    'Why this tier? Tier 1 because Financial impact reaches 4 (Major) and Customer impact reaches 4 (Major) at 4h → MTPD 4h; suggested RTO is the previous step (1h).'
+  );
+  await page.check('input[name="wiz-rpo"][value="1"]');
+  await page.click('#wiz-save');
+  await page.waitForFunction(() => location.hash === '#/processes');
+
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bia-tool-v1')).processes.find((p) => p.name === 'Online orders'));
+  assert.deepEqual(saved.ratings.financial, [3, 4, 5, 5, 5, 5, 5]);
+  assert.deepEqual(saved.ratings.customer, [3, 4, 5, 5, 5, 5, 5]);
+  assert.deepEqual(saved.ratings.reputational, [1, 2, 3, 3, 3, 3, 3]);
+  assert.equal(saved.rpoHours, 1);
+  assert.deepEqual(saved.dependencies.itSystems, ['Payment gateway']);
+  assert.deepEqual(saved.dependencies.facilities, ['Head office']);
+  assert.deepEqual(saved.dependencies.suppliers, ['Bank', 'Payment provider']);
+
+  // Advanced mode is still reachable for a new process
+  await page.goto(`${base}#/processes/quick`);
+  await page.click('#wiz-advanced');
+  await page.waitForSelector('#f-name');
+  assert.match(await page.locator('#page-title').innerText(), /Advanced mode/);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('Quick add in Arabic on a phone: Save & add another and Fine-tune', async () => {
+  const { ctx, page, problems } = await freshPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+  await page.goto(base);
+  await page.waitForSelector('.findings-list li');
+  await page.click('.lang-btn[lang="ar"]');
+  await page.waitForFunction(() => /لوحة المعلومات/.test(document.getElementById('page-title')?.textContent || ''));
+  await page.goto(`${base}#/processes/quick`);
+  await page.waitForSelector('#wiz-name');
+  assert.match(await page.locator('.wiz-progress').innerText(), /الخطوة 1 من 4/);
+  const fill = async (name) => {
+    await page.fill('#wiz-name', name);
+    await page.fill('#wiz-department', 'الموارد البشرية');
+    await page.fill('#wiz-owner', 'مدير الموارد البشرية');
+    await page.click('label.chip:has-text("الرواتب")');
+    // keyboard only from here: Next buttons are focusable and activate with Enter
+    await page.focus('#wiz-next');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.wiz-q');
+    assert.match(await page.locator('.wiz-q legend').first().innerText(), /إذا توقفت هذه العملية لمدة ساعة واحدة/);
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(sw <= 360, `wizard scrolls sideways (${sw})`);
+    await page.click('#wiz-next');
+    await page.click('#wiz-skip');
+    await page.waitForSelector('#wiz-summary');
+  };
+  await fill('رواتب الشهر');
+  await page.click('#wiz-save-another');
+  await page.waitForFunction(() => document.querySelector('.wiz-progress')?.textContent.includes('1'));
+  assert.equal(await page.inputValue('#wiz-name'), '');
+  await fill('رواتب المكافآت');
+  await page.click('#wiz-finetune');
+  await page.waitForFunction(() => /^#\/processes\/[0-9a-f-]{36}$/.test(location.hash));
+  await page.waitForSelector('#f-name');
+  assert.equal(await page.inputValue('#f-name'), 'رواتب المكافآت');
+  const names = await page.evaluate(() => JSON.parse(localStorage.getItem('bia-tool-v1')).processes.map((p) => p.name));
+  assert.ok(names.includes('رواتب الشهر') && names.includes('رواتب المكافآت'));
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+// `--font` is a system-font stack, so text width depends on the host's fonts
+// (e.g. DejaVu Sans on Ubuntu CI is wider than Inter). The "wide text" pass adds
+// letter-spacing so a layout that only fits with a narrow font fails everywhere.
+const WIDE_TEXT = '* { letter-spacing: 0.06em !important; }';
+
+test('nothing is clipped at 360 px and 390 px', async () => {
+  for (const width of [360, 390]) {
+    for (const wide of [false, true]) {
+      const { ctx, page } = await freshPage({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
+      if (wide) {
+        await page.addInitScript((css) => {
+          document.addEventListener('DOMContentLoaded', () => {
+            const style = document.createElement('style');
+            style.textContent = css;
+            document.head.append(style);
+          });
+        }, WIDE_TEXT);
+      }
+      await page.goto(base);
+      await page.waitForSelector('.findings-list li');
+      for (const route of ['#/dashboard', '#/processes', '#/processes/quick', '#/processes/00000000-0000-4000-8000-000000000001', '#/organization', '#/settings', '#/about']) {
+        await page.goto(base + route);
+        await page.waitForTimeout(250);
+        const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+        assert.ok(sw <= width, `${route} at ${width}px${wide ? ' (wide text)' : ''} scrolls sideways (${sw})`);
+      }
+      await ctx.close();
+    }
   }
 });

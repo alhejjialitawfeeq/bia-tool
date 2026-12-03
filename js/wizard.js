@@ -1,0 +1,143 @@
+// Quick add wizard: templates and the mapping from plain answers to the full
+// 6 x N ratings matrix. PURE module (no DOM), tested in Node.
+//
+// The engine and its formulas are unchanged: the wizard only produces an
+// ordinary process whose ratings the engine scores like any other.
+
+import { CATEGORY_KEYS, DEPENDENCY_KEYS } from './constants.js';
+
+/**
+ * Templates. `curve` is a step function over hours: [[fromHours, rating], ...];
+ * the rating at a bucket is the one of the last breakpoint at or below it
+ * (1 before the first breakpoint), so templates fit any bucket set.
+ * Dependencies are i18n keys (`tpl.dep.<key>`), shown in the current language.
+ */
+export const TEMPLATES = [
+  {
+    id: 'customerService',
+    curve: [[1, 2], [4, 3], [24, 4], [72, 5]],
+    areas: ['customer', 'reputational', 'operational'],
+    dependencies: { people: ['agents'], itSystems: ['crm', 'phone'], suppliers: ['telecom'] }
+  },
+  {
+    id: 'payroll',
+    curve: [[1, 1], [24, 2], [72, 3], [168, 4], [336, 5]],
+    areas: ['financial', 'legal'],
+    dependencies: { people: ['payrollTeam'], itSystems: ['payrollSystem'], suppliers: ['bank'], vitalRecords: ['employeeData'] }
+  },
+  {
+    id: 'itWebsite',
+    curve: [[1, 2], [4, 3], [24, 4], [72, 5]],
+    areas: ['operational', 'customer', 'reputational'],
+    dependencies: { people: ['itSupport'], itSystems: ['hosting', 'dns'], suppliers: ['cloudProvider'] }
+  },
+  {
+    id: 'salesPayments',
+    curve: [[1, 2], [4, 4], [24, 5]],
+    areas: ['financial', 'customer', 'reputational'],
+    dependencies: { people: ['salesTeam'], itSystems: ['paymentGateway', 'pos'], suppliers: ['bank', 'paymentProvider'] }
+  },
+  {
+    id: 'warehouse',
+    curve: [[1, 1], [4, 2], [24, 3], [72, 4], [168, 5]],
+    areas: ['operational', 'customer', 'financial'],
+    dependencies: { people: ['warehouseStaff', 'drivers'], itSystems: ['wms'], suppliers: ['transport'], facilities: ['warehouse'] }
+  },
+  {
+    id: 'finance',
+    curve: [[1, 1], [24, 2], [72, 3], [168, 4], [720, 5]],
+    areas: ['financial', 'legal'],
+    dependencies: { people: ['financeTeam'], itSystems: ['erp'], suppliers: ['bank'], vitalRecords: ['financialRecords'] }
+  }
+];
+
+export const TEMPLATE_IDS = TEMPLATES.map((tpl) => tpl.id);
+
+/** RPO choices in hours; null = "Not sure" (left empty, the editor warns later). */
+export const RPO_CHOICES = [0, 1, 4, 24, null];
+
+export function getTemplate(id) {
+  return TEMPLATES.find((tpl) => tpl.id === id) || null;
+}
+
+/** Overall rating per bucket from a template's curve (always 1–5, non-decreasing). */
+export function templateOverall(id, buckets) {
+  const tpl = getTemplate(id);
+  if (!tpl) return new Array(buckets.length).fill(0);
+  const ratings = buckets.map((hours) => {
+    let v = 1;
+    for (const [from, r] of tpl.curve) if (hours >= from) v = r;
+    return v;
+  });
+  return enforceNonDecreasing(ratings);
+}
+
+/** Template dependencies as { type: [i18n key, ...] } for every dependency type. */
+export function templateDependencies(id) {
+  const tpl = getTemplate(id);
+  const out = {};
+  for (const k of DEPENDENCY_KEYS) out[k] = tpl && tpl.dependencies[k] ? [...tpl.dependencies[k]] : [];
+  return out;
+}
+
+/** Highest answer before bucket b (0 when none): the lowest allowed answer at b. */
+export function minAllowed(overall, b) {
+  let min = 0;
+  for (let i = 0; i < b; i += 1) if (overall[i] > min) min = overall[i];
+  return min;
+}
+
+/** Raises every answered value to at least the highest answer before it. */
+export function enforceNonDecreasing(overall) {
+  let max = 0;
+  return overall.map((v) => {
+    if (!v) return 0;
+    max = Math.max(max, v);
+    return max;
+  });
+}
+
+/**
+ * Answer for bucket b. The answer is never lower than an earlier one, and
+ * later answers below it are raised to it. Unanswered buckets stay 0.
+ */
+export function answerOverall(overall, b, value) {
+  const out = [...overall];
+  out[b] = Math.max(value, minAllowed(overall, b));
+  return enforceNonDecreasing(out);
+}
+
+export function overallComplete(overall) {
+  return overall.length > 0 && overall.every((v) => Number.isInteger(v) && v >= 1 && v <= 5);
+}
+
+/**
+ * Full matrix: the categories hit hardest get the overall rating, the others
+ * max(1, overall − 2). Both stay non-decreasing over time.
+ */
+export function buildRatings(overall, areas) {
+  const hit = new Set(areas);
+  const out = {};
+  for (const key of CATEGORY_KEYS) {
+    out[key] = overall.map((v) => (hit.has(key) ? v : Math.max(1, v - 2)));
+  }
+  return out;
+}
+
+/**
+ * Duration in words: { unit: 'h' | 'd' | 'w', n } using the same unit rules
+ * as the hour labels (weeks when divisible by 168, days from 720h).
+ */
+export function durationParts(hours) {
+  if (hours > 0 && hours % 168 === 0) return { unit: 'w', n: hours / 168 };
+  if (hours >= 720 && hours % 24 === 0) return { unit: 'd', n: hours / 24 };
+  return { unit: 'h', n: hours };
+}
+
+/** Plural form used by the duration keys: one, two, few (3–10), many. */
+export function pluralForm(n) {
+  if (n === 1) return 'one';
+  if (n === 2) return 'two';
+  if (Number.isInteger(n) && n >= 3 && n <= 10) return 'few';
+  return 'many';
+}

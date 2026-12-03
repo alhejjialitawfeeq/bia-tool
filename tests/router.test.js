@@ -7,6 +7,7 @@ test('parseRoute maps hashes to views', () => {
   assert.deepEqual(parseRoute('#/dashboard'), { key: 'dashboard' });
   assert.deepEqual(parseRoute('#/processes'), { key: 'processes' });
   assert.deepEqual(parseRoute('#/processes/new'), { key: 'editor', id: 'new' });
+  assert.deepEqual(parseRoute('#/processes/quick'), { key: 'wizard' });
   assert.deepEqual(parseRoute('#/processes/a%20b'), { key: 'editor', id: 'a b' });
   assert.deepEqual(parseRoute('#/settings'), { key: 'settings' });
   assert.deepEqual(parseRoute('#/nope'), { key: 'notfound' });

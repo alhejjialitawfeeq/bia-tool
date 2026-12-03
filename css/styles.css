@@ -195,6 +195,9 @@ h1:focus-visible { outline: 2px solid var(--c-focus); }
 .btn-primary:hover { background: var(--c-primary-hover); color: #fff; }
 .btn-danger { background: var(--c-error); border-color: var(--c-error); color: #fff; }
 .btn-danger:hover { background: #8F1E18; color: #fff; }
+.btn-start { color: #1E5B22; background: #E8F3E9; border: 2px solid #2E7D32; font-weight: 700; }
+.btn-start:hover { color: #fff; background: #2E7D32; }
+.start-hint { margin: 0; padding: 0.75rem 1rem; border-radius: var(--radius); background: #EAF1FB; border: 1px solid #9DB8DE; color: #1F3A5F; font-weight: 600; }
 .btn-danger-outline { color: var(--c-error); border-color: var(--c-error); }
 .btn-danger-outline:hover { color: var(--c-error); background: #FCEEEE; }
 .btn-small { min-height: 36px; padding: 0 0.7rem; font-size: 0.9rem; }
@@ -677,7 +680,70 @@ html[dir="rtl"] .tablist.fade-start:not(.fade-end) { -webkit-mask-image: linear-
 /* Part D: dependency flags and gaps */
 .badge-spof-hard { background: #B3261E; color: #fff; }
 .badge-shared { background: #EEF1F5; color: #1F3A5F; border: 1px solid #9DB8DE; }
+/* Flag badges hold long phrases ("Shared critical dependency (possible SPOF)"):
+   let them wrap so wide fallback fonts (e.g. DejaVu Sans on Linux) cannot push
+   the page sideways at 360 px. */
+.badge-spof, .badge-spof-hard, .badge-shared { white-space: normal; max-width: 100%; }
 .gap-text { display: inline-flex; align-items: flex-start; gap: 0.25rem; color: var(--c-warning); font-weight: 600; }
 .row-gap td { background: #FFF9EE; }
 .dep-alt { min-width: 7.5rem; }
 .dep-cap { max-width: 7rem; }
+
+/* ------------------------------------------------------------ Quick add wizard */
+
+.wiz-progress { margin: 0; font-weight: 600; color: var(--c-primary); }
+.wiz-steps { display: flex; gap: 0.5rem; list-style: none; margin: 0; padding: 0; counter-reset: none; }
+.wiz-steps li { flex: 1 1 0; display: flex; align-items: center; gap: 0.4rem; min-width: 0; padding-block-end: 0.4rem; border-block-end: 4px solid var(--c-border); color: var(--c-muted); font-size: 0.85rem; }
+.wiz-steps li.done { border-color: #7FA3CF; }
+.wiz-steps li.current { border-color: var(--c-primary); color: var(--c-primary); font-weight: 700; }
+.wiz-dot { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--c-subtle); font-weight: 700; }
+.wiz-steps li.current .wiz-dot { background: var(--c-primary); color: #fff; }
+.wiz-step-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 479px) { .wiz-steps li:not(.current) .wiz-step-name { display: none; } }
+
+.wiz-card { scroll-margin-top: calc(var(--header-h, 64px) + 0.75rem); }
+.wiz-card h2 { margin-top: 0; }
+.wiz-body > * + * { margin-top: 1rem; }
+.wiz-nav { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--c-border); }
+.wiz-errors:empty { display: none; }
+.wiz-errors { margin-top: 1rem; }
+
+.wiz-card fieldset { border: 1px solid var(--c-border); border-radius: var(--radius); padding: 0.75rem 1rem 1rem; margin: 0; min-width: 0; }
+.wiz-card legend { font-weight: 600; padding: 0 0.25rem; }
+.wiz-questions { display: grid; gap: 0.75rem; }
+
+/* Five big answer buttons (native radios, so arrow keys and screen readers work). */
+.wiz-scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem; margin-top: 0.5rem; }
+@media (max-width: 599px) { .wiz-scale { grid-template-columns: 1fr; } }
+.wiz-opt { position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: 0.5rem; align-items: center; min-height: var(--touch); padding: 0.5rem 0.6rem; border: 2px solid var(--c-border); border-radius: var(--radius); background: var(--c-surface); cursor: pointer; }
+.wiz-opt input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.wiz-opt-num { grid-row: span 2; display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 50%; font-weight: 700; }
+.wiz-opt-1 .wiz-opt-num { background: #A5D6A7; color: #000; }
+.wiz-opt-2 .wiz-opt-num { background: #FFF176; color: #000; }
+.wiz-opt-3 .wiz-opt-num { background: #FFB74D; color: #000; }
+.wiz-opt-4 .wiz-opt-num { background: #E53935; color: #fff; }
+.wiz-opt-5 .wiz-opt-num { background: #7F0000; color: #fff; }
+.wiz-opt-label { font-weight: 600; }
+.wiz-opt-desc { font-size: 0.8rem; color: var(--c-muted); line-height: 1.3; }
+.wiz-opt:hover { border-color: #7FA3CF; }
+.wiz-opt:has(input:checked) { border-color: var(--c-primary); background: #EAF1FB; box-shadow: inset 0 0 0 1px var(--c-primary); }
+.wiz-opt:has(input:focus-visible) { outline: 3px solid var(--c-focus); outline-offset: 2px; }
+.wiz-opt:has(input:disabled) { opacity: 0.45; cursor: not-allowed; border-style: dashed; }
+.wiz-opt:has(input:disabled) input { cursor: not-allowed; }
+.wiz-min-note { margin-top: 0.4rem; }
+
+/* Chips: template, areas, RPO (radios/checkboxes) and dependency toggles (buttons). */
+.chip-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.chip { position: relative; display: inline-flex; align-items: center; gap: 0.35rem; min-height: var(--touch); padding: 0 0.9rem; border: 1px solid #9DB8DE; border-radius: 999px; background: var(--c-surface); color: var(--c-primary); font: inherit; cursor: pointer; }
+.chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.chip:has(input:checked), .chip-toggle[aria-pressed="true"] { background: var(--c-primary); border-color: var(--c-primary); color: #fff; font-weight: 600; }
+.chip:has(input:focus-visible) { outline: 3px solid var(--c-focus); outline-offset: 2px; }
+.chip-check { display: none; }
+.chip-toggle[aria-pressed="true"] .chip-check { display: inline; }
+.chip-toggle[aria-pressed="false"] { text-decoration: line-through; color: var(--c-muted); border-style: dashed; }
+
+.wiz-dep-group + .wiz-dep-group { margin-top: 0.75rem; }
+.wiz-dep-type { margin: 0; font-weight: 600; }
+.wiz-dep-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem; }
+.wiz-dep-add .field { flex: 1 1 12rem; }
+.wiz-summary { position: static; }

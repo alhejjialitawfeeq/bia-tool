@@ -203,12 +203,18 @@ export function openDialog({ title, body, actions = [], requireText = null, wide
           type: 'button',
           class: `btn ${a.kind === 'danger' ? 'btn-danger' : a.kind === 'primary' ? 'btn-primary' : ''}`,
           onclick: () => {
+            // keepOpen: run the action and leave the dialog open (e.g. "Export backup first")
+            if (a.keepOpen) {
+              a.onClick?.();
+              return;
+            }
             result = a.value;
             dlg.close();
           }
         },
         a.label
       );
+      if (a.id) btn.dataset.action = a.id;
       if (requireText && a.value !== null && a.value !== false) {
         btn.dataset.needsText = '1';
         btn.disabled = true;
@@ -227,7 +233,7 @@ export function openDialog({ title, body, actions = [], requireText = null, wide
     dlg.showModal();
     const focusTarget = typed || buttons.find((b) => b.classList.contains('btn-primary') || b.classList.contains('btn-danger')) || buttons[0];
     // Cancel is the safer default focus for destructive confirmations.
-    const cancelBtn = buttons.find((b, i) => actions[i].value === null || actions[i].value === false);
+    const cancelBtn = buttons.find((b, i) => !actions[i].keepOpen && (actions[i].value === null || actions[i].value === false));
     (typed || cancelBtn || focusTarget)?.focus();
   });
 }
