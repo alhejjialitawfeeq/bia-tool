@@ -1,7 +1,8 @@
 // Shared UI building blocks: element helper, dialogs, banners, toasts,
 // badges, validation icons and the tag input with autocomplete.
 
-import { tierInfo, normalizeTag } from '../engine.js';
+import { tierInfo, normalizeTag, tierParams } from '../engine.js';
+import { getState } from '../store.js';
 import { t, tCount } from '../i18n/index.js';
 import { CONTACTS } from '../constants.js';
 
@@ -467,7 +468,7 @@ export function infoTip(term) {
       'aria-label': t('info.what', { term: t(TERM_LABEL[term]) }),
       'aria-expanded': 'false',
       'aria-controls': id,
-      title: t(`term.${term}`)
+      title: t(`term.${term}`, tierParams(getState().settings))
     },
     'i'
   );
@@ -482,7 +483,7 @@ export function infoTip(term) {
     if (!pop.hidden) return close();
     // Setting text after un-hiding makes screen readers announce it.
     pop.hidden = false;
-    pop.textContent = t(`term.${term}`);
+    pop.textContent = t(`term.${term}`, tierParams(getState().settings));
     btn.setAttribute('aria-expanded', 'true');
   });
   btn.addEventListener('keydown', (e) => {

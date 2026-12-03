@@ -97,3 +97,11 @@ test('first visit follows an Arabic browser language', async () => {
   assert.equal(preferredLang('arn'), 'en'); // Mapudungun, not Arabic
   assert.equal(preferredLang(undefined), 'en');
 });
+
+test('regional context: SAMA BCM Framework and NCA by name only; no NCEMA (a UAE authority)', async () => {
+  const { default: en } = await import('../js/i18n/en.js');
+  const { default: ar } = await import('../js/i18n/ar.js');
+  assert.match(en['lim.regional'], /SAMA Business Continuity Management Framework \(financial sector\) and relevant National Cybersecurity Authority \(NCA\) controls/);
+  assert.ok(ar['lim.regional'].includes('إطار إدارة استمرارية الأعمال الصادر عن البنك المركزي السعودي (ساما) للقطاع المالي، والضوابط ذات الصلة الصادرة عن الهيئة الوطنية للأمن السيبراني'));
+  for (const d of [en, ar]) assert.ok(!Object.values(d).some((v) => /NCEMA|المركز الوطني لإدارة الطوارئ/.test(String(v))));
+});

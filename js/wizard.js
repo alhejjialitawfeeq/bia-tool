@@ -10,43 +10,52 @@ import { CATEGORY_KEYS, DEPENDENCY_KEYS } from './constants.js';
  * Templates. `curve` is a step function over hours: [[fromHours, rating], ...];
  * the rating at a bucket is the one of the last breakpoint at or below it
  * (1 before the first breakpoint), so templates fit any bucket set.
- * Dependencies are i18n keys (`tpl.dep.<key>`), shown in the current language.
+ * `profile` (optional): for categories NOT among the areas hit hardest, an
+ * offset from the overall rating, i.e. max(1, overall + offset); any other
+ * unselected category is rated 1 (not applicable / negligible).
+ * Dependencies are canonical keys (`tpl.dep.<key>`), translated only when shown.
  */
 export const TEMPLATES = [
   {
     id: 'customerService',
     curve: [[1, 2], [4, 3], [24, 4], [72, 5]],
     areas: ['customer', 'reputational', 'operational'],
+    profile: { financial: -2 },
     dependencies: { people: ['agents'], itSystems: ['crm', 'phone'], suppliers: ['telecom'] }
   },
   {
     id: 'payroll',
     curve: [[1, 1], [24, 2], [72, 3], [168, 4], [336, 5]],
     areas: ['financial', 'legal'],
+    profile: { reputational: -1, operational: -2 },
     dependencies: { people: ['payrollTeam'], itSystems: ['payrollSystem'], suppliers: ['bank'], vitalRecords: ['employeeData'] }
   },
   {
-    id: 'itWebsite',
+    id: 'itWebsite', // "Online sales & website operations"
     curve: [[1, 2], [4, 3], [24, 4], [72, 5]],
     areas: ['operational', 'customer', 'reputational'],
+    profile: { financial: -1 },
     dependencies: { people: ['itSupport'], itSystems: ['hosting', 'dns'], suppliers: ['cloudProvider'] }
   },
   {
     id: 'salesPayments',
     curve: [[1, 2], [4, 4], [24, 5]],
     areas: ['financial', 'customer', 'reputational'],
+    profile: { operational: -1 },
     dependencies: { people: ['salesTeam'], itSystems: ['paymentGateway', 'pos'], suppliers: ['bank', 'paymentProvider'] }
   },
   {
     id: 'warehouse',
     curve: [[1, 1], [4, 2], [24, 3], [72, 4], [168, 5]],
     areas: ['operational', 'customer', 'financial'],
+    profile: { reputational: -2 },
     dependencies: { people: ['warehouseStaff', 'drivers'], itSystems: ['wms'], suppliers: ['transport'], facilities: ['warehouse'] }
   },
   {
     id: 'finance',
     curve: [[1, 1], [24, 2], [72, 3], [168, 4], [720, 5]],
     areas: ['financial', 'legal'],
+    profile: { reputational: -2 },
     dependencies: { people: ['financeTeam'], itSystems: ['erp'], suppliers: ['bank'], vitalRecords: ['financialRecords'] }
   }
 ];
@@ -111,15 +120,23 @@ export function overallComplete(overall) {
   return overall.length > 0 && overall.every((v) => Number.isInteger(v) && v >= 1 && v <= 5);
 }
 
+/** A template's per-category profile ({} when none or no template). */
+export function templateProfile(id) {
+  const tpl = getTemplate(id);
+  return tpl && tpl.profile ? { ...tpl.profile } : {};
+}
+
 /**
- * Full matrix: the categories hit hardest get the overall rating, the others
- * max(1, overall − 2). Both stay non-decreasing over time.
+ * Full matrix: the categories hit hardest get the overall rating; every other
+ * category is 1, unless the template's profile gives it an offset
+ * (max(1, overall + offset)). Rows stay non-decreasing over time.
  */
-export function buildRatings(overall, areas) {
+export function buildRatings(overall, areas, profile = {}) {
   const hit = new Set(areas);
   const out = {};
   for (const key of CATEGORY_KEYS) {
-    out[key] = overall.map((v) => (hit.has(key) ? v : Math.max(1, v - 2)));
+    const offset = profile[key];
+    out[key] = overall.map((v) => (hit.has(key) ? v : Number.isFinite(offset) ? Math.max(1, Math.min(5, v + offset)) : 1));
   }
   return out;
 }

@@ -8,9 +8,9 @@
 // caller renders (charts need a DOM canvas) and passes in.
 
 import { CATEGORIES, SCALE, TIERS, HEAT_COLORS, DEPENDENCY_TYPES, CITATIONS, CURRENCY } from './constants.js';
-import { rankProcesses, computeMetrics, validateProcess, validateOrganization, dependencySummary, contrastText, tierInfo } from './engine.js';
+import { rankProcesses, computeMetrics, validateProcess, validateOrganization, dependencySummary, contrastText, tierInfo, tierParams } from './engine.js';
 import { tMtpd, tIssue, descriptorText } from './i18n/index.js';
-import { keyFindings, findingText } from './findings.js';
+import { keyFindings, findingText, depFlags } from './findings.js';
 
 const esc = (v) =>
   String(v === null || v === undefined ? '' : v)
@@ -81,7 +81,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
   <h2>${esc(tr('ap.title'))}</h2>
   ${kv([
     [tr('ap.version'), user(ap.version)],
-    [tr('ap.status'), esc(tr(`ap.status.${ap.status || 'draft'}`))],
+    [tr('ap.status'), esc(ap.status === 'draft' && ap.changedSince ? tr('ap.status.changed', { v: ap.changedSince }) : tr(`ap.status.${ap.status || 'draft'}`))],
     [tr('ap.preparedBy'), user(ap.preparedBy)],
     [tr('ap.approvedBy'), user(ap.approvedBy)],
     [tr('ap.approverRole'), user(ap.approverRole)],
@@ -104,7 +104,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
         )}`
       : ''
   }
-  <p class="small muted">${esc(tr('rep.legend'))} ${esc(tr('term.tier'))}</p>
+  <p class="small muted">${esc(tr('rep.legend'))} ${esc(tr('term.tier', tierParams(s)))}</p>
 </section>`);
 
   // ------------------------------------------------------------ 1. Scope
@@ -207,9 +207,9 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
       table(
         [tr('deps.col.dependency'), tr('deps.col.count'), tr('deps.col.tier'), tr('deps.col.rto'), tr('deps.col.alt'), tr('deps.col.cap'), tr('deps.col.gap'), tr('deps.col.processes')],
         type.rows.map((r) => {
-          const flag = r.spof ? tr('spof') : r.possibleSpof ? tr('spof.possible') : r.shared ? tr('spof.shared') : '';
+          const flags = depFlags(r, tr);
           return [
-            td(`<strong>${user(r.name)}</strong>${flag ? `<br><span class="flag${r.spof || r.possibleSpof ? ' warn' : ''}">${esc(flag)}</span>` : ''}`),
+            td(`<strong>${user(r.name)}</strong>${flags.map((f) => `<br><span class="flag${r.spof || r.possibleSpof ? ' warn' : ''}">${esc(f)}</span>`).join('')}`),
             td(String(r.count), 'class="num"'),
             r.highestTier ? tierCell(tr, r.highestTier) : td('-'),
             td(r.minRto === null ? '-' : esc(tr.hours(r.minRto)), 'class="num"'),
@@ -364,10 +364,4 @@ ${parts.join('\n')}
 
 function cssString(s) {
   return String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, ' ');
-}
-
-/** Tier thresholds for the methodology text ({t1}, {t2}, {t3} in hours). */
-function tierParams(s) {
-  const th = s.tierThresholds || [4, 24, 168];
-  return { t1Hours: th[0], t2Hours: th[1], t3Hours: th[2] };
 }

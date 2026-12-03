@@ -19,6 +19,7 @@ import {
   answerOverall,
   overallComplete,
   buildRatings,
+  templateProfile,
   durationParts,
   pluralForm
 } from '../wizard.js';
@@ -87,7 +88,7 @@ export function renderWizard(container) {
     p.name = s.name.trim();
     p.department = s.department.trim();
     p.owner = s.owner.trim();
-    if (overallComplete(s.overall)) p.ratings = buildRatings(s.overall, s.areas);
+    if (overallComplete(s.overall)) p.ratings = buildRatings(s.overall, s.areas, templateProfile(s.template));
     for (const d of s.deps) if (d.on && !p.dependencies[d.type].some((x) => normalizeTag(x) === normalizeTag(d.label))) p.dependencies[d.type].push(d.label);
     p.rpoHours = s.rpo === undefined ? null : s.rpo;
     if (overallComplete(s.overall)) {

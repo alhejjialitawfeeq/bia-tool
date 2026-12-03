@@ -72,7 +72,7 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
   assert.equal(await page.locator('#banner-sample button.btn-primary').innerText(), 'Start your own BIA →');
   assert.equal(await page.locator('.page-header #start-own-bia').innerText(), 'Start your own BIA');
   const kpis = (await page.locator('.kpi .kpi-value').allInnerTexts()).join(',');
-  assert.equal(kpis, '6,6,0,1,2,2,1');
+  assert.equal(kpis, '6,6,0,1,2,3,0');
   assert.match(await page.locator('.findings-list li').first().innerText(), /^Recover Shipment Dispatch & Fleet Routing first/);
 
   // Versioned ES modules, no external requests, jsPDF not loaded yet
@@ -222,7 +222,10 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bia-tool-v1')).processes.find((p) => p.name === 'Online orders'));
   assert.deepEqual(saved.ratings.financial, [3, 4, 5, 5, 5, 5, 5]);
   assert.deepEqual(saved.ratings.customer, [3, 4, 5, 5, 5, 5, 5]);
-  assert.deepEqual(saved.ratings.reputational, [1, 2, 3, 3, 3, 3, 3]);
+  // unselected: 1, except the template profile (Sales & payments: operational = overall − 1)
+  assert.deepEqual(saved.ratings.reputational, [1, 1, 1, 1, 1, 1, 1]);
+  assert.deepEqual(saved.ratings.operational, [2, 3, 4, 4, 4, 4, 4]);
+  assert.deepEqual(saved.ratings.legal, [1, 1, 1, 1, 1, 1, 1]);
   assert.equal(saved.rpoHours, 1);
   assert.deepEqual(saved.dependencies.itSystems, ['Payment gateway']);
   assert.deepEqual(saved.dependencies.facilities, ['Head office']);
@@ -230,7 +233,7 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
 
   // The Methodology page explains how Quick add fills the matrix
   await page.goto(`${base}#/about`);
-  assert.match(await page.locator('#about-quick').innerText(), /^Quick add: .*max\(1, overall − 2\)/);
+  assert.match(await page.locator('#about-quick').innerText(), /^Quick add: .*the other categories are rated 1/);
 
   // Advanced mode is still reachable for a new process
   await page.goto(`${base}#/processes/quick`);
@@ -475,4 +478,55 @@ test('nothing is clipped at 360 px and 390 px (English and Arabic)', async () =>
       await ctx.close();
     }
   }
+});
+
+test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier thresholds', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.findings-list li');
+  // Data ▾ → Load demo: Retail bank
+  await page.click('main .menu-wrap > button >> nth=0');
+  await page.click('.menu-item:has-text("Load demo: Retail bank")');
+  await page.click('dialog[open] .btn-danger');
+  await page.waitForFunction(() => /Card payments \(mada\) authorisation/.test(document.querySelector('.findings-list')?.textContent || ''));
+  const findings = await page.locator('.findings-list').innerText();
+  assert.match(findings, /Single points of failure: .*Core banking system/);
+  assert.match(findings, /Recovery capability gap/);
+  assert.match(await page.locator('#banner-sample').innerText(), /sample/);
+  // Switch to Arabic: the unedited demo is shown in Arabic
+  await page.click('.lang-btn[lang="ar"]');
+  await page.waitForFunction(() => /مصرف الوادي/.test(document.querySelector('main')?.textContent || ''));
+  assert.match(await page.locator('.findings-list').innerText(), /النظام المصرفي الأساسي/);
+  // Back to English for the rest
+  await page.click('.lang-btn[lang="en"]');
+  await page.waitForFunction(() => /Al-Wadi Retail Bank/.test(document.querySelector('main')?.textContent || ''));
+
+  // Approved needs name/role/date; a data change makes it a draft with a banner
+  await page.goto(`${base}#/organization`);
+  await page.waitForSelector('#ap-status');
+  await page.fill('#ap-approverRole', '');
+  await page.waitForSelector('#ap-approverRole-msg .field-error');
+  await page.fill('#ap-approverRole', 'Chief Risk Officer');
+  await page.fill('#ap-approvalDate', '2000-01-01');
+  await page.waitForSelector('#ap-approvalDate-msg .field-warning');
+  await page.fill('#org-location', 'Jeddah, Saudi Arabia');
+  await page.waitForSelector('#banner-approval');
+  assert.equal(await page.inputValue('#ap-status'), 'draft');
+  assert.match(await page.locator('#ap-status option[value="draft"]').innerText(), /Draft \(changed since approval v1\.0\)/);
+
+  // Tier thresholds: T1 up to 1h makes the 4h processes Tier 2
+  await page.goto(`${base}#/settings`);
+  await page.fill('#tier-1', '1');
+  await page.fill('#tier-2', '0.5');
+  await page.waitForSelector('#tier-msgs .field-error');
+  await page.fill('#tier-2', '24');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bia-tool-v1') || '{}').settings?.tierThresholds?.join() === '1,24,168');
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.kpi .kpi-value');
+  assert.equal((await page.locator('.kpi .kpi-value').allInnerTexts()).join(','), '6,6,0,1,3,2,0');
+  await page.goto(`${base}#/settings`);
+  await page.click('#tier-restore');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bia-tool-v1') || '{}').settings?.tierThresholds?.join() === '4,24,168');
+  assert.deepEqual(problems, []);
+  await ctx.close();
 });

@@ -1,7 +1,7 @@
 // User-level data actions shared by several views.
 
 import { getState, replaceState, resetState, flushSave } from './store.js';
-import { buildDemoData } from './demo.js';
+import { buildDemoData, unchangedDemo } from './demo.js';
 import { exportJSON, parseImportText, readFileText, todayISO, clearStorage } from './storage.js';
 import { h, confirmDialog, messageDialog, openDialog, toast, menuButton, hideBanner } from './ui/components.js';
 import { t, tIssue, getLang } from './i18n/index.js';
@@ -16,7 +16,9 @@ export function navigate(hash) {
   else location.hash = hash;
 }
 
-export async function loadDemo() {
+/** Load one of the fictional demos (logistics or retail bank) in the UI language. */
+export async function loadDemo(demo = 'logistics') {
+  if (typeof demo !== 'string') demo = 'logistics';
   if (hasData(getState())) {
     const ok = await confirmDialog(t('act.demoTitle'), t('act.demoText'), {
       confirmLabel: t('act.demoBtn'),
@@ -25,10 +27,23 @@ export async function loadDemo() {
     if (!ok) return;
   }
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
-  replaceState(buildDemoData(todayISO()));
+  setSample(true); // before the re-render, so the sample banner shows
+  replaceState(buildDemoData(todayISO(), { demo, lang: getLang() }));
   flushSave();
   toast(t('act.demoLoaded'));
   navigate('#/dashboard');
+}
+
+/**
+ * Language switch: an unedited demo follows the UI language (it is stored in
+ * both); anything the user typed or changed stays exactly as entered.
+ */
+export function translateDemoIfUnchanged(toLang) {
+  const found = unchangedDemo(getState());
+  if (!found || found.lang === toLang) return false;
+  replaceState(buildDemoData(getState().organization.assessmentDate, { demo: found.demo, lang: toLang }));
+  flushSave();
+  return true;
 }
 
 export function exportJson() {
@@ -166,7 +181,8 @@ export function addProcess() {
 export function dataActions({ includeDemo = true } = {}) {
   return [
     menuButton(t('menu.data'), [
-      includeDemo ? { label: t('act.loadDemo'), onClick: loadDemo } : null,
+      includeDemo ? { label: t('act.loadDemoLogistics'), onClick: () => loadDemo('logistics') } : null,
+      includeDemo ? { label: t('act.loadDemoBank'), onClick: () => loadDemo('bank') } : null,
       { label: t('act.importJson'), onClick: importJson },
       { label: t('act.exportJson'), onClick: exportJson },
       { label: t('act.exportPdfEn'), onClick: exportPdf },

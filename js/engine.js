@@ -11,6 +11,7 @@ import {
   MIN_BUCKETS,
   MAX_BUCKETS,
   THRESHOLD_OPTIONS,
+  DEFAULT_TIER_THRESHOLDS,
   SCHEMA_VERSION,
   SECTORS,
   SCALE
@@ -145,10 +146,31 @@ export function cumulativeScore(ratings, buckets) {
   return sum;
 }
 
-/** Tier object from MTPD hours: T1 <= 4h, T2 <= 24h, T3 <= 168h, else T4 (incl. Infinity). */
-export function tierFor(mtpdHours) {
-  for (const tier of TIERS) {
-    if (mtpdHours <= tier.maxHours) return tier;
+/** The organisation's tier limits if valid, otherwise the defaults (4h / 24h / 168h). */
+export function tierThresholds(settings) {
+  const th = settings && settings.tierThresholds;
+  return tierThresholdsValid(th) ? th : DEFAULT_TIER_THRESHOLDS;
+}
+
+/** Message params for texts that quote the tier limits ({t1Hours}, {t2Hours}, {t3Hours}). */
+export function tierParams(settings) {
+  const [t1Hours, t2Hours, t3Hours] = tierThresholds(settings);
+  return { t1Hours, t2Hours, t3Hours };
+}
+
+/** Three positive, finite, strictly ascending hour values. */
+export function tierThresholdsValid(th) {
+  return Array.isArray(th) && th.length === 3 && th.every((h) => typeof h === 'number' && Number.isFinite(h) && h > 0) && th[0] < th[1] && th[1] < th[2];
+}
+
+/**
+ * Tier object from MTPD hours: T1 <= t1, T2 <= t2, T3 <= t3, else T4 (incl.
+ * Infinity). Default limits 4h / 24h / 168h.
+ */
+export function tierFor(mtpdHours, thresholds = DEFAULT_TIER_THRESHOLDS) {
+  const th = tierThresholdsValid(thresholds) ? thresholds : DEFAULT_TIER_THRESHOLDS;
+  for (let i = 0; i < th.length; i += 1) {
+    if (mtpdHours <= th[i]) return TIERS[i];
   }
   return TIERS[TIERS.length - 1];
 }
@@ -220,7 +242,7 @@ export function computeMetrics(process, settings) {
     suggestedRto,
     effectiveRto,
     rtoSource: useOverride ? 'O' : 'S',
-    tier: tierFor(mtpdHours).id,
+    tier: tierFor(mtpdHours, tierThresholds(settings)).id,
     peakAtMtpd,
     countAtMtpd,
     cumulative
@@ -377,6 +399,9 @@ export function validateSettings(settings) {
       }
     }
   }
+  if ('tierThresholds' in settings && !tierThresholdsValid(settings.tierThresholds)) {
+    errors.push(issue('TIERS_INVALID', 'tierThresholds', 's.tiersInvalid'));
+  }
   const d = settings.descriptors;
   if (!d || typeof d !== 'object') {
     errors.push(issue('DESCRIPTORS_INVALID', 'descriptors', 's.descriptorsMissing'));
@@ -405,11 +430,49 @@ export function validateOrganization(org, today = null) {
   const o = org || {};
   if (!String(o.name || '').trim()) errors.push(issue('REQUIRED', 'name', 'v.required.orgName'));
   if (!String(o.assessor || '').trim()) errors.push(issue('REQUIRED', 'assessor', 'v.required.assessor'));
-  const next = o.approval && o.approval.nextReviewDate;
-  if (today && next && /^\d{4}-\d{2}-\d{2}$/.test(next) && next < today) {
+  const ap = o.approval || {};
+  const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+  const next = ap.nextReviewDate;
+  if (today && isDate(next) && next < today) {
     warnings.push(issue('REVIEW_OVERDUE', 'approval.nextReviewDate', 'v.reviewOverdue', { date: next }));
   }
+  // "Approved" needs who approved it, in which role, and when.
+  if (ap.status === 'approved') {
+    if (!String(ap.approvedBy || '').trim()) errors.push(issue('REQUIRED', 'approval.approvedBy', 'v.required.approvedBy'));
+    if (!String(ap.approverRole || '').trim()) errors.push(issue('REQUIRED', 'approval.approverRole', 'v.required.approverRole'));
+    if (!isDate(ap.approvalDate)) errors.push(issue('REQUIRED', 'approval.approvalDate', 'v.required.approvalDate'));
+  }
+  // Contradictory dates
+  if (isDate(ap.approvalDate) && isDate(o.assessmentDate) && ap.approvalDate < o.assessmentDate) {
+    warnings.push(issue('APPROVAL_BEFORE_ASSESSMENT', 'approval.approvalDate', 'v.approvalBeforeAssessment', { approval: ap.approvalDate, assessment: o.assessmentDate }));
+  }
+  if (isDate(next) && isDate(ap.approvalDate) && next < ap.approvalDate) {
+    warnings.push(issue('REVIEW_BEFORE_APPROVAL', 'approval.nextReviewDate', 'v.reviewBeforeApproval', { review: next, approval: ap.approvalDate }));
+  }
   return { errors, warnings };
+}
+
+/** Everything that the approval covers: the whole state except the approval record itself. */
+function approvedContent(state) {
+  const org = { ...(state.organization || {}) };
+  delete org.approval;
+  return JSON.stringify({ organization: org, settings: state.settings, processes: state.processes, resources: state.resources || {} });
+}
+
+/**
+ * After an edit: if the BIA was Approved and anything it covers changed, it
+ * becomes a Draft again, remembering the approved version
+ * (status "Draft (changed since approval vX)"). Returns `next` unchanged otherwise.
+ */
+export function approvalAfterChange(prev, next) {
+  const ap = prev && prev.organization && prev.organization.approval;
+  const nextAp = next && next.organization && next.organization.approval;
+  if (!ap || ap.status !== 'approved' || !nextAp || nextAp.status !== 'approved') return next;
+  if (approvedContent(prev) === approvedContent(next)) return next;
+  return {
+    ...next,
+    organization: { ...next.organization, approval: { ...nextAp, status: 'draft', changedSince: String(ap.version || '').trim() || '-' } }
+  };
 }
 
 /** Adds 12 months to an ISO date (yyyy-mm-dd); '' if the date is invalid. */
@@ -524,7 +587,9 @@ export function resourceInfo(resources, typeKey, tagKey) {
  * Only Complete dependents affect tier, RTO and the flags.
  *
  * - shared: supports >= 2 Tier 1/2 processes ("Shared critical dependency")
- * - spof: shared AND no alternative/workaround ("Single point of failure")
+ * - spof: alternative/workaround = "No" AND supports >= 1 Tier 1/2 process
+ *   ("Single point of failure"; a single-person role counts). A resource can
+ *   be both shared and a SPOF.
  * - possibleSpof: shared AND alternative unknown ("possible SPOF")
  * - gap: current recovery capability (hours) exceeds the required recovery time
  */
@@ -572,7 +637,7 @@ export function dependencySummary(processes, settings, resources = {}) {
         tier12Count,
         shared,
         alternative: info.alternative,
-        spof: shared && info.alternative === 'no',
+        spof: tier12Count >= 1 && info.alternative === 'no',
         possibleSpof: shared && info.alternative === 'unknown',
         capabilityHours: info.capabilityHours,
         gap,
@@ -655,7 +720,7 @@ export function validateImport(json) {
       const ap = org.approval;
       if (!isPlainObject(ap)) add('', 'imp.missingObject', { path: 'organization.approval' });
       else {
-        for (const f of ['version', 'preparedBy', 'approvedBy', 'approverRole', 'approvalDate', 'nextReviewDate']) {
+        for (const f of ['version', 'preparedBy', 'approvedBy', 'approverRole', 'approvalDate', 'nextReviewDate', 'changedSince']) {
           if (f in ap && typeof ap[f] !== 'string') add('', 'imp.notText', { path: `organization.approval.${f}` });
         }
         if ('status' in ap && !APPROVAL_STATUSES.includes(ap.status)) add('', 'imp.badValue', { path: 'organization.approval.status' });

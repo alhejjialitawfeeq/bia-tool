@@ -4,12 +4,12 @@
 import { normalizeDigits } from './i18n/format.js';
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus } from './store.js';
 import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
-import { exportJson, sampleActive, setSample, startOwnBia, navigate, markExported } from './actions.js';
+import { exportJson, sampleActive, setSample, startOwnBia, navigate, markExported, translateDemoIfUnchanged } from './actions.js';
 import { renderHome } from './ui/home.js';
 import { nextStepBar } from './ui/nextstep.js';
 import { stepNumber } from './workflow.js';
 import { CONTACTS } from './constants.js';
-import { buildDemoData } from './demo.js';
+import { buildDemoData, DEMO_ORG_NAMES } from './demo.js';
 import { todayISO } from './storage.js';
 import { replaceState, flushSave, getState } from './store.js';
 import { HERO_KEY } from './ui/dashboard.js';
@@ -185,13 +185,39 @@ function buildShell() {
 
 function sampleBanner() {
   const org = getState().organization;
-  if (!sampleActive() || org.name !== 'Najd Horizon Logistics Co.') return;
+  if (!sampleActive() || !DEMO_ORG_NAMES.includes(org.name)) return;
   showBanner('sample', {
     kind: 'info',
     text: t('sample.text'),
     actions: [
       { label: t('sample.clear'), onClick: startOwnBia, primary: true },
       { label: t('common.dismiss'), onClick: () => setSample(false) }
+    ]
+  });
+}
+
+let approvalBannerDismissed = null;
+
+/** "Changed since approval": shown while an approved BIA that was changed is a draft. */
+function approvalBanner() {
+  const ap = getState().organization.approval || {};
+  if (ap.status !== 'draft' || !ap.changedSince || approvalBannerDismissed === ap.changedSince) {
+    hideBanner('approval');
+    return;
+  }
+  if (document.getElementById('banner-approval')) return;
+  showBanner('approval', {
+    kind: 'warning',
+    text: t('banner.approvalChanged', { v: ap.changedSince }),
+    actions: [
+      { label: t('banner.approvalOpen'), onClick: () => navigate('#/organization'), primary: true },
+      {
+        label: t('common.dismiss'),
+        onClick: () => {
+          approvalBannerDismissed = ap.changedSince;
+          hideBanner('approval');
+        }
+      }
     ]
   });
 }
@@ -293,6 +319,7 @@ async function switchLanguage(code) {
     if (!ok) return;
   }
   setLang(code);
+  translateDemoIfUnchanged(code);
   await ensureFont();
   applyChartDefaults();
   if (current.view && current.view.destroy) current.view.destroy();
@@ -300,6 +327,8 @@ async function switchLanguage(code) {
   buildShell();
   renderRoute(currentRoute(), { focus: false });
   sampleBanner();
+  hideBanner('approval');
+  approvalBanner();
   const pressed = root.querySelector(`.lang-btn[lang="${code}"]`);
   if (pressed) pressed.focus();
 }
@@ -311,7 +340,7 @@ async function start() {
   const loaded = initStore();
   if (loaded.fresh) {
     // Very first visit (empty storage): show a finished sample BIA straight away.
-    replaceState(buildDemoData(todayISO()));
+    replaceState(buildDemoData(todayISO(), { lang: getLang() }));
     flushSave();
     setSample(true);
   }
@@ -338,6 +367,8 @@ async function start() {
   }
 
   subscribe((state, meta) => {
+    approvalBanner();
+    if (meta.replaced) sampleBanner();
     if (meta.storageOnly) {
       if (current.view && current.view.onSaved) current.view.onSaved();
       return;
@@ -380,6 +411,7 @@ async function start() {
   routerState.hash = location.hash || DEFAULT_HASH;
   renderRoute(parseRoute(routerState.hash), { focus: false });
   sampleBanner();
+  approvalBanner();
   maybeAutoStartTour();
 }
 

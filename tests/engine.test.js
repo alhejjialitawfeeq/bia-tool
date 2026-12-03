@@ -10,7 +10,13 @@ import {
   rankProcesses,
   fillForward,
   dependencySummary,
-  contrastText
+  contrastText,
+  validateOrganization,
+  approvalAfterChange,
+  tierThresholds,
+  tierThresholdsValid,
+  tierParams,
+  validateSettings
 } from '../js/engine.js';
 import { settings, proc, ratingsFrom } from './helpers.js';
 
@@ -268,4 +274,55 @@ test('contrastText picks readable text', () => {
   assert.equal(contrastText('#FFF176'), '#000000');
   assert.equal(contrastText('#A5D6A7'), '#000000');
   assert.equal(contrastText('#E5E7EB'), '#000000');
+});
+
+describe('Approval record (Round 3 / C5)', () => {
+  const org = (ap, extra = {}) => ({ name: 'Org', assessor: 'A', assessmentDate: '2026-12-01', ...extra, approval: { version: '1.0', status: 'approved', approvedBy: 'B', approverRole: 'COO', approvalDate: '2026-12-02', nextReviewDate: '2027-12-02', ...ap } });
+  test('"Approved" requires approver name, role and approval date', () => {
+    assert.deepEqual(validateOrganization(org({})).errors, []);
+    const v = validateOrganization(org({ approvedBy: ' ', approverRole: '', approvalDate: '' }));
+    assert.deepEqual(v.errors.map((e) => e.field), ['approval.approvedBy', 'approval.approverRole', 'approval.approvalDate']);
+    assert.deepEqual(validateOrganization(org({ status: 'draft', approvedBy: '', approverRole: '', approvalDate: '' })).errors, []);
+  });
+  test('contradictory dates are warnings', () => {
+    const codes = (o) => validateOrganization(o).warnings.map((w) => w.code);
+    assert.deepEqual(codes(org({ approvalDate: '2026-11-30' })), ['APPROVAL_BEFORE_ASSESSMENT']);
+    assert.deepEqual(codes(org({ nextReviewDate: '2026-12-01' })), ['REVIEW_BEFORE_APPROVAL']);
+    assert.deepEqual(codes(org({})), []);
+  });
+  test('a data change after approval makes it "Draft (changed since approval vX)"', () => {
+    const prev = { organization: org({ version: '2.1' }), settings: { threshold: 4 }, processes: [{ id: 'a', name: 'P' }], resources: {} };
+    // approval-only edits keep it approved
+    const apEdit = { ...prev, organization: { ...prev.organization, approval: { ...prev.organization.approval, nextReviewDate: '2027-06-01' } } };
+    assert.equal(approvalAfterChange(prev, apEdit), apEdit);
+    // data edits turn it into a draft
+    const dataEdit = { ...prev, processes: [{ id: 'a', name: 'P2' }] };
+    const out = approvalAfterChange(prev, dataEdit);
+    assert.equal(out.organization.approval.status, 'draft');
+    assert.equal(out.organization.approval.changedSince, '2.1');
+    assert.deepEqual(out.processes, dataEdit.processes);
+    // a draft stays a draft
+    assert.equal(approvalAfterChange(out, { ...out, processes: [] }).organization.approval.status, 'draft');
+  });
+});
+
+describe('Editable tier thresholds (Round 3 / C6)', () => {
+  test('defaults 4h / 24h / 168h; custom limits change the tier', () => {
+    assert.deepEqual(tierThresholds({}), [4, 24, 168]);
+    assert.equal(tierFor(8, [8, 48, 336]).id, 1);
+    assert.equal(tierFor(48, [8, 48, 336]).id, 2);
+    assert.equal(tierFor(72, [8, 48, 336]).id, 3);
+    assert.equal(tierFor(337, [8, 48, 336]).id, 4);
+    const s = settings();
+    const p = proc('P', '1145555', '1111111');
+    assert.equal(computeMetrics(p, s).tier, 2); // MTPD 24h
+    assert.equal(computeMetrics(p, { ...s, tierThresholds: [24, 72, 168] }).tier, 1);
+  });
+  test('validated ascending; invalid limits fall back to the defaults', () => {
+    assert.equal(tierThresholdsValid([4, 24, 168]), true);
+    for (const bad of [[24, 4, 168], [4, 4, 168], [0, 24, 168], [4, 24], [4, 24, NaN], '4,24,168']) assert.equal(tierThresholdsValid(bad), false, String(bad));
+    assert.deepEqual(validateSettings({ ...settings(), tierThresholds: [24, 4, 168] }).errors.map((e) => e.code), ['TIERS_INVALID']);
+    assert.deepEqual(tierThresholds({ tierThresholds: [24, 4, 168] }), [4, 24, 168]);
+    assert.deepEqual(tierParams({ tierThresholds: [8, 48, 336] }), { t1Hours: 8, t2Hours: 48, t3Hours: 336 });
+  });
 });

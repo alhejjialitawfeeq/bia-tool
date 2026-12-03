@@ -1,7 +1,8 @@
 // PDF report (jsPDF + AutoTable, A4 portrait). Uses window.jspdf.jsPDF.
 
-import { CATEGORIES, SCALE, TIERS, HEAT_COLORS, DEPENDENCY_TYPES, DISCLAIMER, SPOF_LABEL, SHARED_POSSIBLE_LABEL, SHARED_WORKAROUND_LABEL, CITATIONS, CURRENCY } from './constants.js';
-import { rankProcesses, computeMetrics, validateProcess, validateOrganization, dependencySummary, formatHours, formatMtpd, contrastText, tierInfo, slugify } from './engine.js';
+import { CATEGORIES, SCALE, TIERS, HEAT_COLORS, DEPENDENCY_TYPES, DISCLAIMER, CITATIONS, CURRENCY } from './constants.js';
+import { depFlags } from './findings.js';
+import { rankProcesses, computeMetrics, validateProcess, validateOrganization, dependencySummary, formatHours, formatMtpd, contrastText, tierInfo, slugify, tierParams } from './engine.js';
 import { impactChartConfig, doughnutConfig, renderOffscreen, tierCounts } from './ui/charts.js';
 import { downloadBlob, todayISO } from './storage.js';
 import { translator } from './i18n/index.js';
@@ -236,7 +237,7 @@ export async function generatePdf(state) {
   heading('Approval and version record', 2);
   kvTable([
     ['BIA version', ap.version || '-'],
-    ['Status', STATUS[ap.status] || 'Draft'],
+    ['Status', ap.status === 'draft' && ap.changedSince ? EN('ap.status.changed', { v: ap.changedSince }) : STATUS[ap.status] || 'Draft'],
     ['Prepared by', ap.preparedBy || '-'],
     ['Approved by', [ap.approvedBy, ap.approverRole].filter(Boolean).join(', ') || '-'],
     ['Approval date', ap.approvalDate || '-'],
@@ -262,7 +263,7 @@ export async function generatePdf(state) {
       }
     });
   }
-  para('MTPD: Maximum Tolerable Period of Disruption. RTO: Recovery Time Objective (S = suggested, O = override). Tier: T1 Critical <= 4h, T2 High <= 24h, T3 Medium <= 1 week, T4 Low > 1 week.', { size: 8.5, color: MUTED });
+  para(`${EN('rep.legend')} ${EN('term.tier', tierParams(s))}`, { size: 8.5, color: MUTED });
 
   // ------------------------------------------------------------ Scope & Context
   doc.addPage();
@@ -303,9 +304,9 @@ export async function generatePdf(state) {
     'peak[b] = the highest rating across all categories at time bucket b.',
     `MTPD = the first time bucket where peak[b] >= T. If no bucket reaches T, the MTPD is "> ${formatHours(buckets[buckets.length - 1])}" (beyond the assessment horizon).`,
     'Suggested RTO = the bucket before the MTPD; 50% of the first bucket if the MTPD is the first bucket; the last bucket if beyond the horizon. An RTO override must be below the MTPD. Effective RTO = override (O) if set, otherwise suggestion (S).',
-    'Tier from MTPD: T1 Critical <= 4h; T2 High <= 24h; T3 Medium <= 1 week (168h); T4 Low > 1 week (including beyond the horizon).',
+    `Tier from MTPD: ${EN('about.tierRule', tierParams(s))}`,
     'Ranking (Complete processes only): MTPD shortest first; then peak at the MTPD bucket (highest first); then number of categories >= T at the MTPD bucket (highest first); then cumulative score (highest first); then name (A-Z). Ranks are sequential from 1.',
-    'Dependencies: required resource recovery time = the shortest effective RTO among Complete dependents. A resource supporting two or more Tier 1 or Tier 2 processes is a shared critical dependency; it is a single point of failure when no alternative or workaround exists ("Unknown" = possible SPOF). A gap is shown when the current recovery capability is slower than the required recovery time.'
+    `Dependencies: ${EN('about.depsRule')}`
   ]);
   heading('Limitations', 2);
   bullets([
@@ -314,7 +315,7 @@ export async function generatePdf(state) {
     'RPO greater than RTO is a sanity check, not a rule.',
     'Ratings are subjective and must be validated by process owners and approved by top management.'
   ], 9.5);
-  para('Regional context: Saudi organisations may also align with the SAMA Business Continuity Management Framework (financial sector) and NCA / NCEMA requirements where applicable. These are cited by name only; this report makes no compliance claim.', { size: 9, color: MUTED });
+  para(`Regional context: ${EN('lim.regional')}`, { size: 9, color: MUTED });
   para(`References (titles only): ${CITATIONS.join('; ')}.`, { size: 8.5, color: MUTED });
 
   // ------------------------------------------------------------ Results
@@ -407,7 +408,7 @@ export async function generatePdf(state) {
     table({
       head: [['Dependency', 'Count', 'Highest tier', 'Required recovery time', 'Alternative?', 'Current capability', 'Gap', 'Dependent processes']],
       body: type.rows.map((r) => [
-        r.spof ? `${r.name}\n[${SPOF_LABEL}]` : r.possibleSpof ? `${r.name}\n[${SHARED_POSSIBLE_LABEL}]` : r.shared ? `${r.name}\n[${SHARED_WORKAROUND_LABEL}]` : r.name,
+        [r.name, ...depFlags(r, EN).map((f) => `[${f}]`)].join('\n'),
         String(r.count),
         r.highestTier ? tierInfo(r.highestTier).label : '-',
         r.minRto === null ? '-' : formatHours(r.minRto),

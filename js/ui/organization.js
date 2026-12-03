@@ -22,6 +22,12 @@ export function renderOrganization(container) {
       dirty = false;
       setDraftStatus(null);
       update((s) => ({ ...s, organization: { ...draft, currency: CURRENCY } }), { source: 'organization' });
+      // An approved BIA whose content changed is now a draft: show that here too.
+      const ap = getState().organization.approval;
+      if (ap && ap.status !== draft.approval.status) {
+        draft.approval = { ...ap };
+        syncStatus();
+      }
     } else {
       dirty = true;
       setDraftStatus(v.errors.length);
@@ -29,13 +35,26 @@ export function renderOrganization(container) {
     refresh(v);
   }
 
+  /** Status select: "Draft (changed since approval vX)" when an approved BIA was changed. */
+  function statusLabel(o) {
+    return o === 'draft' && draft.approval.changedSince ? t('ap.status.changed', { v: draft.approval.changedSince }) : t(`ap.status.${o}`);
+  }
+  function syncStatus() {
+    const sel = inputs['approval.status'];
+    if (!sel) return;
+    for (const opt of sel.options) opt.textContent = statusLabel(opt.value);
+    sel.value = draft.approval.status;
+    changedNote.hidden = !(draft.approval.status === 'draft' && draft.approval.changedSince);
+  }
+
   function refresh(v = validateOrganization(draft, todayISO())) {
     clear(reviewMsg);
-    for (const w of v.warnings) reviewMsg.append(h('p', { class: 'field-warning' }, icon('warning'), tIssue(w)));
+    for (const w of v.warnings) if (w.field === 'approval.nextReviewDate') reviewMsg.append(h('p', { class: 'field-warning' }, icon('warning'), tIssue(w)));
     for (const [field, el] of Object.entries(msgs)) {
       clear(el);
       const errs = v.errors.filter((e) => e.field === field);
       for (const e of errs) el.append(h('p', { class: 'field-error' }, icon('error'), tIssue(e)));
+      if (field !== 'approval.nextReviewDate') for (const w of v.warnings.filter((x) => x.field === field)) el.append(h('p', { class: 'field-warning' }, icon('warning'), tIssue(w)));
       if (errs.length) inputs[field].setAttribute('aria-invalid', 'true');
       else inputs[field].removeAttribute('aria-invalid');
     }
@@ -86,17 +105,23 @@ export function renderOrganization(container) {
   }
 
   const summary = h('div', { class: 'org-summary', 'aria-live': 'polite' });
+  const changedNote = h('p', { class: 'field-warning', id: 'ap-changed', hidden: true }, icon('warning'), t('ap.changedNote'));
   const reviewMsg = h('div', { class: 'field-msgs', id: 'ap-review-msg', 'aria-live': 'polite' });
 
   /** Approval and version record fields (draft.approval.*). */
-  function apField(key, label, { type = 'text', options = null, hint = null, describedBy = null } = {}) {
+  function apField(key, label, { type = 'text', options = null, hint = null, describedBy = null, extra = null } = {}) {
     const id = `ap-${key}`;
-    const desc = [hint ? `${id}-hint` : null, describedBy].filter(Boolean).join(' ') || null;
+    const msg = h('div', { class: 'field-msgs', id: `${id}-msg` });
+    msgs[`approval.${key}`] = msg;
+    const desc = [hint ? `${id}-hint` : null, `${id}-msg`, describedBy].filter(Boolean).join(' ') || null;
     let input;
     if (options) {
-      input = h('select', { id, 'aria-describedby': desc }, options.map((o) => h('option', { value: o, selected: draft.approval[key] === o }, t(`ap.status.${o}`))));
+      input = h('select', { id, 'aria-describedby': desc }, options.map((o) => h('option', { value: o, selected: draft.approval[key] === o }, statusLabel(o))));
       input.addEventListener('change', () => {
         draft.approval[key] = input.value;
+        // choosing a status again ends "changed since approval"
+        delete draft.approval.changedSince;
+        syncStatus();
         changed();
       });
     } else {
@@ -107,7 +132,8 @@ export function renderOrganization(container) {
         changed();
       });
     }
-    return h('div', { class: 'field' }, h('label', { for: id }, label), input, hint ? h('p', { class: 'hint', id: `${id}-hint` }, hint) : null);
+    inputs[`approval.${key}`] = input;
+    return h('div', { class: 'field' }, h('label', { for: id }, label), input, hint ? h('p', { class: 'hint', id: `${id}-hint` }, hint) : null, msg, extra);
   }
 
   container.append(
@@ -139,15 +165,16 @@ export function renderOrganization(container) {
         'form',
         { class: 'form-grid', onsubmit: (e) => e.preventDefault(), novalidate: true },
         apField('version', t('ap.version')),
-        apField('status', t('ap.status'), { options: APPROVAL_STATUSES }),
+        apField('status', t('ap.status'), { options: APPROVAL_STATUSES, hint: t('ap.statusHint'), extra: changedNote }),
         apField('preparedBy', t('ap.preparedBy')),
         apField('approvedBy', t('ap.approvedBy')),
         apField('approverRole', t('ap.approverRole')),
         apField('approvalDate', t('ap.approvalDate'), { type: 'date' }),
-        h('div', { class: 'field' }, apField('nextReviewDate', t('ap.nextReview'), { type: 'date', hint: t('ap.nextReviewHint'), describedBy: 'ap-review-msg' }), reviewMsg)
+        apField('nextReviewDate', t('ap.nextReview'), { type: 'date', hint: t('ap.nextReviewHint'), describedBy: 'ap-review-msg', extra: reviewMsg })
       )
     )
   );
+  syncStatus();
   refresh();
 
   return {

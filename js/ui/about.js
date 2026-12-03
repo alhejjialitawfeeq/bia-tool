@@ -3,6 +3,7 @@
 import { getState } from '../store.js';
 import { CITATIONS, CATEGORIES } from '../constants.js';
 import { h, pageHeader, contactLinks } from './components.js';
+import { tierParams } from '../engine.js';
 import { t, fmtHours, getLang } from '../i18n/index.js';
 
 const f = (text) => h('code', { class: 'formula', dir: 'ltr' }, text);
@@ -44,7 +45,7 @@ export function renderAbout(container) {
         h('li', {}, h('strong', {}, t('about.mtpd')), ' ', t('about.mtpdRule', { t: s.threshold, beyond: t('mtpd.beyond', { lastHours: last }) })),
         h('li', {}, h('strong', {}, t('about.rto')), ' ', t('about.rtoRule')),
         h('li', {}, h('strong', {}, t('about.rpo')), ' ', t('about.rpoRule')),
-        h('li', {}, h('strong', {}, t('about.tier')), ' ', t('about.tierRule')),
+        h('li', {}, h('strong', {}, t('about.tier')), ' ', t('about.tierRule', tierParams(s))),
         h('li', {}, h('strong', {}, t('about.ranking')), ' ', t('about.rankingRule')),
         h('li', {}, h('strong', {}, t('about.deps')), ' ', t('about.depsRule')),
         h('li', { id: 'about-quick' }, h('strong', {}, t('about.quick')), ' ', t('about.quickRule'))

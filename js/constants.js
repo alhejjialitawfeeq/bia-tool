@@ -40,6 +40,9 @@ export const SCALE = [
 
 export const DEFAULT_THRESHOLD = 4;
 export const THRESHOLD_OPTIONS = [3, 4, 5];
+
+/** Upper MTPD limits (hours) of T1, T2 and T3; anything longer is T4. Editable in Settings. */
+export const DEFAULT_TIER_THRESHOLDS = [4, 24, 168];
 export const DEFAULT_BUCKETS = [1, 4, 24, 72, 168, 336, 720];
 export const MIN_BUCKETS = 5;
 export const MAX_BUCKETS = 8;
@@ -106,9 +109,6 @@ export const DEPENDENCY_TYPES = [
 ];
 export const DEPENDENCY_KEYS = DEPENDENCY_TYPES.map((d) => d.key);
 
-export const SPOF_LABEL = 'Single point of failure';
-export const SHARED_POSSIBLE_LABEL = 'Shared critical dependency (possible SPOF)';
-export const SHARED_WORKAROUND_LABEL = 'Shared critical dependency (workaround available)';
 export const RTO_OVERRIDE_LABEL = 'Set RTO with a margin below MTPD that is enough for recovery';
 
 export const DISCLAIMER =

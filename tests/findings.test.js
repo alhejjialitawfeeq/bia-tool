@@ -12,9 +12,9 @@ test('demo key findings (English) are generated from the data', () => {
   const lines = keyFindings(state).map((f) => findingText(f, en));
   assert.equal(lines[0], 'Recover Shipment Dispatch & Fleet Routing first: it becomes intolerable after 4h (target recovery 1h).');
   assert.equal(lines[1], '2 shared critical dependencies: Telecom provider MPLS/4G (4 processes) and Second Industrial City Warehouse (2 processes).');
-  assert.ok(lines.includes('1 Critical, 2 High, 2 Medium and 1 Low priority activities.'), lines.join(' | '));
+  assert.ok(lines.includes('1 Critical, 2 High and 3 Medium priority activities.'), lines.join(' | '));
   assert.ok(lines.includes('No validation warnings to review.'));
-  assert.ok(lines.includes('Single point of failure: Telecom provider MPLS/4G has no alternative or workaround.'), lines.join(' | '));
+  assert.ok(lines.includes('Single points of failure: Telecom provider MPLS/4G, Customs compliance lead (1) and TMS have no alternative or workaround.'), lines.join(' | '));
   assert.ok(lines.includes('Recovery capability gap: Telecom provider MPLS/4G can be restored in 4h but is needed within 1h.'));
   assert.equal(keyFindings(state, '2026-12-02').filter((f) => f.type === 'review').length, 0);
   assert.equal(findingText(keyFindings(state, '2028-01-01').find((f) => f.type === 'review'), en), 'The next review date (2027-12-02) has passed: review and re-approve this BIA.');
@@ -29,14 +29,14 @@ test('findings update with the data (warnings, incomplete)', () => {
   assert.ok(lines.includes('1 activity has warnings to review.'), lines.join(' | '));
   state.processes[3].rpoHours = null;
   assert.ok(keyFindings(state).map((f) => findingText(f, en)).includes('2 activities have warnings to review.'));
-  assert.ok(lines.includes('1 Critical, 2 High, 1 Medium and 1 Low priority activities.'));
+  assert.ok(lines.includes('1 Critical, 2 High and 2 Medium priority activities.'), lines.join(' | '));
 });
 
 test('findings are translated (Arabic)', () => {
   const state = buildDemoData('2026-12-02');
   const lines = keyFindings(state).map((f) => findingText(f, ar));
   assert.ok(lines[0].startsWith('ابدأ باستعادة Shipment Dispatch & Fleet Routing'));
-  assert.ok(lines.some((l) => l.includes('حرجة 1، مرتفعة 2، متوسطة 2 ومنخفضة 1')));
+  assert.ok(lines.some((l) => l.includes('حرجة 1، مرتفعة 2 ومتوسطة 3')), lines.join(' | '));
 });
 
 test('no processes -> no findings', () => {

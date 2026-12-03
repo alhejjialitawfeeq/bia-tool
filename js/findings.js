@@ -20,7 +20,10 @@ export function keyFindings(state, today = null) {
     .map((r) => ({ name: r.name, count: r.count, spof: r.spof, possible: r.possibleSpof }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   if (shared.length) out.push({ type: 'shared', items: shared });
-  const spofs = shared.filter((r) => r.spof).map((r) => r.name);
+  const spofs = rows
+    .filter((r) => r.spof)
+    .sort((a, b) => b.tier12Count - a.tier12Count || a.name.localeCompare(b.name))
+    .map((r) => r.name);
   if (spofs.length) out.push({ type: 'spof', items: spofs });
   const gaps = rows.filter((r) => r.gap).map((r) => ({ name: r.name, capabilityHours: r.capabilityHours, requiredHours: r.minRto }));
   if (gaps.length) out.push({ type: 'gaps', items: gaps });
@@ -65,7 +68,8 @@ export function findingText(f, tr) {
     case 'review':
       return tr('v.reviewOverdue', { date: f.date });
     case 'tiers': {
-      const parts = f.counts.map((n, i) => tr(`find.tier${i + 1}`, { n }));
+      // tiers with no activities are left out ("1 Critical, 2 High and 3 Medium")
+      const parts = f.counts.map((n, i) => (n ? tr(`find.tier${i + 1}`, { n }) : null)).filter(Boolean);
       return tr('find.tiers', { list: joinList(parts, tr) });
     }
     case 'incomplete':
@@ -100,4 +104,19 @@ export function tierExplanation(process, settings, tr) {
     rto: tr(rtoKey, { rto: tr.hours(m.suggestedRto) })
   });
   return m.rtoSource === 'O' ? `${base} ${tr('why.override', { rto: tr.hours(m.effectiveRto) })}` : base;
+}
+
+/**
+ * Flag labels for a dependency row: "Single point of failure" and/or a shared
+ * critical dependency label (possible SPOF / workaround available). Can be both.
+ */
+export function depFlags(r, tr) {
+  const out = [];
+  if (r.spof) out.push(tr('spof'));
+  if (r.shared) {
+    if (r.spof) out.push(tr('spof.sharedOnly'));
+    else if (r.possibleSpof) out.push(tr('spof.possible'));
+    else out.push(tr(r.alternative === 'yes' ? 'spof.shared' : 'spof.sharedOnly'));
+  }
+  return out;
 }

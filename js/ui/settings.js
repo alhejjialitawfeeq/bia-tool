@@ -2,8 +2,8 @@
 
 import { parseNumberInput } from '../i18n/format.js';
 import { getState, update } from '../store.js';
-import { CATEGORIES, SCALE, THRESHOLD_OPTIONS, DEFAULT_BUCKETS, DEFAULT_DESCRIPTORS, MIN_BUCKETS, MAX_BUCKETS, DEFAULT_THRESHOLD } from '../constants.js';
-import { validateSettings, emptyRatings } from '../engine.js';
+import { CATEGORIES, SCALE, THRESHOLD_OPTIONS, DEFAULT_BUCKETS, DEFAULT_DESCRIPTORS, MIN_BUCKETS, MAX_BUCKETS, DEFAULT_THRESHOLD, DEFAULT_TIER_THRESHOLDS } from '../constants.js';
+import { validateSettings, emptyRatings, tierThresholds, tierThresholdsValid } from '../engine.js';
 import { t, fmtHours, tIssue, descriptorText, getLang } from '../i18n/index.js';
 import { h, clear, icon, pageHeader, confirmDialog, toast } from './components.js';
 import { dataActions, resetAll } from '../actions.js';
@@ -30,6 +30,41 @@ export function renderSettings(container) {
         toast(t('set.tToast', { t: tv, label }));
       });
       return h('label', { for: id, class: 'radio' }, input, ` ${t('set.tOption', { t: tv, label })}${tv === DEFAULT_THRESHOLD ? ` ${t('set.tDefault')}` : ''}`);
+    })
+  );
+
+  // ---------------- Tier thresholds ----------------
+  // Saved as soon as the three values are valid (positive, ascending).
+  const tierDraft = tierThresholds(state.settings).map(String);
+  const tierMsgs = h('div', { class: 'field-msgs', 'aria-live': 'polite', id: 'tier-msgs' });
+  const tierInputs = [];
+  function tierCheck() {
+    const nums = tierDraft.map((v) => parseNumberInput(v) ?? NaN);
+    clear(tierMsgs);
+    const ok = tierThresholdsValid(nums);
+    if (!ok) tierMsgs.append(h('p', { class: 'field-error' }, icon('error'), t('s.tiersInvalid')));
+    tierInputs.forEach((el) => (ok ? el.removeAttribute('aria-invalid') : el.setAttribute('aria-invalid', 'true')));
+    return ok ? nums : null;
+  }
+  function tierCommit() {
+    const nums = tierCheck();
+    if (!nums || JSON.stringify(nums) === JSON.stringify(tierThresholds(getState().settings))) return;
+    update((s) => ({ ...s, settings: { ...s.settings, tierThresholds: nums } }), { source: 'settings' });
+    t4Note.textContent = t('set.tierT4', { hours: fmtHours(nums[2]) });
+  }
+  const t4Note = h('p', { class: 'hint', id: 'tier-t4' }, t('set.tierT4', { hours: fmtHours(tierThresholds(state.settings)[2]) }));
+  const tierFields = h(
+    'div',
+    { class: 'tier-fields' },
+    [0, 1, 2].map((i) => {
+      const id = `tier-${i + 1}`;
+      const input = h('input', { id, type: 'text', inputmode: 'decimal', dir: 'ltr', value: tierDraft[i], class: 'bucket-input', 'aria-describedby': 'tier-msgs tier-t4' });
+      input.addEventListener('input', () => {
+        tierDraft[i] = input.value;
+        tierCommit();
+      });
+      tierInputs.push(input);
+      return h('div', { class: 'field field-compact' }, h('label', { for: id }, t('set.tierLabel', { tier: t(`tier.${i + 1}`) })), input);
     })
   );
 
@@ -185,6 +220,36 @@ export function renderSettings(container) {
   container.append(
     pageHeader(t('title.settings')),
     h('section', { class: 'card', 'aria-labelledby': 's-t' }, h('h2', { id: 's-t' }, t('set.threshold')), tFieldset, tNote),
+    h(
+      'section',
+      { class: 'card', 'aria-labelledby': 's-tiers' },
+      h('h2', { id: 's-tiers' }, t('set.tiers')),
+      h('p', { class: 'muted' }, t('set.tiersIntro')),
+      tierFields,
+      t4Note,
+      tierMsgs,
+      h(
+        'div',
+        { class: 'button-row' },
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn',
+            id: 'tier-restore',
+            onclick: () => {
+              DEFAULT_TIER_THRESHOLDS.forEach((v, i) => {
+                tierDraft[i] = String(v);
+                tierInputs[i].value = String(v);
+              });
+              tierCommit();
+              toast(t('set.tiersRestored'));
+            }
+          },
+          t('set.tiersRestore')
+        )
+      )
+    ),
     h(
       'section',
       { class: 'card', 'aria-labelledby': 's-b' },
