@@ -126,7 +126,8 @@ test('"Start your own BIA" offers a backup, clears everything and opens the Orga
     await page.waitForSelector('.findings-list li');
     if (lang === 'ar') {
       await page.click('.lang-btn[lang="ar"]');
-      await page.waitForFunction(() => document.documentElement.dir === 'rtl');
+      // dir flips first; the view re-renders after the Arabic font loads (up to 1.5 s)
+      await page.waitForFunction(() => /لوحة المعلومات/.test(document.getElementById('page-title')?.textContent || ''));
     }
     const button = page.locator('.page-header #start-own-bia');
     assert.equal(await button.innerText(), lang === 'ar' ? 'ابدأ تحليلك الخاص' : 'Start your own BIA');
