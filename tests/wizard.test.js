@@ -134,3 +134,11 @@ test('duration words: units and plural forms', () => {
   assert.deepEqual(durationParts(720), { unit: 'd', n: 30 });
   assert.deepEqual([1, 2, 3, 10, 11, 24, 0.5].map(pluralForm), ['one', 'two', 'few', 'few', 'many', 'many', 'many']);
 });
+
+test('the Methodology page documents the same mapping the wizard uses', () => {
+  assert.match(en['about.quickRule'], /max\(1, overall − 2\)/);
+  assert.match(ar['about.quickRule'], /max\(1, الإجمالي − 2\)/);
+  // "max(1, overall − 2)" for every overall value 1..5, as documented
+  const r = buildRatings([1, 2, 3, 4, 5], ['financial']);
+  assert.deepEqual(r.operational, [1, 2, 3, 4, 5].map((v) => Math.max(1, v - 2)));
+});

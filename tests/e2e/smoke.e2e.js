@@ -68,6 +68,9 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
 
   // Sample company on the first visit
   assert.match(await page.locator('#banner-sample').innerText(), /sample company/);
+  // The banner and the Dashboard button name the same action the same way
+  assert.equal(await page.locator('#banner-sample button.btn-primary').innerText(), 'Start your own BIA →');
+  assert.equal(await page.locator('.page-header #start-own-bia').innerText(), 'Start your own BIA');
   const kpis = (await page.locator('.kpi .kpi-value').allInnerTexts()).join(',');
   assert.equal(kpis, '6,6,0,1,2,2,1');
   assert.match(await page.locator('.findings-list li').first().innerText(), /^Recover Shipment Dispatch & Fleet Routing first/);
@@ -224,6 +227,10 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
   assert.deepEqual(saved.dependencies.itSystems, ['Payment gateway']);
   assert.deepEqual(saved.dependencies.facilities, ['Head office']);
   assert.deepEqual(saved.dependencies.suppliers, ['Bank', 'Payment provider']);
+
+  // The Methodology page explains how Quick add fills the matrix
+  await page.goto(`${base}#/about`);
+  assert.match(await page.locator('#about-quick').innerText(), /^Quick add: .*max\(1, overall − 2\)/);
 
   // Advanced mode is still reachable for a new process
   await page.goto(`${base}#/processes/quick`);
