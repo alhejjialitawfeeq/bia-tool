@@ -112,8 +112,9 @@ export async function resetAll() {
   navigate('#/dashboard');
 }
 
+/** "Add process" opens the Quick add wizard; #/processes/new is Advanced mode. */
 export function addProcess() {
-  navigate('#/processes/new');
+  navigate('#/processes/quick');
 }
 
 /** Toolbar: "Data ▾" menu (demo, JSON import/export) and the primary Export PDF button. */

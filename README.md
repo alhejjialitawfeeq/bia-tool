@@ -15,6 +15,7 @@ It is a static site with no backend. All data stays in your browser.
 - **Organisation and scope**: name, sector, location, assessor, assessment date and scope (currency SAR).
 - **Processes**: add, edit, duplicate (" (copy)", " (copy 2)" …) and delete, with live validation.
 - **Process editor** with Details, Dependencies, Impact Ratings and Objectives tabs, and a sticky summary of the live MTPD, RTO and tier.
+- **Quick add wizard** (default for *Add process*): name, department, owner and an optional template (Customer service, Payroll, IT / Website, Sales & payments, Warehouse / Logistics, Finance), then one plain question per time bucket (1–5), the areas hit hardest, optional dependencies, and the result with MTPD, suggested RTO, tier and RPO. Selected areas get the overall rating, the others max(1, overall − 2); answers never decrease over time. *Advanced mode* opens the full editor.
 - **Ratings grid** (6 categories × time buckets), coloured with a heat palette, with descriptor tooltips and accessible labels, tap-to-cycle on mobile, a select on desktop, and a **Fill forward** button.
 - **Dependencies** (people, IT systems, suppliers, facilities, vital records) as tags with autocomplete. Tags match case-insensitively.
 - **Prioritized table**: sortable, filterable by department and tier, shown as cards on mobile. Incomplete processes are listed separately.

@@ -13,6 +13,7 @@ import { t, getLang, setLang, loadLang, applyDocumentLang, isRtl } from './i18n/
 import { renderDashboard } from './ui/dashboard.js';
 import { renderProcesses } from './ui/processes.js';
 import { renderEditor } from './ui/editor.js';
+import { renderWizard } from './ui/wizard.js';
 import { renderOrganization } from './ui/organization.js';
 import { renderSettings } from './ui/settings.js';
 import { renderAbout } from './ui/about.js';
@@ -184,7 +185,7 @@ function storageBanner() {
 }
 
 function setActiveNav(key) {
-  const navKey = key === 'editor' ? 'processes' : key;
+  const navKey = key === 'editor' || key === 'wizard' ? 'processes' : key;
   for (const a of navList.querySelectorAll('a')) {
     if (a.dataset.key === navKey) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -195,6 +196,7 @@ const VIEWS = {
   dashboard: renderDashboard,
   processes: renderProcesses,
   editor: renderEditor,
+  wizard: renderWizard,
   organization: renderOrganization,
   settings: renderSettings,
   about: renderAbout,
@@ -255,7 +257,7 @@ async function ensureFont() {
 async function switchLanguage(code) {
   if (code === getLang()) return;
   // An editor draft with errors cannot survive a re-render: ask first.
-  if (current.view && current.view.canLeave && current.view.isDirty && current.view.isDirty()) {
+  if (current.view && current.view.canLeave && !current.view.keepsStateOnRerender && current.view.isDirty && current.view.isDirty()) {
     const ok = await current.view.canLeave();
     if (!ok) return;
   }
