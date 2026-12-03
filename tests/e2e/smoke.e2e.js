@@ -560,3 +560,62 @@ test('Round 3 / Part D: sample PDF from Data ▾, one-line footer, intro collaps
   assert.deepEqual(problems, []);
   await ctx.close();
 });
+
+test('Round 3 / Part E: Quick add with every template; switching template and Back keep the user\'s choices; dependency chips follow the language', async () => {
+  const { ctx, page, problems } = await freshPage();
+  const ids = ['customerService', 'payroll', 'itWebsite', 'salesPayments', 'warehouse', 'finance'];
+  for (const id of ids) {
+    await page.goto(`${base}#/processes/quick`);
+    await page.waitForSelector('#wiz-name');
+    await page.fill('#wiz-name', `Tpl ${id}`);
+    await page.fill('#wiz-department', 'Dept');
+    await page.fill('#wiz-owner', 'Owner');
+    await page.check(`input[name="wiz-template"][value="${id}"]`);
+    await page.click('#wiz-next');
+    await page.waitForSelector('.wiz-q');
+    await page.click('#wiz-next');
+    await page.waitForSelector('#wiz-dep-add');
+    assert.ok((await page.locator('.chip-toggle').count()) > 0, `${id}: template dependencies shown`);
+    await page.click('#wiz-next');
+    await page.waitForSelector('#wiz-summary');
+    await page.click('#wiz-save');
+    await page.waitForFunction(() => location.hash === '#/processes');
+    const p = await page.evaluate((n) => JSON.parse(localStorage.getItem('bia-tool-v1')).processes.find((x) => x.name === n), `Tpl ${id}`);
+    assert.ok(p, `${id} saved`);
+    for (const row of Object.values(p.ratings)) assert.ok(row.every((v) => v >= 1 && v <= 5), `${id}: complete matrix`);
+    assert.ok(Object.values(p.dependencies).flat().length > 0, `${id}: dependencies saved`);
+  }
+
+  // switching template after editing the answers asks first; "Cancel" keeps them
+  await page.goto(`${base}#/processes/quick`);
+  await page.waitForSelector('#wiz-name');
+  await page.fill('#wiz-name', 'Switcher');
+  await page.fill('#wiz-department', 'Dept');
+  await page.fill('#wiz-owner', 'Owner');
+  await page.check('input[name="wiz-template"][value="payroll"]');
+  await page.click('#wiz-next');
+  await page.locator('.wiz-q').nth(0).locator('.wiz-opt-3').click();
+  const answers = () => page.evaluate(() => [...document.querySelectorAll('.wiz-q')].map((q) => q.querySelector('input:checked')?.value || '-').join(''));
+  const edited = await answers();
+  await page.click('#wiz-back');
+  await page.check('input[name="wiz-template"][value="warehouse"]');
+  await page.waitForSelector('dialog.dialog[open]');
+  await page.click('dialog.dialog[open] .dialog-actions .btn:not(.btn-primary)');
+  await page.click('#wiz-next');
+  assert.equal(await answers(), edited, 'Cancel keeps the edited answers');
+  await page.click('#wiz-next');
+  await page.waitForSelector('#wiz-dep-add');
+  assert.match(await page.locator('.wiz-dep-group').first().innerText(), /Warehouse staff/);
+  // untick one, go Back and forward: still unticked
+  await page.locator('.chip-toggle').first().click();
+  await page.click('#wiz-back');
+  await page.click('#wiz-next');
+  await page.waitForSelector('#wiz-dep-add');
+  assert.equal(await page.locator('.chip-toggle').first().getAttribute('aria-pressed'), 'false');
+  // E1: the chips are keys, so switching language translates them in place
+  await page.click('.lang-btn[lang="ar"]');
+  await page.waitForFunction(() => /موظفو المستودع|المستودع/.test(document.querySelector('.wiz-dep-group')?.textContent || ''));
+  assert.equal(await page.locator('.chip-toggle').first().getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});

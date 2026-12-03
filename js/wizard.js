@@ -89,6 +89,31 @@ export function templateDependencies(id) {
   return out;
 }
 
+/**
+ * Quick add state after choosing a template (id '' = no template). PURE.
+ * Template dependencies are kept as canonical keys ({ type, key, on }) and
+ * translated only when shown or saved; dependencies the user typed
+ * ({ type, label, on, extra: true }) are always kept. An earlier on/off choice
+ * survives for a dependency the new template also lists. The answers and the
+ * areas hit hardest come from the template unless keepAnswers is set (the
+ * user already edited them and chose to keep them); "No template" never
+ * changes them.
+ */
+export function switchTemplate(wiz, id, buckets, { keepAnswers = false } = {}) {
+  const prevOn = new Map(wiz.deps.filter((d) => d.key).map((d) => [`${d.type}:${d.key}`, d.on]));
+  const extras = wiz.deps.filter((d) => d.extra);
+  const out = { ...wiz, template: id, deps: [...extras] };
+  if (!id || !getTemplate(id)) return { ...out, template: '' };
+  const deps = templateDependencies(id);
+  const fromTpl = DEPENDENCY_KEYS.flatMap((type) => deps[type].map((key) => ({ type, key, on: prevOn.has(`${type}:${key}`) ? prevOn.get(`${type}:${key}`) : true })));
+  out.deps = [...fromTpl, ...extras];
+  if (!keepAnswers) {
+    out.overall = templateOverall(id, buckets);
+    out.areas = [...getTemplate(id).areas];
+  }
+  return out;
+}
+
 /** Highest answer before bucket b (0 when none): the lowest allowed answer at b. */
 export function minAllowed(overall, b) {
   let min = 0;

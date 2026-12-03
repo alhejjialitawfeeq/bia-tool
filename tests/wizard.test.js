@@ -9,6 +9,7 @@ import {
   RPO_CHOICES,
   templateOverall,
   templateDependencies,
+  switchTemplate,
   minAllowed,
   answerOverall,
   enforceNonDecreasing,
@@ -160,4 +161,34 @@ test('the Methodology page documents the same mapping the wizard uses', () => {
   // unselected -> 1 without a template, for every overall value 1..5, as documented
   const r = buildRatings([1, 2, 3, 4, 5], ['financial']);
   assert.deepEqual(r.operational, [1, 1, 1, 1, 1]);
+});
+
+test('switchTemplate: canonical dependency keys, extras kept, earlier on/off kept, answers replaced or kept', () => {
+  const buckets = [1, 4, 24, 72, 168, 336, 720];
+  let w = { template: '', overall: [0, 0, 0, 0, 0, 0, 0], areas: [], deps: [] };
+  w = switchTemplate(w, 'payroll', buckets);
+  assert.deepEqual(w.areas, ['financial', 'legal']);
+  assert.ok(w.deps.every((d) => d.key && !d.label), 'template dependencies are stored as keys, not translated text');
+  assert.deepEqual(w.deps.find((d) => d.type === 'suppliers'), { type: 'suppliers', key: 'bank', on: true });
+  // the user unticks Bank, adds their own, and edits the answers
+  w.deps.find((d) => d.key === 'bank').on = false;
+  w.deps.push({ type: 'people', label: 'Ahmed', on: true, extra: true });
+  w.overall = [3, 3, 3, 4, 5, 5, 5];
+  w.areas = ['financial'];
+  // finance also lists the bank: the earlier "off" survives; the extra is kept
+  const kept = switchTemplate(w, 'finance', buckets, { keepAnswers: true });
+  assert.equal(kept.deps.find((d) => d.key === 'bank').on, false);
+  assert.ok(kept.deps.some((d) => d.label === 'Ahmed'));
+  assert.ok(!kept.deps.some((d) => d.key === 'payrollTeam'), 'previous template dependencies are removed');
+  assert.deepEqual(kept.overall, [3, 3, 3, 4, 5, 5, 5]);
+  assert.deepEqual(kept.areas, ['financial']);
+  const replaced = switchTemplate(w, 'finance', buckets);
+  assert.deepEqual(replaced.overall, templateOverall('finance', buckets));
+  assert.deepEqual(replaced.areas, ['financial', 'legal']);
+  // "No template": template dependencies go, answers and extras stay
+  const none = switchTemplate(w, '', buckets);
+  assert.equal(none.template, '');
+  assert.deepEqual(none.deps, [{ type: 'people', label: 'Ahmed', on: true, extra: true }]);
+  assert.deepEqual(none.overall, w.overall);
+  assert.equal(w.deps.length, 5, 'input is not mutated');
 });

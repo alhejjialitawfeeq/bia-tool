@@ -13,8 +13,7 @@ import { navigate } from '../actions.js';
 import {
   TEMPLATES,
   RPO_CHOICES,
-  templateOverall,
-  templateDependencies,
+  switchTemplate,
   minAllowed,
   answerOverall,
   overallComplete,
@@ -30,6 +29,11 @@ const STEPS = ['basics', 'impact', 'deps', 'result'];
 // status change); they are cleared on save, on discard and when data is replaced.
 let pending = null;
 
+/** Shown text of a Quick add dependency: template keys are translated at render time (E1). */
+function depLabel(d) {
+  return d.key ? t(`tpl.dep.${d.key}`) : d.label;
+}
+
 function freshState() {
   return {
     step: 0,
@@ -41,6 +45,7 @@ function freshState() {
     areas: [],
     deps: [], // { type, label, on }
     rpo: undefined,
+    impactEdited: false, // answers or areas changed by hand (switching template then asks)
     touched: false
   };
 }
@@ -89,7 +94,10 @@ export function renderWizard(container) {
     p.department = s.department.trim();
     p.owner = s.owner.trim();
     if (overallComplete(s.overall)) p.ratings = buildRatings(s.overall, s.areas, templateProfile(s.template));
-    for (const d of s.deps) if (d.on && !p.dependencies[d.type].some((x) => normalizeTag(x) === normalizeTag(d.label))) p.dependencies[d.type].push(d.label);
+    for (const d of s.deps) {
+      const label = depLabel(d);
+      if (d.on && !p.dependencies[d.type].some((x) => normalizeTag(x) === normalizeTag(label))) p.dependencies[d.type].push(label);
+    }
     p.rpoHours = s.rpo === undefined ? null : s.rpo;
     if (overallComplete(s.overall)) {
       const b = settings().buckets;
@@ -189,16 +197,15 @@ export function renderWizard(container) {
   // Step 1: basics and template
   // -------------------------------------------------------------------------
 
-  function applyTemplate(id) {
-    s.template = id;
+  async function applyTemplate(id) {
+    let keepAnswers = false;
+    if (id && s.impactEdited) {
+      // the user already changed the answers: ask before replacing them
+      keepAnswers = !(await confirmDialog(t('wiz.tplReplaceTitle'), t('wiz.tplReplaceText', { name: t(`tpl.${id}`) }), { confirmLabel: t('wiz.tplReplace') }));
+    }
+    Object.assign(s, switchTemplate(s, id, settings().buckets, { keepAnswers }));
+    if (id && !keepAnswers) s.impactEdited = false;
     touch();
-    if (!id) return;
-    s.overall = templateOverall(id, settings().buckets);
-    const tpl = TEMPLATES.find((x) => x.id === id);
-    s.areas = [...tpl.areas];
-    const extras = s.deps.filter((d) => d.extra);
-    const deps = templateDependencies(id);
-    s.deps = [...DEPENDENCY_TYPES.flatMap((dt) => deps[dt.key].map((k) => ({ type: dt.key, label: t(`tpl.dep.${k}`), on: true }))), ...extras];
   }
 
   function renderBasics() {
@@ -299,6 +306,7 @@ export function renderWizard(container) {
                 onchange: () => {
                   const before = s.overall.slice(b + 1).join();
                   s.overall = answerOverall(s.overall, b, sc.value);
+                  s.impactEdited = true;
                   touch();
                   sync();
                   if (s.overall.slice(b + 1).join() !== before) live.textContent = t('wiz.raised');
@@ -334,6 +342,7 @@ export function renderWizard(container) {
               checked: s.areas.includes(k),
               onchange: (e) => {
                 s.areas = CATEGORY_KEYS.filter((c) => (c === k ? e.target.checked : s.areas.includes(c)));
+                s.impactEdited = true;
                 touch();
               }
             }),
@@ -384,7 +393,7 @@ export function renderWizard(container) {
                     }
                   },
                   h('span', { class: 'chip-check', 'aria-hidden': 'true' }, '✓'),
-                  d.label
+                  depLabel(d)
                 )
               )
             )
@@ -409,7 +418,7 @@ export function renderWizard(container) {
       const label = nameInput.value.trim();
       if (!label) return;
       const type = typeSel.value;
-      const existing = s.deps.find((d) => d.type === type && normalizeTag(d.label) === normalizeTag(label));
+      const existing = s.deps.find((d) => d.type === type && normalizeTag(depLabel(d)) === normalizeTag(label));
       if (existing) existing.on = true;
       else s.deps.push({ type, label, on: true, extra: true });
       touch();
