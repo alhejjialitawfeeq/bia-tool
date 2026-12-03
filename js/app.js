@@ -1,6 +1,7 @@
 // Bootstrap: app shell, hash router, navigation, language switch, save status,
 // banners and the guided tour.
 
+import { normalizeDigits } from './i18n/format.js';
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus } from './store.js';
 import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
 import { exportJson, sampleActive, setSample, startOwnBia, navigate } from './actions.js';
@@ -254,6 +255,12 @@ async function ensureFont() {
   }
 }
 
+// The tour's language toggle asks the app to switch (the tour cannot import app.js).
+window.addEventListener('bia:set-lang', (e) => {
+  const { code, done } = e.detail || {};
+  switchLanguage(code).then(() => done && done());
+});
+
 async function switchLanguage(code) {
   if (code === getLang()) return;
   // An editor draft with errors cannot survive a re-render: ask first.
@@ -319,6 +326,21 @@ async function start() {
   });
 
   window.addEventListener('hashchange', onHashChange);
+  // Numeric fields accept Arabic-Indic digits (٠١٢…٩): shown and stored as Western digits.
+  document.addEventListener(
+    'input',
+    (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLInputElement) || el.inputMode !== 'decimal') return;
+      const fixed = normalizeDigits(el.value);
+      if (fixed !== el.value) {
+        const pos = el.selectionStart === null ? null : el.selectionStart - (el.value.length - fixed.length);
+        el.value = fixed;
+        if (pos !== null) el.setSelectionRange(pos, pos);
+      }
+    },
+    true
+  );
   window.addEventListener('beforeunload', (e) => {
     if (current.view && current.view.isDirty && current.view.isDirty()) {
       e.preventDefault();

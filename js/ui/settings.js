@@ -1,5 +1,6 @@
 // Settings: threshold T, time buckets, rating descriptors and data actions.
 
+import { parseNumberInput } from '../i18n/format.js';
 import { getState, update } from '../store.js';
 import { CATEGORIES, SCALE, THRESHOLD_OPTIONS, DEFAULT_BUCKETS, DEFAULT_DESCRIPTORS, MIN_BUCKETS, MAX_BUCKETS, DEFAULT_THRESHOLD } from '../constants.js';
 import { validateSettings, emptyRatings } from '../engine.js';
@@ -38,7 +39,10 @@ export function renderSettings(container) {
   const bucketMsgs = h('div', { class: 'field-msgs', 'aria-live': 'polite', id: 'bucket-msgs' });
 
   function parsedBuckets() {
-    return bucketDraft.map((v) => (String(v).trim() === '' ? NaN : Number(v)));
+    return bucketDraft.map((v) => {
+      const n = parseNumberInput(v);
+      return n === null ? NaN : n;
+    });
   }
 
   function bucketErrors() {
@@ -54,12 +58,12 @@ export function renderSettings(container) {
     clear(bucketList);
     bucketDraft.forEach((val, i) => {
       const id = `bucket-${i}`;
-      const n = Number(val);
+      const n = parseNumberInput(val) ?? NaN;
       const preview = h('span', { class: 'bucket-preview', 'aria-live': 'off' }, String(val).trim() !== '' && Number.isFinite(n) && n > 0 ? `= ${fmtHours(n)}` : '');
       const input = h('input', { id, type: 'text', inputmode: 'decimal', dir: 'ltr', value: val, 'aria-describedby': 'bucket-msgs', class: 'bucket-input' });
       input.addEventListener('input', () => {
         bucketDraft[i] = input.value;
-        const x = Number(input.value);
+        const x = parseNumberInput(input.value) ?? NaN;
         preview.textContent = input.value.trim() !== '' && Number.isFinite(x) && x > 0 ? `= ${fmtHours(x)}` : '';
         renderBucketMsgs();
       });

@@ -281,15 +281,60 @@ test('Quick add in Arabic on a phone: Save & add another and Fine-tune', async (
   await ctx.close();
 });
 
+test('Round 3 / Part A regressions: no stray "null", error pill on a blank form, Arabic digits, tour language', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await page.goto(`${base}#/organization`);
+  await page.waitForSelector('#org-name');
+  assert.ok(!/\bnull\b/.test(await page.locator('main').innerText()), 'no stray "null" on Organization');
+
+  // A blank Advanced form has errors: the pill says so at once (not "Saved")
+  await page.goto(`${base}#/processes/new`);
+  await page.waitForSelector('#f-name');
+  assert.match(await page.locator('#save-status').innerText(), /Not saved: fix 3 error/);
+
+  // Arabic-Indic digits in a numeric field become Western digits and are saved
+  await page.fill('#f-name', 'Digits test');
+  await page.fill('#f-department', 'QA');
+  await page.fill('#f-owner', 'Tester');
+  await page.click('#tab-objectives');
+  await page.locator('#f-rpoHours').pressSequentially('٢٤');
+  assert.equal(await page.inputValue('#f-rpoHours'), '24');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bia-tool-v1') || '{}').processes?.some((p) => p.name === 'Digits test' && p.rpoHours === 24));
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('first visit with an Arabic browser starts in Arabic; the tour can switch language', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ar-SA', reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+  await page.goto(base);
+  await page.waitForSelector('dialog.tour[open]');
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'ar');
+  await page.click('dialog.tour .tour-lang-btn[lang="en"]');
+  await page.waitForFunction(() => document.documentElement.lang === 'en');
+  await page.waitForFunction(() => /Welcome/.test(document.querySelector('dialog.tour .dialog-title')?.textContent || ''));
+  assert.equal(await page.locator('dialog.tour[open]').count(), 1, 'tour stays open');
+  await page.click('dialog.tour .tour-lang-btn[lang="ar"]');
+  await page.waitForFunction(() => document.documentElement.dir === 'rtl');
+  assert.equal(await page.evaluate(() => localStorage.getItem('bia-tool-lang')), 'ar');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
 // `--font` is a system-font stack, so text width depends on the host's fonts
 // (e.g. DejaVu Sans on Ubuntu CI is wider than Inter). The "wide text" pass adds
 // letter-spacing so a layout that only fits with a narrow font fails everywhere.
 const WIDE_TEXT = '* { letter-spacing: 0.06em !important; }';
 
-test('nothing is clipped at 360 px and 390 px', async () => {
+test('nothing is clipped at 360 px and 390 px (English and Arabic)', async () => {
+  for (const lang of ['en', 'ar'])
   for (const width of [360, 390]) {
     for (const wide of [false, true]) {
       const { ctx, page } = await freshPage({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
+      await page.addInitScript((l) => localStorage.setItem('bia-tool-lang', l), lang);
       if (wide) {
         await page.addInitScript((css) => {
           document.addEventListener('DOMContentLoaded', () => {
@@ -301,11 +346,11 @@ test('nothing is clipped at 360 px and 390 px', async () => {
       }
       await page.goto(base);
       await page.waitForSelector('.findings-list li');
-      for (const route of ['#/dashboard', '#/processes', '#/processes/quick', '#/processes/00000000-0000-4000-8000-000000000001', '#/organization', '#/settings', '#/about']) {
+      for (const route of ['#/dashboard', '#/processes', '#/processes/quick', '#/processes/new', '#/processes/00000000-0000-4000-8000-000000000001', '#/organization', '#/settings', '#/about']) {
         await page.goto(base + route);
         await page.waitForTimeout(250);
         const sw = await page.evaluate(() => document.documentElement.scrollWidth);
-        assert.ok(sw <= width, `${route} at ${width}px${wide ? ' (wide text)' : ''} scrolls sideways (${sw})`);
+        assert.ok(sw <= width, `${lang} ${route} at ${width}px${wide ? ' (wide text)' : ''} scrolls sideways (${sw})`);
       }
       await ctx.close();
     }

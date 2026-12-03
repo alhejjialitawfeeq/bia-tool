@@ -112,7 +112,7 @@ export function renderOrganization(container) {
 
   container.append(
     pageHeader(t('title.organization')),
-    consumeStartHint() ? h('p', { class: 'start-hint', role: 'status', id: 'start-hint' }, t('start.hint')) : null,
+    ...(consumeStartHint() ? [h('p', { class: 'start-hint', role: 'status', id: 'start-hint' }, t('start.hint'))] : []),
     h(
       'section',
       { class: 'card' },

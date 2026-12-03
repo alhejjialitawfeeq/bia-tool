@@ -3,7 +3,7 @@
 // The last step introduces the author with LinkedIn and Portfolio buttons.
 
 import { h, clear, contactLinks } from './components.js';
-import { t } from '../i18n/index.js';
+import { t, getLang } from '../i18n/index.js';
 import { loadDemo } from '../actions.js';
 
 export const TOUR_KEY = 'bia-tool-tour-seen';
@@ -55,6 +55,40 @@ export function startTour(startAt = 0) {
     dlg.close();
   }
 
+  /** EN | عربي inside the first step: the header toggle is behind the modal tour. */
+  function langToggle() {
+    return h(
+      'div',
+      { class: 'tour-lang', role: 'group', 'aria-label': t('lang.label') },
+      [['en', 'English'], ['ar', 'العربية']].map(([code, label]) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn btn-small tour-lang-btn',
+            lang: code,
+            'aria-pressed': String(getLang() === code),
+            onclick: () => {
+              if (getLang() === code) return;
+              window.dispatchEvent(
+                new CustomEvent('bia:set-lang', {
+                  detail: {
+                    code,
+                    done: () => {
+                      render();
+                      dlg.querySelector(`.tour-lang-btn[lang="${code}"]`)?.focus();
+                    }
+                  }
+                })
+              );
+            }
+          },
+          label
+        )
+      )
+    );
+  }
+
   function render() {
     const step = STEPS[i];
     counter.textContent = t('tour.step', { n: i + 1, total: STEPS.length });
@@ -77,6 +111,7 @@ export function startTour(startAt = 0) {
         )
       );
     }
+    if (i === 0) extra.append(langToggle());
     if (step.contacts) extra.append(contactLinks(['linkedin', 'portfolio'], { cls: 'tour-contacts' }));
     clear(dots);
     STEPS.forEach((_, j) => dots.append(h('span', { class: `tour-dot${j === i ? ' active' : ''}` })));

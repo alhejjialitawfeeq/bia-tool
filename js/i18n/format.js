@@ -37,3 +37,25 @@ export function formatMessage(dict, key, params, hoursFormatter) {
   }
   return interpolate(template, p);
 }
+
+const DIGIT_MAP = { '٫': '.', '٬': '', '،': '.' };
+for (let i = 0; i < 10; i += 1) {
+  DIGIT_MAP[String.fromCharCode(0x0660 + i)] = String(i); // Arabic-Indic ٠–٩
+  DIGIT_MAP[String.fromCharCode(0x06f0 + i)] = String(i); // Extended (Persian/Urdu) ۰–۹
+}
+
+/**
+ * Arabic-Indic and Persian digits to Western digits; the Arabic decimal
+ * separator (٫) and an Arabic comma used as a decimal mark become "."; the
+ * Arabic thousands separator (٬) is dropped. Other characters are unchanged.
+ */
+export function normalizeDigits(text) {
+  return String(text == null ? '' : text).replace(/[٠-٩۰-۹٫٬،]/g, (c) => DIGIT_MAP[c]);
+}
+
+/** Number from user input ('' -> null); accepts Arabic-Indic digits. */
+export function parseNumberInput(text) {
+  const s = normalizeDigits(text).trim();
+  if (s === '') return null;
+  return Number(s);
+}

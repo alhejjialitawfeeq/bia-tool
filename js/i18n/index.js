@@ -20,14 +20,21 @@ export function isRtl(l = lang) {
   return l === 'ar';
 }
 
-/** Reads the saved language (default English). */
+/** Language for a browser with no saved choice: Arabic when the browser prefers it. */
+export function preferredLang(navLanguage) {
+  return /^ar\b/i.test(String(navLanguage || '')) ? 'ar' : 'en';
+}
+
+/** Reads the saved language; without one, follows navigator.language (else English). */
 export function loadLang() {
+  let saved = null;
   try {
-    const saved = window.localStorage.getItem(LANG_KEY);
-    if (LANGS.includes(saved)) lang = saved;
+    saved = window.localStorage.getItem(LANG_KEY);
   } catch (e) {
-    /* storage unavailable: keep default */
+    /* storage unavailable */
   }
+  if (LANGS.includes(saved)) lang = saved;
+  else if (typeof navigator !== 'undefined') lang = preferredLang(navigator.language);
   return lang;
 }
 

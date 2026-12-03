@@ -108,7 +108,42 @@ export function heatMap(ranked, buckets) {
       )
     )
   );
-  return [h('p', { class: 'scroll-hint', 'aria-hidden': 'true' }, t('dash.scrollHint')), wrap];
+  return [scrollControls(wrap), wrap];
+}
+
+/**
+ * Phones: hint plus "Earlier / Later periods" buttons. Swiping alone is easy to
+ * miss, and right-to-left horizontal scrolling with a sticky column is
+ * unreliable in some mobile browsers, so the buttons scroll by one column in
+ * the reading direction (RTL: later periods are to the left).
+ */
+export function scrollControls(region) {
+  const rtl = () => getComputedStyle(region).direction === 'rtl';
+  const step = () => Math.max(60, Math.round(region.clientWidth * 0.6));
+  // towards = +1 for later periods (inline end), -1 for earlier ones
+  const by = (towards) => region.scrollBy({ left: towards * (rtl() ? -1 : 1) * step(), behavior: 'smooth' });
+  const update = () => {
+    const max = region.scrollWidth - region.clientWidth;
+    const pos = Math.abs(region.scrollLeft);
+    region.classList.toggle('more-end', max - pos > 2);
+    region.classList.toggle('more-start', pos > 2);
+  };
+  region.addEventListener('scroll', update, { passive: true });
+  requestAnimationFrame(() => {
+    region.scrollLeft = 0; // the start of the table in both directions
+    update();
+  });
+  return h(
+    'div',
+    { class: 'scroll-hint' },
+    h('span', { 'aria-hidden': 'true' }, t('dash.scrollHint')),
+    h(
+      'span',
+      { class: 'scroll-btns' },
+      h('button', { type: 'button', class: 'btn btn-small scroll-earlier', onclick: () => by(-1) }, h('span', { class: 'arrow-start', 'aria-hidden': 'true' }), t('dash.earlier')),
+      h('button', { type: 'button', class: 'btn btn-small scroll-later', onclick: () => by(1) }, t('dash.later'), h('span', { class: 'arrow-end', 'aria-hidden': 'true' }))
+    )
+  );
 }
 
 export function renderDashboard(container) {

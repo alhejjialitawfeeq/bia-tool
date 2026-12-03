@@ -88,3 +88,12 @@ test('every literal key used in the code exists in both dictionaries', async () 
   const missing = keys.filter((k) => !(k in en) || !(k in ar));
   assert.deepEqual(missing, []);
 });
+
+test('first visit follows an Arabic browser language', async () => {
+  const { preferredLang } = await import('../js/i18n/index.js');
+  assert.equal(preferredLang('ar'), 'ar');
+  assert.equal(preferredLang('ar-SA'), 'ar');
+  assert.equal(preferredLang('en-US'), 'en');
+  assert.equal(preferredLang('arn'), 'en'); // Mapudungun, not Arabic
+  assert.equal(preferredLang(undefined), 'en');
+});

@@ -1,5 +1,6 @@
 // Dependency summary: one table per dependency type.
 
+import { parseNumberInput } from '../i18n/format.js';
 import { dependencySummary, ALTERNATIVES, isValidHours } from '../engine.js';
 import { t, fmtHours } from '../i18n/index.js';
 import { h, tierBadge, incompleteBadge, icon } from './components.js';
@@ -133,7 +134,7 @@ export function dependencySummaryView(state) {
                 // Commit on change (leaving the field), not on every keystroke.
                 cap.addEventListener('change', () => {
                   const v = cap.value.trim();
-                  const n = v === '' ? null : Number(v);
+                  const n = parseNumberInput(v);
                   if (n !== null && !isValidHours(n)) {
                     msg.textContent = t('deps.capInvalid');
                     cap.setAttribute('aria-invalid', 'true');
@@ -148,7 +149,7 @@ export function dependencySummaryView(state) {
                   h('td', { 'data-label': t('deps.col.count'), class: 'num' }, String(r.count)),
                   h('td', { 'data-label': t('deps.col.tier') }, r.highestTier ? tierBadge(r.highestTier) : '–'),
                   h('td', { 'data-label': t('deps.col.rto') }, r.minRto === null ? '–' : fmtHours(r.minRto)),
-                  h('td', { 'data-label': t('deps.col.alt') }, alt),
+                  h('td', { 'data-label': t('deps.col.alt').replace('/', '/\u200b') }, alt),
                   h('td', { 'data-label': t('deps.col.cap') }, cap, msg),
                   h(
                     'td',
