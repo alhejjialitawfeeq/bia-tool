@@ -232,7 +232,9 @@ describe('dependencySummary', () => {
     assert.equal(tms.count, 4);
     assert.equal(tms.highestTier, 1);
     assert.equal(tms.minRto, 1);
-    assert.equal(tms.spof, true);
+    assert.equal(tms.shared, true);
+    assert.equal(tms.spof, false, 'alternative unknown -> possible SPOF only');
+    assert.equal(tms.possibleSpof, true);
     const erp = it.rows.find((r) => r.key === 'erp');
     assert.equal(erp.count, 2);
     assert.equal(erp.highestTier, 3);
@@ -242,6 +244,16 @@ describe('dependencySummary', () => {
     assert.equal(lonely.minRto, null);
     assert.equal(lonely.spof, false);
     assert.deepEqual(it.rows.map((r) => r.key), ['tms', 'erp', 'lonely']);
+  });
+  test('alternative and capability: SPOF only with no alternative; gap when capability exceeds need', () => {
+    const procs = [mk('A', '1455555', ['X']), mk('B', '1145555', ['x'])];
+    const get = (res) => dependencySummary(procs, s, res).find((t) => t.key === 'itSystems').rows[0];
+    let r = get({ itSystems: { x: { alternative: 'no', capabilityHours: 1 } } });
+    assert.deepEqual([r.shared, r.spof, r.possibleSpof, r.gap], [true, true, false, false]);
+    r = get({ itSystems: { x: { alternative: 'yes', capabilityHours: 2 } } });
+    assert.deepEqual([r.shared, r.spof, r.possibleSpof, r.gap, r.gapHours], [true, false, false, true, 1]);
+    r = get({});
+    assert.deepEqual([r.alternative, r.spof, r.possibleSpof, r.capabilityHours], ['unknown', false, true, null]);
   });
   test('override changes required recovery time', () => {
     const procs = [mk('A', '1145555', ['X'], { rtoOverride: 2.5 }), mk('B', '1114555', ['X'])];

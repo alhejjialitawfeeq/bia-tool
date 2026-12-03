@@ -23,6 +23,13 @@ It is a static site with no backend. All data stays in your browser.
 - **Settings**: threshold T (3/4/5), time buckets (5 to 8; changing them clears ratings after a confirmation) and editable rating descriptors with "Restore defaults".
 - **Data**: autosave to localStorage, JSON export/import with full schema validation, and a reset that requires typing `RESET`.
 - **PDF report** (A4): cover, scope and context, methodology, results (prioritized table, heat map, tier chart, dependency summary), one sheet per process with its chart, the validation appendix and the disclaimer, with page footers.
+- **English and Arabic**: an `EN | عربي` switch in the header translates the whole interface (navigation, buttons, headings, validation messages, the methodology page and the disclaimer). Arabic uses a full right-to-left layout, including tables, lists and charts, and a bundled Arabic font (IBM Plex Sans Arabic, no CDN). The choice is remembered in localStorage. The PDF report is always generated in English, because the standard jsPDF fonts cannot render Arabic; the app says so in the Arabic interface.
+- **Sample on first visit**: the very first visit opens a fictional sample company so you can explore a finished BIA; a banner lets you clear it and start your own.
+- **Key findings and executive summary**: plain-language findings generated from the data (what to recover first, shared critical dependencies, single points of failure, recovery capability gaps, tier counts, warnings), on the dashboard and as the PDF's Executive summary page.
+- **Plain-language help**: an intro card, "i" tips for MTPD, RTO, RPO, MBCO and Tier, and a "Why this tier?" explanation in the editor.
+- **Dependency resilience**: per resource, record whether an alternative/workaround exists and its current recovery capability. Resources supporting 2+ Tier 1/2 processes are shared critical dependencies; they are single points of failure only when there is no alternative (Unknown = possible SPOF), and a gap is shown when recovery capability is slower than required.
+- **Governance**: approval and version record (shown on the PDF cover, with an overdue-review warning), rating rationale/assumptions per process, and a reason for any RTO override.
+- **Guided tour**: a short tour opens on the first visit and can be restarted from **Tour** in the navigation.
 - **Accessible and responsive**: keyboard operable throughout (tabs, grid, dialogs, sortable headers, tag inputs), live regions, chart text alternatives and reduced-motion support. Works from 360px wide.
 
 ## Methodology summary
@@ -44,12 +51,24 @@ The full explanation is on the in-app **Methodology/About** page.
 
 ## Screenshots
 
-_Screenshots to be added:_
+Dashboard with the fictional sample company: key findings, tiers, heat map and impact chart.
 
-- `docs/screenshots/dashboard.png`: Dashboard with the demo data
-- `docs/screenshots/editor.png`: Process editor, Impact Ratings tab
-- `docs/screenshots/processes-mobile.png`: Prioritized table as cards at 360px
-- `docs/screenshots/report.png`: PDF report pages
+![Dashboard](docs/screenshots/dashboard.png)
+
+Process editor: live MTPD, RTO and tier, "Why this tier?" and the ratings grid.
+
+![Process editor](docs/screenshots/editor.png)
+
+Arabic interface (right-to-left).
+
+![Arabic dashboard](docs/screenshots/dashboard-ar.png)
+
+Prioritized processes as cards on a phone, and the PDF report (cover with the approval record, and the executive summary).
+
+<p>
+  <img src="docs/screenshots/processes-mobile.png" alt="Processes on a phone" width="260">
+  <img src="docs/screenshots/report.png" alt="PDF report: cover and executive summary" width="520">
+</p>
 
 ## Run locally
 
@@ -69,11 +88,37 @@ Then open <http://localhost:8000>.
 
 ## Run the tests
 
-The tests use Node's built-in test runner (Node 18+) and import the pure modules from `js/` directly.
+The unit tests use Node's built-in test runner (Node 18+) and import the pure modules from `js/` directly.
 
 ```bash
 npm test
 ```
+
+A browser smoke test (Playwright) loads the sample, opens a process, exports the PDF (must be under 2 MB), checks the new-process routing, switches language and checks 360/390 px layouts:
+
+```bash
+npm install
+```
+
+```bash
+npx playwright install chromium
+```
+
+```bash
+npm run test:e2e
+```
+
+GitHub Actions runs `npm test` and the smoke test on every pull request (`.github/workflows/test.yml`).
+
+## Releasing (cache busting)
+
+GitHub Pages caches files, so `index.html` gives every asset a version (`?v=…`) and an import map applies the same version to every ES module. After changing any file, and before pushing a release, run:
+
+```bash
+npm run stamp
+```
+
+`tests/version.test.js` fails if a module is missing from the import map.
 
 `npm install` is only needed to refresh the vendored libraries:
 
@@ -100,6 +145,7 @@ All paths are relative and routing is hash-based (`#/dashboard`, `#/processes/{i
 
 - Vanilla JavaScript ES modules, HTML and CSS, with no framework and no build step
 - [Chart.js](https://www.chartjs.org/) 4, [jsPDF](https://github.com/parallax/jsPDF) 2 and [jsPDF-AutoTable](https://github.com/simonbengtsson/jsPDF-AutoTable) 3, vendored in `lib/` (MIT, see `lib/VERSIONS.md`)
+- [IBM Plex Sans Arabic](https://github.com/IBM/plex) font for the Arabic interface, vendored in `fonts/` (SIL Open Font License 1.1)
 - Node's built-in `node:test` for unit tests
 
 The project is laid out as follows:
@@ -112,8 +158,14 @@ js/constants.js       categories, buckets, descriptors, tiers, colours, disclaim
 js/demo.js            demo dataset (fictional)
 js/store.js           state, subscribe/notify, debounced autosave
 js/storage.js         localStorage, JSON import/export, schema handling
-js/pdf.js             PDF report
-js/ui/*.js            views and components
+js/pdf.js             PDF report (always English; jsPDF is loaded only on export)
+js/findings.js        key findings and "Why this tier?" (pure, tested)
+js/router.js          hash routing
+js/i18n/en.js         English UI strings
+js/i18n/ar.js         Arabic UI strings (same keys; checked by tests/i18n.test.js)
+js/i18n/index.js      language switch, t(), RTL handling
+js/ui/*.js            views, components and the guided tour
+fonts/                Arabic UI font (woff2, OFL)
 tests/*.test.js       unit tests
 ```
 
@@ -121,7 +173,8 @@ tests/*.test.js       unit tests
 
 - There is no server: the app is static files.
 - Data is stored only in your browser's localStorage (key `bia-tool-v1`).
-- There are no analytics, cookies, web fonts, CDNs or other external requests.
+- There are no analytics, cookies, CDNs or other external requests. The only web font is bundled with the site.
+- Contact links (author section, footer, tour) only open when you click them.
 - Export a JSON file to back up your data or move it to another browser.
 
 ## Disclaimer
@@ -134,4 +187,12 @@ This tool is an educational and portfolio project. It supports, but does not rep
 
 ## Author
 
-**Ali Alhejji**, Risk Management student. Portfolio: <https://github.com/> _(placeholder: set `PORTFOLIO_URL` in `js/constants.js` and update this link)_
+<a href="https://ali-alhejji.netlify.app/" target="_blank" rel="noopener noreferrer"><strong>Ali Alhejji</strong></a> | علي آل حجي
+
+Risk Management & Business Continuity student, Imam Abdulrahman Bin Faisal University (IAU). Open to internships and entry-level roles in risk, GRC and business continuity.
+
+- Portfolio: <a href="https://ali-alhejji.netlify.app/" target="_blank" rel="noopener noreferrer">ali-alhejji.netlify.app</a>
+- LinkedIn: <a href="https://www.linkedin.com/in/ali-al-hejji-45073037a" target="_blank" rel="noopener noreferrer">ali-al-hejji</a>
+- Email: <a href="mailto:alhejjialitawfeeq@gmail.com">alhejjialitawfeeq@gmail.com</a>
+- WhatsApp: <a href="https://wa.me/966567787184" target="_blank" rel="noopener noreferrer">wa.me/966567787184</a>
+- Telegram channel (RM | ALI TAWFEEQ): <a href="https://t.me/+LrCfQXjUvYdlNDk0" target="_blank" rel="noopener noreferrer">t.me/+LrCfQXjUvYdlNDk0</a>

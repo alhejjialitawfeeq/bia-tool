@@ -1,0 +1,108 @@
+// i18n runtime: current language, t(), hour/label helpers, language persistence.
+// Importable in Node (browser APIs are only touched inside functions).
+
+import en from './en.js';
+import ar from './ar.js';
+import { interpolate, formatHoursUnits, formatMessage } from './format.js';
+import { DEFAULT_DESCRIPTORS } from '../constants.js';
+
+export const LANG_KEY = 'bia-tool-lang';
+export const DICTS = { en, ar };
+export const LANGS = ['en', 'ar'];
+
+let lang = 'en';
+
+export function getLang() {
+  return lang;
+}
+
+export function isRtl(l = lang) {
+  return l === 'ar';
+}
+
+/** Reads the saved language (default English). */
+export function loadLang() {
+  try {
+    const saved = window.localStorage.getItem(LANG_KEY);
+    if (LANGS.includes(saved)) lang = saved;
+  } catch (e) {
+    /* storage unavailable: keep default */
+  }
+  return lang;
+}
+
+/** Sets and persists the language and updates <html lang dir>. */
+export function setLang(l) {
+  if (!LANGS.includes(l)) return;
+  lang = l;
+  try {
+    window.localStorage.setItem(LANG_KEY, l);
+  } catch (e) {
+    /* ignore */
+  }
+  applyDocumentLang();
+}
+
+export function applyDocumentLang() {
+  if (typeof document === 'undefined') return;
+  document.documentElement.lang = lang;
+  document.documentElement.dir = isRtl() ? 'rtl' : 'ltr';
+}
+
+/** A translator bound to one language (the PDF always uses translator('en')). */
+export function translator(l) {
+  const dict = DICTS[l] || en;
+  const hours = (h) => formatHoursUnits(h, { h: dict['units.h'], d: dict['units.d'], w: dict['units.w'], inf: dict['units.inf'] });
+  const t = (key, params) => formatMessage(dict, key, params, hours);
+  t.lang = l;
+  t.hours = hours;
+  t.rtl = l === 'ar';
+  t.raw = (key, params) => interpolate(dict[key] !== undefined ? dict[key] : en[key] !== undefined ? en[key] : key, params);
+  return t;
+}
+
+/** Translate in the current language. */
+export function t(key, params) {
+  return translator(lang)(key, params);
+}
+
+/** Hour label in the current language (e.g. "24h" / "24 س"). */
+export function fmtHours(h) {
+  return translator(lang).hours(h);
+}
+
+/** Plural-safe count text, e.g. issue.errors -> "2 errors" / "الأخطاء: 2". */
+export function tCount(base, n) {
+  return t(`${base}.${n === 1 ? 'one' : 'other'}`, { n });
+}
+
+/** Translated validation issue ({ key, params }) or import issue ({ where, key, params }). */
+export function tIssue(issue, tr = translator(lang)) {
+  const msg = tr(issue.key, issue.params);
+  return issue.where ? `${issue.where}: ${msg}` : msg;
+}
+
+/**
+ * Descriptor text for display: a default descriptor is shown translated;
+ * one the organisation edited is shown exactly as stored.
+ */
+export function descriptorText(descriptors, cat, i, tr = translator(lang)) {
+  const stored = descriptors && descriptors[cat] ? descriptors[cat][i] : '';
+  if (stored === DEFAULT_DESCRIPTORS[cat][i]) return tr(`desc.${cat}.${i}`);
+  return stored;
+}
+
+/** MTPD label in the current language ("Incomplete", "> 30d" / "أكثر من 30 يوم", or the bucket). */
+export function tMtpd(metrics, buckets, tr = translator(lang)) {
+  if (!metrics || !metrics.complete) return tr('common.incomplete');
+  if (metrics.beyondHorizon) return tr('mtpd.beyond', { lastHours: buckets[buckets.length - 1] });
+  return tr.hours(metrics.mtpdHours);
+}
+
+/** "3 Moderate, 250K–1M" in the current language. */
+export function tRating(cat, value, descriptors, tr = translator(lang)) {
+  if (!value) return tr('rating.notRated');
+  const label = tr(`scale.${value}`);
+  const desc = descriptorText(descriptors, cat, value - 1, tr);
+  return desc && String(desc).trim() ? tr('rating.withDesc', { value, label, desc: String(desc).trim() }) : tr('rating.full', { value, label });
+}

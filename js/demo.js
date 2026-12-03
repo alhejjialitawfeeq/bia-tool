@@ -2,6 +2,7 @@
 // PURE module: buildDemoData(todayISO) returns a full, valid state object.
 
 import { SCHEMA_VERSION, CURRENCY, DEFAULT_THRESHOLD, DEFAULT_BUCKETS, DEFAULT_DESCRIPTORS } from './constants.js';
+import { addMonths } from './engine.js';
 
 export const DEMO_ORG_DESCRIPTION =
   'A mid-size third-party logistics (3PL) provider based in Dammam, Saudi Arabia.';
@@ -16,6 +17,7 @@ const DEMO_PROCESSES = [
     r: { F: '1234555', O: '2455555', R: '1234455', L: '1122334', C: '2345555', H: '1111111' },
     rpo: 1,
     mbco: 'Dispatch 40% of daily loads using manual route sheets',
+    rationale: 'Rated for a weekday morning peak, when most loads leave the yard; customer SLAs start to breach within 4 hours.',
     deps: {
       people: ['Dispatchers (6)'],
       itSystems: ['TMS', 'GPS Telematics'],
@@ -32,6 +34,7 @@ const DEMO_PROCESSES = [
     r: { F: '1134455', O: '1234555', R: '1123445', L: '1245555', C: '1234455', H: '1111111' },
     rpo: 4,
     mbco: 'Clear priority (perishable or medical) consignments only',
+    rationale: 'Rated assuming a vessel arrival day; demurrage and storage charges grow daily and regulatory exposure rises after 24 hours.',
     deps: {
       people: ['Licensed customs brokers (3)'],
       itSystems: ['Customs single-window portal'],
@@ -47,7 +50,10 @@ const DEMO_PROCESSES = [
     description: 'Receives, stores, picks and ships client stock with accurate inventory records.',
     r: { F: '1233455', O: '1345555', R: '1123344', L: '1112233', C: '1234455', H: '1122222' },
     rpo: 1,
+    rtoOverride: 8,
+    rtoReason: 'Manual stock control bridges the first shift; the WMS vendor restore commitment is 8 hours, still well inside the 24h MTPD.',
     mbco: 'Process 50% of daily inbound and outbound volume with manual stock control',
+    rationale: 'Rated for a normal trading week; impacts would be higher during the Ramadan and year-end peaks.',
     deps: {
       people: ['Warehouse supervisors (4)'],
       itSystems: ['WMS'],
@@ -61,9 +67,10 @@ const DEMO_PROCESSES = [
     department: 'Commercial',
     owner: 'Commercial Manager',
     description: 'Answers client enquiries and provides shipment status and proof of delivery.',
-    r: { F: '1112334', O: '1123344', R: '1123455', L: '1111222', C: '1234555', H: '1111111' },
+    r: { F: '1112334', O: '1123344', R: '1123444', L: '1111222', C: '1234444', H: '1111111' },
     rpo: 24,
-    mbco: '',
+    mbco: 'Answer priority and key-account enquiries by phone, with manual shipment status updates every 4 hours',
+    rationale: 'Customers can still be informed by phone and email, so impacts level off at Major rather than Severe.',
     deps: {
       people: ['Contact centre agents (10)'],
       itSystems: ['TMS', 'WMS'],
@@ -79,7 +86,8 @@ const DEMO_PROCESSES = [
     description: 'Verifies supplier invoices and pays hauliers, fuel and other suppliers on time.',
     r: { F: '1123455', O: '1112344', R: '1112334', L: '1112334', C: '1111111', H: '1111111' },
     rpo: 24,
-    mbco: '',
+    mbco: 'Pay critical suppliers (fuel card provider and subcontracted hauliers) manually through the bank portal',
+    rationale: 'Rated around the weekly supplier payment run; hauliers stop accepting loads after about two weeks of late payment.',
     deps: {
       people: ['AP accountants (2)'],
       itSystems: ['ERP Finance'],
@@ -93,9 +101,10 @@ const DEMO_PROCESSES = [
     department: 'HR',
     owner: 'HR Manager',
     description: 'Runs monthly payroll and submits salary files through the Wage Protection System.',
-    r: { F: '1111233', O: '1111233', R: '1112334', L: '1112345', C: '1111111', H: '1111111' },
+    r: { F: '1111233', O: '1111233', R: '1112334', L: '1112344', C: '1111111', H: '1111111' },
     rpo: 24,
-    mbco: '',
+    mbco: "Submit the WPS salary file on time using the previous month's payroll as a baseline, then correct differences next cycle",
+    rationale: 'Rated at the worst time: month-end, two days before the WPS (Wage Protection System) salary submission deadline, when late or missing salary files lead to penalties.',
     deps: {
       people: ['Payroll officer (1)'],
       itSystems: ['ERP Finance'],
@@ -119,7 +128,16 @@ export function buildDemoData(todayISO) {
       assessor: 'Demo Assessor',
       assessmentDate: todayISO,
       scope: 'Eastern Province operations: freight forwarding, warehousing and support functions',
-      currency: CURRENCY
+      currency: CURRENCY,
+      approval: {
+        version: '1.0',
+        status: 'approved',
+        preparedBy: 'Demo Assessor',
+        approvedBy: 'Demo Approver',
+        approverRole: 'Chief Operating Officer',
+        approvalDate: todayISO,
+        nextReviewDate: addMonths(todayISO, 12)
+      }
     },
     settings: {
       threshold: DEFAULT_THRESHOLD,
@@ -140,9 +158,11 @@ export function buildDemoData(todayISO) {
         customer: digits(p.r.C),
         healthSafety: digits(p.r.H)
       },
-      rtoOverride: null,
+      rtoOverride: p.rtoOverride === undefined ? null : p.rtoOverride,
+      rtoReason: p.rtoReason || '',
       rpoHours: p.rpo,
       mbco: p.mbco,
+      rationale: p.rationale || '',
       notes: '',
       createdAt: stamp,
       updatedAt: stamp,
@@ -153,6 +173,22 @@ export function buildDemoData(todayISO) {
         facilities: [...p.deps.facilities],
         vitalRecords: [...p.deps.vitalRecords]
       }
-    }))
+    })),
+    // Resource attributes (keys are lower-case tags). Telecom has no alternative
+    // (single point of failure, with a capability gap); the warehouse is unknown.
+    resources: {
+      suppliers: {
+        'telecom provider mpls/4g': { alternative: 'no', capabilityHours: 4 },
+        'subcontracted hauliers': { alternative: 'yes', capabilityHours: null }
+      },
+      itSystems: {
+        tms: { alternative: 'no', capabilityHours: 0.5 },
+        wms: { alternative: 'yes', capabilityHours: 2 },
+        'erp finance': { alternative: 'yes', capabilityHours: 24 }
+      },
+      facilities: {
+        'dammam hq': { alternative: 'yes', capabilityHours: 4 }
+      }
+    }
   };
 }

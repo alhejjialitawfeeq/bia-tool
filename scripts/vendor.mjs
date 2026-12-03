@@ -1,7 +1,7 @@
 // Copies the minified UMD dist files of the vendored libraries from
 // node_modules into /lib and writes lib/VERSIONS.md.
 // Run with: npm run vendor (after npm install).
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,11 +27,25 @@ for (const lib of libs) {
   console.log(`vendored ${lib.pkg}@${pkgJson.version} -> lib/${lib.out}`);
 }
 
+// Arabic UI font (SIL Open Font License 1.1): Arabic subset, woff2, weights 400/600/700.
+const fontPkg = join(root, 'node_modules', '@fontsource', 'ibm-plex-sans-arabic');
+const fontJson = JSON.parse(readFileSync(join(fontPkg, 'package.json'), 'utf8'));
+const fontDir = join(root, 'fonts');
+mkdirSync(fontDir, { recursive: true });
+for (const w of [400, 600, 700]) {
+  const name = `ibm-plex-sans-arabic-arabic-${w}-normal.woff2`;
+  copyFileSync(join(fontPkg, 'files', name), join(fontDir, name));
+  console.log(`vendored font -> fonts/${name}`);
+}
+copyFileSync(join(fontPkg, 'LICENSE'), join(fontDir, 'OFL-IBM-Plex-Sans-Arabic.txt'));
+rows.push(`| IBM Plex Sans Arabic (font) | \`@fontsource/ibm-plex-sans-arabic\` | ${fontJson.version} | OFL-1.1 | \`fonts/*.woff2\` (Arabic subset, 400/600/700) |`);
+
 writeFileSync(join(libDir, 'VERSIONS.md'), `# Vendored libraries
 
 These files are copied unmodified (apart from removing the \`sourceMappingURL\`
-comment) from the npm packages by \`npm run vendor\` (\`scripts/vendor.mjs\`).
-Each file keeps its original licence header. All three libraries are MIT-licensed.
+comment) from the npm packages, and the Arabic UI font files are copied to \`fonts/\`, by \`npm run vendor\` (\`scripts/vendor.mjs\`).
+Each file keeps its original licence header. The three libraries are MIT-licensed; the font is
+licensed under the SIL Open Font License 1.1 (\`fonts/OFL-IBM-Plex-Sans-Arabic.txt\`).
 
 | Library | npm package | Version | Licence | File |
 |---|---|---|---|---|

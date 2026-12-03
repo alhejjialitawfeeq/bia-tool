@@ -15,6 +15,8 @@ import {
   SECTORS,
   SCALE
 } from './constants.js';
+import en from './i18n/en.js';
+import { formatMessage } from './i18n/format.js';
 
 // ---------------------------------------------------------------------------
 // Formatting helpers
@@ -296,11 +298,12 @@ export function fillForward(ratings) {
 }
 
 /** Text describing one rating, e.g. "3 Moderate, 250K–1M". */
+/** Empty descriptors are omitted, so tooltips never end with a dangling comma. */
 export function describeRating(categoryKey, value, descriptors) {
   if (!value) return 'Not rated';
   const scale = SCALE.find((s) => s.value === value);
   const desc = descriptors && descriptors[categoryKey] ? descriptors[categoryKey][value - 1] : '';
-  return `${value} ${scale ? scale.label : ''}${desc ? `, ${desc}` : ''}`;
+  return `${value} ${scale ? scale.label : ''}${desc && String(desc).trim() ? `, ${String(desc).trim()}` : ''}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -330,13 +333,19 @@ export function copyName(name, existingNames) {
 // Validation
 // ---------------------------------------------------------------------------
 
-function issue(code, field, message) {
-  return { code, field, message };
+/** English message for a dictionary key (UI translates the same key/params). */
+export function enMessage(key, params) {
+  return formatMessage(en, key, params, formatHours);
+}
+
+/** A validation issue: { code, field, key, params, message (English) }. */
+function issue(code, field, key, params = {}) {
+  return { code, field, key, params, message: enMessage(key, params) };
 }
 
 export const MESSAGES = {
-  ratingDecrease: 'Impacts should be non-decreasing; verify',
-  rpoGtRto: 'Data loss tolerance exceeds recovery time; confirm intended'
+  ratingDecrease: en['v.ratingDecreaseShort'],
+  rpoGtRto: en['v.rpoGtRto']
 };
 
 /** Settings validation: threshold, buckets (5 to 8, positive, strictly ascending), descriptors. */
@@ -344,25 +353,25 @@ export function validateSettings(settings) {
   const errors = [];
   const warnings = [];
   if (!settings || typeof settings !== 'object') {
-    errors.push(issue('SETTINGS_MISSING', 'settings', 'Settings are missing.'));
+    errors.push(issue('SETTINGS_MISSING', 'settings', 's.missing'));
     return { errors, warnings };
   }
   if (!THRESHOLD_OPTIONS.includes(settings.threshold)) {
-    errors.push(issue('THRESHOLD_INVALID', 'threshold', 'Threshold T must be 3, 4 or 5.'));
+    errors.push(issue('THRESHOLD_INVALID', 'threshold', 's.thresholdInvalid'));
   }
   const b = settings.buckets;
   if (!Array.isArray(b)) {
-    errors.push(issue('BUCKETS_INVALID', 'buckets', 'Time buckets must be a list of hours.'));
+    errors.push(issue('BUCKETS_INVALID', 'buckets', 's.bucketsInvalid'));
   } else {
     if (b.length < MIN_BUCKETS || b.length > MAX_BUCKETS) {
-      errors.push(issue('BUCKETS_COUNT', 'buckets', `Use between ${MIN_BUCKETS} and ${MAX_BUCKETS} time buckets.`));
+      errors.push(issue('BUCKETS_COUNT', 'buckets', 's.bucketsCount', { min: MIN_BUCKETS, max: MAX_BUCKETS }));
     }
     if (!b.every((h) => typeof h === 'number' && Number.isFinite(h) && h > 0)) {
-      errors.push(issue('BUCKETS_POSITIVE', 'buckets', 'Every time bucket must be a positive number of hours.'));
+      errors.push(issue('BUCKETS_POSITIVE', 'buckets', 's.bucketsPositive'));
     } else {
       for (let i = 1; i < b.length; i += 1) {
         if (!(b[i] > b[i - 1])) {
-          errors.push(issue('BUCKETS_ORDER', 'buckets', 'Time buckets must be strictly ascending.'));
+          errors.push(issue('BUCKETS_ORDER', 'buckets', 's.bucketsOrder'));
           break;
         }
       }
@@ -370,24 +379,47 @@ export function validateSettings(settings) {
   }
   const d = settings.descriptors;
   if (!d || typeof d !== 'object') {
-    errors.push(issue('DESCRIPTORS_INVALID', 'descriptors', 'Rating descriptors are missing.'));
+    errors.push(issue('DESCRIPTORS_INVALID', 'descriptors', 's.descriptorsMissing'));
   } else {
     for (const cat of CATEGORIES) {
       const row = d[cat.key];
-      if (!Array.isArray(row) || row.length !== 5 || !row.every((s) => typeof s === 'string')) {
-        errors.push(issue('DESCRIPTORS_INVALID', `descriptors.${cat.key}`, `${cat.label} needs 5 text descriptors.`));
+      if (!Array.isArray(row) || row.length !== 5 || !row.every((x) => typeof x === 'string')) {
+        errors.push(issue('DESCRIPTORS_INVALID', `descriptors.${cat.key}`, 's.descriptorsInvalid', { category: cat.key }));
+      }
+      else {
+        row.forEach((x, i) => {
+          if (!x.trim()) warnings.push(issue('DESCRIPTOR_EMPTY', `descriptors.${cat.key}.${i}`, 's.descriptorEmpty', { category: cat.key, value: i + 1 }));
+        });
       }
     }
   }
   return { errors, warnings };
 }
 
-export function validateOrganization(org) {
+export const APPROVAL_STATUSES = ['draft', 'review', 'approved'];
+
+/** today: ISO date (yyyy-mm-dd) used for the review-date check. */
+export function validateOrganization(org, today = null) {
   const errors = [];
+  const warnings = [];
   const o = org || {};
-  if (!String(o.name || '').trim()) errors.push(issue('REQUIRED', 'name', 'Organisation name is required.'));
-  if (!String(o.assessor || '').trim()) errors.push(issue('REQUIRED', 'assessor', 'Assessor is required.'));
-  return { errors, warnings: [] };
+  if (!String(o.name || '').trim()) errors.push(issue('REQUIRED', 'name', 'v.required.orgName'));
+  if (!String(o.assessor || '').trim()) errors.push(issue('REQUIRED', 'assessor', 'v.required.assessor'));
+  const next = o.approval && o.approval.nextReviewDate;
+  if (today && next && /^\d{4}-\d{2}-\d{2}$/.test(next) && next < today) {
+    warnings.push(issue('REVIEW_OVERDUE', 'approval.nextReviewDate', 'v.reviewOverdue', { date: next }));
+  }
+  return { errors, warnings };
+}
+
+/** Adds 12 months to an ISO date (yyyy-mm-dd); '' if the date is invalid. */
+export function addMonths(iso, months = 12) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return '';
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1 + months, 1));
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(+m[3], last));
+  return d.toISOString().slice(0, 10);
 }
 
 /**
@@ -400,33 +432,31 @@ export function validateProcess(process, state) {
   const settings = state.settings;
   const buckets = settings.buckets;
 
-  if (!String(process.name || '').trim()) errors.push(issue('REQUIRED', 'name', 'Process name is required.'));
-  if (!String(process.department || '').trim()) errors.push(issue('REQUIRED', 'department', 'Department is required.'));
-  if (!String(process.owner || '').trim()) errors.push(issue('REQUIRED', 'owner', 'Owner is required.'));
+  if (!String(process.name || '').trim()) errors.push(issue('REQUIRED', 'name', 'v.required.name'));
+  if (!String(process.department || '').trim()) errors.push(issue('REQUIRED', 'department', 'v.required.department'));
+  if (!String(process.owner || '').trim()) errors.push(issue('REQUIRED', 'owner', 'v.required.owner'));
 
   const others = (state.processes || []).filter((p) => p.id !== process.id).map((p) => p.name);
   if (duplicateName(process.name, others)) {
-    errors.push(issue('DUPLICATE_NAME', 'name', 'Another process already has this name.'));
+    errors.push(issue('DUPLICATE_NAME', 'name', 'v.duplicateName'));
   }
 
   const metrics = computeMetrics(process, settings);
   const overrideSet = hasValue(process.rtoOverride);
   if (overrideSet && !isValidHours(process.rtoOverride)) {
-    errors.push(issue('RTO_INVALID', 'rtoOverride', 'RTO override must be a number of hours, 0 or more.'));
+    errors.push(issue('RTO_INVALID', 'rtoOverride', 'v.rtoInvalid'));
   } else if (overrideSet && metrics.complete && !metrics.beyondHorizon && process.rtoOverride >= metrics.mtpdHours) {
-    errors.push(
-      issue(
-        'RTO_GE_MTPD',
-        'rtoOverride',
-        `RTO override (${formatHours(process.rtoOverride)}) must be less than the MTPD (${formatHours(metrics.mtpdHours)}).`
-      )
-    );
+    errors.push(issue('RTO_GE_MTPD', 'rtoOverride', 'v.rtoGeMtpd', { overrideHours: process.rtoOverride, mtpdHours: metrics.mtpdHours }));
+  }
+
+  if (overrideSet && isValidHours(process.rtoOverride) && !String(process.rtoReason || '').trim()) {
+    warnings.push(issue('RTO_REASON_MISSING', 'rtoReason', 'v.rtoReasonMissing'));
   }
 
   const rpoSet = hasValue(process.rpoHours);
   const rpoValid = rpoSet && isValidHours(process.rpoHours);
   if (rpoSet && !rpoValid) {
-    errors.push(issue('RPO_INVALID', 'rpoHours', 'RPO must be a number of hours, 0 or more.'));
+    errors.push(issue('RPO_INVALID', 'rpoHours', 'v.rpoInvalid'));
   }
 
   // Warnings
@@ -435,41 +465,33 @@ export function validateProcess(process, state) {
     const row = ratings[cat.key] || [];
     for (let b = 1; b < buckets.length; b += 1) {
       if (row[b] > 0 && row[b - 1] > 0 && row[b] < row[b - 1]) {
-        warnings.push(
-          issue('RATING_DECREASE', `ratings.${cat.key}.${b}`, `${cat.label} at ${formatHours(buckets[b])}: ${MESSAGES.ratingDecrease}`)
-        );
+        warnings.push(issue('RATING_DECREASE', `ratings.${cat.key}.${b}`, 'v.ratingDecrease', { category: cat.key, bucketHours: buckets[b] }));
       }
     }
   }
 
-  if (!rpoSet) warnings.push(issue('RPO_MISSING', 'rpoHours', 'RPO is not set.'));
+  if (!rpoSet) warnings.push(issue('RPO_MISSING', 'rpoHours', 'v.rpoMissing'));
 
   if (metrics.complete && rpoValid) {
     if (process.rpoHours > metrics.effectiveRto) {
-      warnings.push(issue('RPO_GT_RTO', 'rpoHours', MESSAGES.rpoGtRto));
+      warnings.push(issue('RPO_GT_RTO', 'rpoHours', 'v.rpoGtRto'));
     }
     if (metrics.tier === 1 && process.rpoHours > 4) {
-      warnings.push(issue('RPO_TIER1', 'rpoHours', 'Tier 1 process with an RPO above 4h; confirm the data loss tolerance.'));
+      warnings.push(issue('RPO_TIER1', 'rpoHours', 'v.rpoTier1'));
     }
   }
 
   if (metrics.complete && (metrics.tier === 1 || metrics.tier === 2) && !String(process.mbco || '').trim()) {
-    warnings.push(issue('MBCO_MISSING', 'mbco', 'MBCO is empty for a Tier 1 or Tier 2 process.'));
+    warnings.push(issue('MBCO_MISSING', 'mbco', 'v.mbcoMissing'));
   }
 
   if (metrics.complete && metrics.beyondHorizon) {
-    warnings.push(
-      issue(
-        'BEYOND_HORIZON',
-        'ratings',
-        `MTPD is beyond the assessment horizon (> ${formatHours(buckets[buckets.length - 1])}).`
-      )
-    );
+    warnings.push(issue('BEYOND_HORIZON', 'ratings', 'v.beyondHorizon', { lastHours: buckets[buckets.length - 1] }));
   }
 
   const deps = process.dependencies || {};
   if (DEPENDENCY_KEYS.every((k) => !Array.isArray(deps[k]) || deps[k].length === 0)) {
-    warnings.push(issue('NO_DEPENDENCIES', 'dependencies', 'No dependencies recorded.'));
+    warnings.push(issue('NO_DEPENDENCIES', 'dependencies', 'v.noDependencies'));
   }
 
   return { errors, warnings };
@@ -484,7 +506,29 @@ export function validateProcess(process, state) {
  * highestTier, minRto, tier12Count, spof }. Tags match case-insensitively
  * after trimming. Only Complete dependents affect tier, RTO and SPOF.
  */
-export function dependencySummary(processes, settings) {
+export const ALTERNATIVES = ['yes', 'no', 'unknown'];
+
+/** Stored attributes of one resource (type + normalised tag), with defaults. */
+export function resourceInfo(resources, typeKey, tagKey) {
+  const r = (resources && resources[typeKey] && resources[typeKey][tagKey]) || {};
+  return {
+    alternative: ALTERNATIVES.includes(r.alternative) ? r.alternative : 'unknown',
+    capabilityHours: isValidHours(r.capabilityHours) ? r.capabilityHours : null
+  };
+}
+
+/**
+ * One table per dependency type. Each row: { key, name, count, processes,
+ * highestTier, minRto, tier12Count, shared, alternative, spof, possibleSpof,
+ * capabilityHours, gap, gapHours }. Tags match case-insensitively after trimming.
+ * Only Complete dependents affect tier, RTO and the flags.
+ *
+ * - shared: supports >= 2 Tier 1/2 processes ("Shared critical dependency")
+ * - spof: shared AND no alternative/workaround ("Single point of failure")
+ * - possibleSpof: shared AND alternative unknown ("possible SPOF")
+ * - gap: current recovery capability (hours) exceeds the required recovery time
+ */
+export function dependencySummary(processes, settings, resources = {}) {
   const metricsById = new Map();
   for (const p of processes || []) metricsById.set(p.id, computeMetrics(p, settings));
 
@@ -517,13 +561,22 @@ export function dependencySummary(processes, settings) {
       const minRto = done.length ? Math.min(...done.map((d) => d.effectiveRto)) : null;
       const tier12Count = done.filter((d) => d.tier === 1 || d.tier === 2).length;
       row.processes.sort((a, b) => compareNames(a.name, b.name));
+      const info = resourceInfo(resources, type.key, row.key);
+      const shared = tier12Count >= 2;
+      const gap = info.capabilityHours !== null && minRto !== null && info.capabilityHours > minRto;
       return {
         ...row,
         count: row.processes.length,
         highestTier,
         minRto,
         tier12Count,
-        spof: tier12Count >= 2
+        shared,
+        alternative: info.alternative,
+        spof: shared && info.alternative === 'no',
+        possibleSpof: shared && info.alternative === 'unknown',
+        capabilityHours: info.capabilityHours,
+        gap,
+        gapHours: gap ? info.capabilityHours - minRto : 0
       };
     });
 
@@ -566,46 +619,83 @@ function nullableHours(v) {
 
 /**
  * Validates an imported (parsed) JSON object against schemaVersion 1.
- * Returns { ok, errors: [string] }. Nothing should be imported unless ok.
+ * Returns { ok, errors: [English string], issues: [{ where, key, params }] }.
+ * Nothing should be imported unless ok.
  */
 export function validateImport(json) {
-  const errors = [];
-  const fail = (msg) => {
-    errors.push(msg);
-    return { ok: false, errors };
-  };
+  const issues = [];
+  const add = (where, key, params = {}) => issues.push({ where, key, params });
+  const done = () => ({
+    ok: issues.length === 0,
+    errors: issues.map((i) => (i.where ? `${i.where}: ${enMessage(i.key, i.params)}` : enMessage(i.key, i.params))),
+    issues
+  });
 
-  if (!isPlainObject(json)) return fail('The file does not contain a BIA Tool data object.');
+  if (!isPlainObject(json)) {
+    add('', 'imp.notObject');
+    return done();
+  }
   if (json.schemaVersion !== SCHEMA_VERSION) {
-    return fail(`Unsupported schemaVersion (expected ${SCHEMA_VERSION}, found ${JSON.stringify(json.schemaVersion)}).`);
+    add('', 'imp.schemaVersion', { expected: SCHEMA_VERSION, found: JSON.stringify(json.schemaVersion) });
+    return done();
   }
 
   const org = json.organization;
   if (!isPlainObject(org)) {
-    errors.push('organization is missing or not an object.');
+    add('', 'imp.missingObject', { path: 'organization' });
   } else {
     for (const f of ORG_FIELDS) {
-      if (typeof org[f] !== 'string') errors.push(`organization.${f} is missing or not text.`);
+      if (typeof org[f] !== 'string') add('', 'imp.notText', { path: `organization.${f}` });
     }
     if (typeof org.sector === 'string' && org.sector !== '' && !SECTORS.includes(org.sector)) {
-      errors.push(`organization.sector "${org.sector}" is not a known sector.`);
+      add('organization', 'imp.unknownSector', { sector: org.sector });
     }
-    if ('currency' in org && typeof org.currency !== 'string') errors.push('organization.currency is not text.');
+    if ('currency' in org && typeof org.currency !== 'string') add('', 'imp.notText', { path: 'organization.currency' });
+    if ('approval' in org) {
+      const ap = org.approval;
+      if (!isPlainObject(ap)) add('', 'imp.missingObject', { path: 'organization.approval' });
+      else {
+        for (const f of ['version', 'preparedBy', 'approvedBy', 'approverRole', 'approvalDate', 'nextReviewDate']) {
+          if (f in ap && typeof ap[f] !== 'string') add('', 'imp.notText', { path: `organization.approval.${f}` });
+        }
+        if ('status' in ap && !APPROVAL_STATUSES.includes(ap.status)) add('', 'imp.badValue', { path: 'organization.approval.status' });
+      }
+    }
   }
 
   const settings = json.settings;
   let bucketCount = null;
   if (!isPlainObject(settings)) {
-    errors.push('settings is missing or not an object.');
+    add('', 'imp.missingObject', { path: 'settings' });
   } else {
     const sv = validateSettings(settings);
-    for (const e of sv.errors) errors.push(`settings: ${e.message}`);
+    for (const e of sv.errors) add('settings', e.key, e.params);
     if (Array.isArray(settings.buckets)) bucketCount = settings.buckets.length;
   }
 
+  if ('resources' in json) {
+    if (!isPlainObject(json.resources)) add('', 'imp.missingObject', { path: 'resources' });
+    else {
+      for (const [k, group] of Object.entries(json.resources)) {
+        if (!DEPENDENCY_KEYS.includes(k) || !isPlainObject(group)) {
+          add('', 'imp.badValue', { path: `resources.${k}` });
+          continue;
+        }
+        for (const [tag, v] of Object.entries(group)) {
+          const path = `resources.${k}["${tag}"]`;
+          if (!isPlainObject(v)) add('', 'imp.missingObject', { path });
+          else {
+            if ('alternative' in v && !ALTERNATIVES.includes(v.alternative)) add('', 'imp.badValue', { path: `${path}.alternative` });
+            if ('capabilityHours' in v && !nullableHours(v.capabilityHours)) add('', 'imp.hours', { path: `${path}.capabilityHours` });
+          }
+        }
+      }
+    }
+  }
+
   if (!Array.isArray(json.processes)) {
-    errors.push('processes is missing or not a list.');
-    return { ok: errors.length === 0, errors };
+    add('', 'imp.missingList', { path: 'processes' });
+    return done();
   }
 
   const ids = new Set();
@@ -613,61 +703,56 @@ export function validateImport(json) {
   json.processes.forEach((p, i) => {
     const where = `processes[${i}]`;
     if (!isPlainObject(p)) {
-      errors.push(`${where} is not an object.`);
+      add(where, 'imp.entryNotObject');
       return;
     }
     const label = typeof p.name === 'string' && p.name.trim() ? `${where} ("${p.name.trim()}")` : where;
     for (const f of PROCESS_STRING_FIELDS) {
-      if (typeof p[f] !== 'string') errors.push(`${label}.${f} is missing or not text.`);
+      if (typeof p[f] !== 'string') add(label, 'imp.notText', { path: f });
     }
     if (typeof p.id === 'string') {
-      if (!p.id) errors.push(`${label}.id is empty.`);
-      else if (ids.has(p.id)) errors.push(`${label}.id is duplicated.`);
+      if (!p.id) add(label, 'imp.empty', { path: 'id' });
+      else if (ids.has(p.id)) add(label, 'imp.duplicateId');
       ids.add(p.id);
     }
     if (typeof p.name === 'string') {
       const n = normalizeName(p.name);
-      if (!n) errors.push(`${label}.name is empty.`);
-      else if (names.has(n)) errors.push(`${label}: duplicate process name "${p.name.trim()}".`);
+      if (!n) add(label, 'imp.empty', { path: 'name' });
+      else if (names.has(n)) add(label, 'imp.duplicateName', { name: p.name.trim() });
       names.add(n);
     }
-    if (!('rtoOverride' in p) || !nullableHours(p.rtoOverride)) {
-      errors.push(`${label}.rtoOverride must be null or a number of hours >= 0.`);
-    }
-    if (!('rpoHours' in p) || !nullableHours(p.rpoHours)) {
-      errors.push(`${label}.rpoHours must be null or a number of hours >= 0.`);
+    if (!('rtoOverride' in p) || !nullableHours(p.rtoOverride)) add(label, 'imp.hours', { path: 'rtoOverride' });
+    if (!('rpoHours' in p) || !nullableHours(p.rpoHours)) add(label, 'imp.hours', { path: 'rpoHours' });
+    for (const f of ['rationale', 'rtoReason']) {
+      if (f in p && typeof p[f] !== 'string') add(label, 'imp.notText', { path: f });
     }
     if (!isPlainObject(p.ratings)) {
-      errors.push(`${label}.ratings is missing or not an object.`);
+      add(label, 'imp.missingObject', { path: 'ratings' });
     } else {
-      const keys = Object.keys(p.ratings);
-      const extra = keys.filter((k) => !CATEGORY_KEYS.includes(k));
-      if (extra.length) errors.push(`${label}.ratings has unknown categories: ${extra.join(', ')}.`);
+      const extra = Object.keys(p.ratings).filter((k) => !CATEGORY_KEYS.includes(k));
+      if (extra.length) add(label, 'imp.unknownCategories', { list: extra.join(', ') });
       for (const key of CATEGORY_KEYS) {
         const row = p.ratings[key];
+        const path = `ratings.${key}`;
         if (!Array.isArray(row)) {
-          errors.push(`${label}.ratings.${key} is missing.`);
+          add(label, 'imp.missing', { path });
         } else {
           if (bucketCount !== null && row.length !== bucketCount) {
-            errors.push(`${label}.ratings.${key} has ${row.length} values; expected ${bucketCount} (one per time bucket).`);
+            add(label, 'imp.ratingLength', { path, count: row.length, expected: bucketCount });
           }
-          if (!row.every((v) => Number.isInteger(v) && v >= 0 && v <= 5)) {
-            errors.push(`${label}.ratings.${key} must contain whole numbers from 0 to 5.`);
-          }
+          if (!row.every((v) => Number.isInteger(v) && v >= 0 && v <= 5)) add(label, 'imp.ratingValues', { path });
         }
       }
     }
     if (!isPlainObject(p.dependencies)) {
-      errors.push(`${label}.dependencies is missing or not an object.`);
+      add(label, 'imp.missingObject', { path: 'dependencies' });
     } else {
       for (const key of DEPENDENCY_KEYS) {
         const arr = p.dependencies[key];
-        if (!Array.isArray(arr) || !arr.every((t) => typeof t === 'string')) {
-          errors.push(`${label}.dependencies.${key} must be a list of text tags.`);
-        }
+        if (!Array.isArray(arr) || !arr.every((x) => typeof x === 'string')) add(label, 'imp.tagList', { path: `dependencies.${key}` });
       }
     }
   });
 
-  return { ok: errors.length === 0, errors };
+  return done();
 }

@@ -4,7 +4,7 @@
 // load/save/download functions, never at import time.
 
 import { STORAGE_KEY, SCHEMA_VERSION, CURRENCY, DEFAULT_THRESHOLD, DEFAULT_BUCKETS, DEFAULT_DESCRIPTORS, CATEGORY_KEYS, DEPENDENCY_KEYS } from './constants.js';
-import { validateImport, slugify } from './engine.js';
+import { validateImport, slugify, addMonths, ALTERNATIVES, APPROVAL_STATUSES, isValidHours } from './engine.js';
 
 export function todayISO(date = new Date()) {
   const y = date.getFullYear();
@@ -31,11 +31,58 @@ export function createInitialState(today) {
       assessor: '',
       assessmentDate: today,
       scope: '',
-      currency: CURRENCY
+      currency: CURRENCY,
+      approval: defaultApproval(today)
     },
     settings: defaultSettings(),
-    processes: []
+    processes: [],
+    resources: {}
   };
+}
+
+/** Approval and version record (all optional; next review defaults to +12 months). */
+export function defaultApproval(assessmentDate) {
+  return {
+    version: '1.0',
+    status: 'draft',
+    preparedBy: '',
+    approvedBy: '',
+    approverRole: '',
+    approvalDate: '',
+    nextReviewDate: addMonths(assessmentDate, 12)
+  };
+}
+
+function cleanApproval(a, assessmentDate) {
+  const d = defaultApproval(assessmentDate);
+  const src = a && typeof a === 'object' ? a : {};
+  const str = (v, fallback) => (typeof v === 'string' ? v : fallback);
+  return {
+    version: str(src.version, d.version),
+    status: APPROVAL_STATUSES.includes(src.status) ? src.status : d.status,
+    preparedBy: str(src.preparedBy, d.preparedBy),
+    approvedBy: str(src.approvedBy, d.approvedBy),
+    approverRole: str(src.approverRole, d.approverRole),
+    approvalDate: str(src.approvalDate, d.approvalDate),
+    nextReviewDate: str(src.nextReviewDate, d.nextReviewDate)
+  };
+}
+
+/** Keeps only valid resource attributes ({ type: { tagKey: { alternative, capabilityHours } } }). */
+function cleanResources(res) {
+  const out = {};
+  for (const k of DEPENDENCY_KEYS) {
+    const group = res && res[k] && typeof res[k] === 'object' ? res[k] : {};
+    const g = {};
+    for (const [tag, v] of Object.entries(group)) {
+      if (!v || typeof v !== 'object') continue;
+      const alt = ALTERNATIVES.includes(v.alternative) ? v.alternative : 'unknown';
+      const cap = isValidHours(v.capabilityHours) ? v.capabilityHours : null;
+      if (alt !== 'unknown' || cap !== null) g[tag] = { alternative: alt, capabilityHours: cap };
+    }
+    if (Object.keys(g).length) out[k] = g;
+  }
+  return out;
 }
 
 /** Keeps only the documented input fields (computed metrics are never stored). */
@@ -50,7 +97,8 @@ export function cleanState(state) {
       assessor: o.assessor,
       assessmentDate: o.assessmentDate,
       scope: o.scope,
-      currency: CURRENCY
+      currency: CURRENCY,
+      approval: cleanApproval(o.approval, o.assessmentDate)
     },
     settings: {
       threshold: state.settings.threshold,
@@ -65,13 +113,16 @@ export function cleanState(state) {
       description: p.description,
       ratings: Object.fromEntries(CATEGORY_KEYS.map((k) => [k, [...p.ratings[k]]])),
       rtoOverride: p.rtoOverride,
+      rtoReason: typeof p.rtoReason === 'string' ? p.rtoReason : '',
       rpoHours: p.rpoHours,
       mbco: p.mbco,
+      rationale: typeof p.rationale === 'string' ? p.rationale : '',
       notes: p.notes,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
       dependencies: Object.fromEntries(DEPENDENCY_KEYS.map((k) => [k, [...p.dependencies[k]]]))
-    }))
+    })),
+    resources: cleanResources(state.resources)
   };
 }
 
@@ -85,11 +136,11 @@ export function parseImportText(text) {
   try {
     json = JSON.parse(text);
   } catch (e) {
-    return { ok: false, errors: ['The file is not valid JSON.'], state: null };
+    return { ok: false, errors: ['The file is not valid JSON.'], issues: [{ where: '', key: 'imp.notJson', params: {} }], state: null };
   }
   const result = validateImport(json);
-  if (!result.ok) return { ok: false, errors: result.errors, state: null };
-  return { ok: true, errors: [], state: cleanState(json) };
+  if (!result.ok) return { ok: false, errors: result.errors, issues: result.issues, state: null };
+  return { ok: true, errors: [], issues: [], state: cleanState(json) };
 }
 
 // ---------------------------------------------------------------------------
@@ -104,7 +155,7 @@ export function loadState() {
   } catch (e) {
     return { state: createInitialState(todayISO()), error: 'unavailable' };
   }
-  if (!text) return { state: createInitialState(todayISO()), error: null };
+  if (!text) return { state: createInitialState(todayISO()), error: null, fresh: true };
   const parsed = parseImportText(text);
   if (!parsed.ok) return { state: createInitialState(todayISO()), error: 'corrupt', details: parsed.errors };
   return { state: parsed.state, error: null };

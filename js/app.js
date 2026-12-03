@@ -1,59 +1,90 @@
-// Bootstrap: app shell, hash router, navigation, save status and banners.
+// Bootstrap: app shell, hash router, navigation, language switch, save status,
+// banners and the guided tour.
 
-import { initStore, subscribe, onStatus, isStorageOk, getLoadError } from './store.js';
-import { DISCLAIMER } from './constants.js';
-import { h, clear, icon, showBanner, hideBanner } from './ui/components.js';
-import { exportJson } from './actions.js';
-import { routerState } from './router.js';
+import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus } from './store.js';
+import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
+import { exportJson, sampleActive, setSample, clearSample, navigate } from './actions.js';
+import { buildDemoData } from './demo.js';
+import { todayISO } from './storage.js';
+import { replaceState, flushSave, getState } from './store.js';
+import { HERO_KEY } from './ui/dashboard.js';
+import { routerState, parseRoute, currentRoute } from './router.js';
+import { t, getLang, setLang, loadLang, applyDocumentLang, isRtl } from './i18n/index.js';
 import { renderDashboard } from './ui/dashboard.js';
 import { renderProcesses } from './ui/processes.js';
 import { renderEditor } from './ui/editor.js';
 import { renderOrganization } from './ui/organization.js';
 import { renderSettings } from './ui/settings.js';
 import { renderAbout } from './ui/about.js';
+import { startTour, maybeAutoStartTour } from './ui/tour.js';
 
 const NAV = [
-  { hash: '#/dashboard', label: 'Dashboard', key: 'dashboard' },
-  { hash: '#/processes', label: 'Processes', key: 'processes' },
-  { hash: '#/organization', label: 'Organization', key: 'organization' },
-  { hash: '#/settings', label: 'Settings', key: 'settings' },
-  { hash: '#/about', label: 'Methodology/About', key: 'about' }
+  { hash: '#/dashboard', key: 'dashboard' },
+  { hash: '#/processes', key: 'processes' },
+  { hash: '#/organization', key: 'organization' },
+  { hash: '#/settings', key: 'settings' },
+  { hash: '#/about', key: 'about' }
 ];
 
-const TITLES = {
-  dashboard: 'Dashboard',
-  processes: 'Processes',
-  editor: 'Process editor',
-  organization: 'Organization',
-  settings: 'Settings',
-  about: 'Methodology & About'
-};
+const UI_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const AR_FONT = `"IBM Plex Sans Arabic", ${UI_FONT}`;
 
+let root;
 let main;
 let navList;
 let navToggle;
+let statusEl;
 let current = { key: null, view: null, route: null };
 
-function parseRoute(hash) {
-  const parts = (hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
-  const [first, second] = parts;
-  if (!first || first === 'dashboard') return { key: 'dashboard' };
-  if (first === 'processes' && second) return { key: 'editor', id: decodeURIComponent(second) };
-  if (['processes', 'organization', 'settings', 'about'].includes(first)) return { key: first };
-  return { key: 'notfound' };
+function closeNav() {
+  if (!navToggle) return;
+  navToggle.setAttribute('aria-expanded', 'false');
+  navList.classList.remove('open');
 }
 
-function buildShell(root) {
-  navToggle = h(
-    'button',
-    { type: 'button', class: 'nav-toggle', 'aria-expanded': 'false', 'aria-controls': 'nav-list' },
-    icon('menu'),
-    h('span', {}, 'Menu')
+function renderStatus(st) {
+  if (!statusEl) return;
+  const text =
+    st.kind === 'saving' ? t('status.saving') : st.kind === 'draft' ? t('status.notSaved', { n: st.n }) : st.kind === 'storage' ? t('status.storage') : t('status.saved');
+  statusEl.textContent = text;
+  statusEl.className = `save-status status-${st.kind === 'draft' || st.kind === 'storage' ? 'error' : st.kind}`;
+  if (st.kind === 'storage') storageBanner();
+  else if (st.kind === 'saved') hideBanner('storage');
+}
+
+function langSwitch() {
+  const btn = (code, label) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'lang-btn',
+        lang: code,
+        'aria-pressed': getLang() === code ? 'true' : 'false',
+        onclick: () => switchLanguage(code)
+      },
+      label
+    );
+  return h(
+    'div',
+    { class: 'lang-switch', role: 'group', 'aria-label': t('lang.label') },
+    btn('en', 'EN'),
+    h('span', { class: 'lang-sep', 'aria-hidden': 'true' }, '|'),
+    btn('ar', 'عربي')
   );
+}
+
+function buildShell() {
+  navToggle = h('button', { type: 'button', class: 'nav-toggle', 'aria-expanded': 'false', 'aria-controls': 'nav-list' }, icon('menu'), h('span', {}, t('nav.menu')));
   navList = h(
     'ul',
     { id: 'nav-list', class: 'nav-list' },
-    NAV.map((n) => h('li', {}, h('a', { href: n.hash, 'data-key': n.key }, n.label)))
+    NAV.map((n) => h('li', {}, h('a', { href: n.hash, 'data-key': n.key }, t(`nav.${n.key}`)))),
+    h(
+      'li',
+      { class: 'nav-tour' },
+      h('button', { type: 'button', class: 'nav-tour-btn', title: t('tour.open'), onclick: () => { closeNav(); startTour(); } }, t('tour.button'))
+    )
   );
   navToggle.addEventListener('click', () => {
     const open = navToggle.getAttribute('aria-expanded') !== 'true';
@@ -61,35 +92,46 @@ function buildShell(root) {
     navList.classList.toggle('open', open);
   });
   navList.addEventListener('click', (e) => {
-    if (e.target.closest('a')) {
-      navToggle.setAttribute('aria-expanded', 'false');
-      navList.classList.remove('open');
-    }
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && navList.classList.contains('open')) {
-      navToggle.setAttribute('aria-expanded', 'false');
-      navList.classList.remove('open');
-      navToggle.focus();
-    }
+    if (e.target.closest('a')) closeNav();
   });
 
-  const status = h('p', { id: 'save-status', class: 'save-status', role: 'status', 'aria-live': 'polite' }, 'Saved');
-
+  statusEl = h('p', { id: 'save-status', class: 'save-status', role: 'status', 'aria-live': 'polite' });
   main = h('main', { id: 'main', class: 'main', tabindex: '-1' });
+
   clear(root);
   root.append(
-    h('a', { href: '#main', class: 'skip-link', onclick: (e) => { e.preventDefault(); main.focus(); } }, 'Skip to main content'),
+    h('a', { href: '#main', class: 'skip-link', onclick: (e) => { e.preventDefault(); main.focus(); } }, t('app.skip')),
     h(
       'header',
       { class: 'site-header' },
       h(
         'div',
         { class: 'header-inner' },
-        h('a', { href: '#/dashboard', class: 'brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'BIA'), h('span', { class: 'brand-name' }, 'BIA Tool')),
-        status,
+        h('a', { href: '#/dashboard', class: 'brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'BIA'), h('span', { class: 'brand-name' }, t('app.name'))),
+        statusEl,
+        langSwitch(),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'help-btn',
+            'aria-label': t('hero.show'),
+            title: t('hero.show'),
+            onclick: () => {
+              try {
+                window.localStorage.removeItem(HERO_KEY);
+              } catch (e) {
+                /* ignore */
+              }
+              if (current.key === 'dashboard') renderRoute(currentRoute(), { focus: false });
+              else navigate('#/dashboard');
+              setTimeout(() => document.getElementById('hero-title')?.focus(), 50);
+            }
+          },
+          '?'
+        ),
         navToggle,
-        h('nav', { 'aria-label': 'Main', class: 'site-nav' }, navList)
+        h('nav', { 'aria-label': t('nav.label'), class: 'site-nav' }, navList)
       )
     ),
     h('div', { id: 'banners', class: 'banners' }),
@@ -97,24 +139,47 @@ function buildShell(root) {
     h(
       'footer',
       { class: 'site-footer' },
-      h('div', { class: 'footer-inner' }, h('p', { class: 'disclaimer' }, h('strong', {}, 'Disclaimer. '), DISCLAIMER), h('p', { class: 'muted' }, 'BIA Tool · MIT licence · No data leaves your browser.'))
+      h(
+        'div',
+        { class: 'footer-inner' },
+        h('p', { class: 'disclaimer' }, h('strong', {}, t('footer.disclaimer')), ' ', t('disclaimer')),
+        h(
+          'div',
+          { class: 'footer-author' },
+          h('p', { class: 'built-by' }, t('footer.builtBy', { name: t('author.name') })),
+          contactLinks(['linkedin', 'email', 'portfolio'], { compact: true })
+        ),
+        h('p', { class: 'muted' }, t('footer.meta'))
+      )
     ),
     h('div', { id: 'toast-region', class: 'toast-region', role: 'status', 'aria-live': 'polite' })
   );
+  renderStatus(currentStatus());
+  // Sticky elements below the header (editor summary) use its real height.
+  const header = root.querySelector('.site-header');
+  const setH = () => document.documentElement.style.setProperty('--header-h', `${header.offsetHeight}px`);
+  setH();
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(setH).observe(header);
+}
 
-  onStatus(({ kind, text }) => {
-    status.textContent = text;
-    status.className = `save-status status-${kind}`;
-    if (kind === 'error' && text.includes('storage')) storageBanner();
-    else if (kind === 'saved') hideBanner('storage');
+function sampleBanner() {
+  const org = getState().organization;
+  if (!sampleActive() || org.name !== 'Najd Horizon Logistics Co.') return;
+  showBanner('sample', {
+    kind: 'info',
+    text: t('sample.text'),
+    actions: [
+      { label: t('sample.clear'), onClick: clearSample, primary: true },
+      { label: t('common.dismiss'), onClick: () => setSample(false) }
+    ]
   });
 }
 
 function storageBanner() {
   showBanner('storage', {
     kind: 'error',
-    text: 'Your browser storage is full or unavailable, so changes are not being saved. Export a JSON backup to keep your work.',
-    actions: [{ label: 'Export JSON', onClick: exportJson }]
+    text: t('banner.storage'),
+    actions: [{ label: t('act.exportJson'), onClick: exportJson }]
   });
 }
 
@@ -134,7 +199,7 @@ const VIEWS = {
   settings: renderSettings,
   about: renderAbout,
   notfound: (container) => {
-    container.append(h('div', { class: 'page-header' }, h('h1', { tabindex: '-1', id: 'page-title' }, 'Page not found')), h('p', {}, h('a', { href: '#/dashboard' }, 'Go to the dashboard')));
+    container.append(h('div', { class: 'page-header' }, h('h1', { tabindex: '-1', id: 'page-title' }, t('title.notfound'))), h('p', {}, h('a', { href: '#/dashboard' }, t('notfound.link'))));
     return {};
   }
 };
@@ -148,7 +213,7 @@ function renderRoute(route, { focus = true } = {}) {
   current.route = route;
   current.view = VIEWS[route.key](container, route) || {};
   setActiveNav(route.key);
-  document.title = `${TITLES[route.key] || 'Not found'} – BIA Tool`;
+  document.title = `${t(`title.${route.key}`)} – ${t('app.name')}`;
   if (focus) {
     const title = main.querySelector('#page-title');
     (title || main).focus({ preventScroll: true });
@@ -169,18 +234,73 @@ async function onHashChange() {
   renderRoute(parseRoute(hash));
 }
 
-function start() {
-  const root = document.getElementById('app');
-  initStore();
-  buildShell(root);
+function applyChartDefaults() {
+  if (!window.Chart) return;
+  window.Chart.defaults.font.family = isRtl() ? AR_FONT : UI_FONT;
+}
+
+/** Loads the bundled Arabic font before drawing (so charts use it too). */
+async function ensureFont() {
+  if (!isRtl() || !document.fonts || !document.fonts.load) return;
+  try {
+    await Promise.race([
+      Promise.all([document.fonts.load('400 16px "IBM Plex Sans Arabic"', 'ع'), document.fonts.load('700 16px "IBM Plex Sans Arabic"', 'ع')]),
+      new Promise((r) => setTimeout(r, 1500))
+    ]);
+  } catch (e) {
+    /* fall back to system fonts */
+  }
+}
+
+async function switchLanguage(code) {
+  if (code === getLang()) return;
+  // An editor draft with errors cannot survive a re-render: ask first.
+  if (current.view && current.view.canLeave && current.view.isDirty && current.view.isDirty()) {
+    const ok = await current.view.canLeave();
+    if (!ok) return;
+  }
+  setLang(code);
+  await ensureFont();
+  applyChartDefaults();
+  if (current.view && current.view.destroy) current.view.destroy();
+  current.view = null;
+  buildShell();
+  renderRoute(currentRoute(), { focus: false });
+  sampleBanner();
+  const pressed = root.querySelector(`.lang-btn[lang="${code}"]`);
+  if (pressed) pressed.focus();
+}
+
+async function start() {
+  root = document.getElementById('app');
+  loadLang();
+  applyDocumentLang();
+  const loaded = initStore();
+  if (loaded.fresh) {
+    // Very first visit (empty storage): show a finished sample BIA straight away.
+    replaceState(buildDemoData(todayISO()));
+    flushSave();
+    setSample(true);
+  }
+  await ensureFont();
+  applyChartDefaults();
+  buildShell();
+
+  onStatus(renderStatus);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && navList && navList.classList.contains('open')) {
+      closeNav();
+      navToggle.focus();
+    }
+  });
 
   const err = getLoadError();
   if (!isStorageOk() || err === 'unavailable') storageBanner();
   if (err === 'corrupt') {
     showBanner('corrupt', {
       kind: 'warning',
-      text: 'Saved data in this browser could not be read and was ignored. The tool started with empty data.',
-      actions: [{ label: 'Dismiss', onClick: () => hideBanner('corrupt') }]
+      text: t('banner.corrupt'),
+      actions: [{ label: t('common.dismiss'), onClick: () => hideBanner('corrupt') }]
     });
   }
 
@@ -193,7 +313,7 @@ function start() {
       if (current.view && current.view.onExternal) current.view.onExternal();
       return;
     }
-    renderRoute(current.route, { focus: false });
+    renderRoute(currentRoute(), { focus: false });
   });
 
   window.addEventListener('hashchange', onHashChange);
@@ -204,8 +324,12 @@ function start() {
     }
   });
 
+  window.addEventListener('bia:data-replaced', () => setSample(false));
+
   routerState.hash = location.hash || '#/dashboard';
   renderRoute(parseRoute(routerState.hash), { focus: false });
+  sampleBanner();
+  maybeAutoStartTour();
 }
 
 start();

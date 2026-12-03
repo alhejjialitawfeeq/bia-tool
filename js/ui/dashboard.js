@@ -3,27 +3,84 @@
 
 import { getState } from '../store.js';
 import { TIERS, HEAT_COLORS } from '../constants.js';
-import { rankProcesses, formatHours, contrastText } from '../engine.js';
-import { h, clear, emptyState, pageHeader, tierBadge, nextId } from './components.js';
+import { rankProcesses, contrastText } from '../engine.js';
+import { t, fmtHours } from '../i18n/index.js';
+import { h, clear, emptyState, pageHeader, tierBadge, nextId, contactLinks, infoTip } from './components.js';
+import { keyFindings, findingText } from '../findings.js';
+import { todayISO } from '../storage.js';
+import { translator, getLang } from '../i18n/index.js';
+import { startTour } from './tour.js';
 import { doughnutChart, tierCounts, impactChart } from './charts.js';
-import { dependencySummaryView } from './dependencies.js';
-import { dataActions, addProcess, loadDemo } from '../actions.js';
+import { dependencySummaryView, watchOutsView } from './dependencies.js';
+import { dataActions, addProcess, loadDemo, pdfNote } from '../actions.js';
 
 let selectedProcessId = null;
+
+export const HERO_KEY = 'bia-tool-hero-hidden';
+
+function heroHidden() {
+  try {
+    return window.localStorage.getItem(HERO_KEY) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+/** Dismissible intro card; the "?" button in the header shows it again. */
+function heroCard(onHide) {
+  return h(
+    'section',
+    { class: 'card hero', 'aria-labelledby': 'hero-title' },
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'hero-close',
+        'aria-label': t('hero.hide'),
+        title: t('hero.hide'),
+        onclick: () => {
+          try {
+            window.localStorage.setItem(HERO_KEY, '1');
+          } catch (e) {
+            /* ignore */
+          }
+          onHide();
+        }
+      },
+      '×'
+    ),
+    h('h2', { id: 'hero-title', tabindex: '-1' }, t('hero.title')),
+    h('p', { class: 'hero-text' }, t('hero.text')),
+    h('div', { class: 'hero-actions' }, contactLinks(['linkedin', 'portfolio']), h('button', { type: 'button', class: 'btn', onclick: () => startTour() }, t('hero.tour')))
+  );
+}
+
+/** Plain-language findings generated from the data (update on every render). */
+export function findingsCard(state) {
+  const tr = translator(getLang());
+  const items = keyFindings(state, todayISO()).map((f) => findingText(f, tr));
+  if (!items.length) return null;
+  return h(
+    'section',
+    { class: 'card findings', 'aria-labelledby': 'd-find' },
+    h('h2', { id: 'd-find' }, t('find.title')),
+    h('ul', { class: 'findings-list' }, items.map((x) => h('li', {}, x)))
+  );
+}
 
 function kpi(label, value, extraClass = '') {
   return h('div', { class: `kpi ${extraClass}` }, h('p', { class: 'kpi-label' }, label), h('p', { class: 'kpi-value' }, String(value)));
 }
 
 export function heatMap(ranked, buckets) {
-  return h(
+  const wrap = h(
     'div',
-    { class: 'table-wrap' },
+    { class: 'table-wrap scroll-region heat-scroll', role: 'region', tabindex: '0', 'aria-label': t('dash.heatRegion') },
     h(
       'table',
       { class: 'heatmap' },
-      h('caption', { class: 'visually-hidden' }, 'Heat map of peak impact per time bucket for ranked processes. The MTPD cell of each process is outlined.'),
-      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Process'), buckets.map((b) => h('th', { scope: 'col' }, formatHours(b))))),
+      h('caption', { class: 'visually-hidden' }, t('dash.heatCaption')),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col', class: 'sticky-col' }, t('col.process')), buckets.map((b) => h('th', { scope: 'col' }, fmtHours(b))))),
       h(
         'tbody',
         {},
@@ -31,7 +88,7 @@ export function heatMap(ranked, buckets) {
           h(
             'tr',
             {},
-            h('th', { scope: 'row', class: 'hm-name' }, h('span', { class: 'hm-rank' }, `${e.rank}.`), h('a', { href: `#/processes/${encodeURIComponent(e.process.id)}` }, e.process.name)),
+            h('th', { scope: 'row', class: 'hm-name sticky-col' }, h('span', { class: 'hm-rank' }, `${e.rank}.`), h('a', { href: `#/processes/${encodeURIComponent(e.process.id)}`, dir: 'auto' }, e.process.name)),
             e.metrics.peaks.map((v, b) => {
               const isMtpd = e.metrics.mtpdIndex === b;
               const bg = HEAT_COLORS[v];
@@ -40,10 +97,10 @@ export function heatMap(ranked, buckets) {
                 {
                   class: isMtpd ? 'mtpd-cell' : null,
                   style: { backgroundColor: bg, color: contrastText(bg) },
-                  title: `${e.process.name} at ${formatHours(buckets[b])}: peak ${v}${isMtpd ? ' (MTPD)' : ''}`
+                  title: `${t('dash.heatCell', { name: e.process.name, bucketHours: buckets[b], v })}${isMtpd ? ` ${t('dash.mtpdMark')}` : ''}`
                 },
                 v ? String(v) : '–',
-                isMtpd ? h('span', { class: 'visually-hidden' }, ' (MTPD)') : null
+                isMtpd ? h('span', { class: 'visually-hidden' }, ` ${t('dash.mtpdMark')}`) : null
               );
             })
           )
@@ -51,24 +108,34 @@ export function heatMap(ranked, buckets) {
       )
     )
   );
+  return [h('p', { class: 'scroll-hint', 'aria-hidden': 'true' }, t('dash.scrollHint')), wrap];
 }
 
 export function renderDashboard(container) {
   const state = getState();
   const handles = [];
   const org = state.organization;
-  container.append(pageHeader('Dashboard', ...dataActions()));
+  container.append(pageHeader(t('title.dashboard'), ...dataActions()));
+  if (!heroHidden()) {
+    const hero = heroCard(() => {
+      hero.remove();
+      document.getElementById('page-title')?.focus();
+    });
+    container.append(hero);
+  }
+  const note = pdfNote();
+  if (note) container.append(note);
 
   if (org.name) {
     container.append(
       h(
         'p',
         { class: 'muted org-line' },
-        h('strong', {}, org.name),
-        org.sector ? ` · ${org.sector}` : '',
-        org.location ? ` · ${org.location}` : '',
-        org.assessmentDate ? ` · Assessment date ${org.assessmentDate}` : '',
-        ` · Threshold T = ${state.settings.threshold}`
+        h('strong', { dir: 'auto' }, org.name),
+        org.sector ? ` · ${t(`sector.${org.sector}`)}` : '',
+        org.location ? [' · ', h('bdi', {}, org.location)] : '',
+        org.assessmentDate ? ` · ${t('dash.assessmentDate', { date: org.assessmentDate })}` : '',
+        ` · ${t('dash.threshold', { t: state.settings.threshold })}`
       )
     );
   }
@@ -79,11 +146,11 @@ export function renderDashboard(container) {
         'section',
         { class: 'card' },
         emptyState({
-          title: 'No processes yet',
-          text: 'Start a Business Impact Analysis by adding the activities in scope, or load the fictional demo organisation to see a finished BIA in seconds.',
+          title: t('proc.emptyTitle'),
+          text: t('dash.emptyText'),
           actions: [
-            h('button', { type: 'button', class: 'btn btn-primary', onclick: addProcess }, 'Add process'),
-            h('button', { type: 'button', class: 'btn', onclick: loadDemo }, 'Load demo')
+            h('button', { type: 'button', class: 'btn btn-primary', onclick: addProcess }, t('act.addProcess')),
+            h('button', { type: 'button', class: 'btn', onclick: loadDemo }, t('act.loadDemo'))
           ]
         })
       )
@@ -97,21 +164,24 @@ export function renderDashboard(container) {
   container.append(
     h(
       'section',
-      { 'aria-label': 'Key figures' },
+      { 'aria-label': t('dash.kpis') },
       h(
         'div',
         { class: 'kpis' },
-        kpi('Total processes', state.processes.length),
-        kpi('Complete', ranked.length),
-        kpi('Incomplete', incomplete.length),
-        TIERS.map((t, i) => kpi(t.label, counts[i], `kpi-tier kpi-t${t.id}`))
+        kpi(t('kpi.total'), state.processes.length),
+        kpi(t('kpi.complete'), ranked.length),
+        kpi(t('kpi.incomplete'), incomplete.length),
+        TIERS.map((tier, i) => kpi(t(`tier.${tier.id}`), counts[i], `kpi-tier kpi-t${tier.id}`))
       )
     )
   );
 
+  const findings = findingsCard(state);
+  if (findings) container.append(findings);
+
   if (!ranked.length) {
-    const empty = () => emptyState({ title: 'Rate at least one process to see results', text: 'Charts, the heat map and the prioritized table appear once a process has all of its impact ratings.', actions: [h('a', { class: 'btn btn-primary', href: '#/processes' }, 'Go to processes')] });
-    container.append(h('section', { class: 'card', 'aria-labelledby': 'd-res' }, h('h2', { id: 'd-res' }, 'Results'), empty()));
+    const empty = () => emptyState({ title: t('proc.rateToSee'), text: t('dash.resultsEmptyText'), actions: [h('a', { class: 'btn btn-primary', href: '#/processes' }, t('dash.goProcesses'))] });
+    container.append(h('section', { class: 'card', 'aria-labelledby': 'd-res' }, h('h2', { id: 'd-res' }, t('dash.results')), empty()));
   } else {
     const doughnut = doughnutChart(counts);
     handles.push(doughnut);
@@ -119,12 +189,12 @@ export function renderDashboard(container) {
       h(
         'div',
         { class: 'grid-2' },
-        h('section', { class: 'card', 'aria-labelledby': 'd-tier' }, h('h2', { id: 'd-tier' }, 'Processes by tier'), doughnut.el, h('p', { class: 'hint' }, 'Complete processes only.')),
+        h('section', { class: 'card', 'aria-labelledby': 'd-tier' }, h('h2', { id: 'd-tier' }, t('dash.byTier'), ' ', infoTip('tier')), doughnut.el, h('p', { class: 'hint' }, t('dash.completeOnly'))),
         h(
           'section',
           { class: 'card', 'aria-labelledby': 'd-heat' },
-          h('h2', { id: 'd-heat' }, 'Heat map: peak impact over time'),
-          h('p', { class: 'hint' }, 'Rows are ranked processes; each cell is the highest rating across categories at that time. The outlined cell is the MTPD.'),
+          h('h2', { id: 'd-heat' }, t('dash.heat')),
+          h('p', { class: 'hint' }, t('dash.heatHint')),
           heatMap(ranked, state.settings.buckets)
         )
       )
@@ -147,11 +217,11 @@ export function renderDashboard(container) {
       h(
         'section',
         { class: 'card', 'aria-labelledby': 'd-impact' },
-        h('h2', { id: 'd-impact' }, 'Impact over time'),
+        h('h2', { id: 'd-impact' }, t('dash.impact')),
         h(
           'div',
           { class: 'field chart-select' },
-          h('label', { for: selId }, 'Process'),
+          h('label', { for: selId }, t('col.process')),
           h(
             'select',
             {
@@ -165,7 +235,7 @@ export function renderDashboard(container) {
           )
         ),
         chartHost,
-        h('p', { class: 'hint' }, 'Dashed line: threshold T. Red vertical line: MTPD bucket.')
+        h('p', { class: 'hint' }, t('dash.chartHint'))
       )
     );
     drawChart();
@@ -175,23 +245,24 @@ export function renderDashboard(container) {
       h(
         'section',
         { class: 'card', 'aria-labelledby': 'd-prio' },
-        h('h2', { id: 'd-prio' }, 'Priority order'),
+        h('h2', { id: 'd-prio' }, t('dash.priority')),
         h(
           'ol',
           { class: 'priority-list' },
-          ranked.map((e) => h('li', {}, h('a', { href: `#/processes/${encodeURIComponent(e.process.id)}` }, e.process.name), ' ', tierBadge(e.metrics.tier)))
+          ranked.map((e) => h('li', {}, h('a', { href: `#/processes/${encodeURIComponent(e.process.id)}`, dir: 'auto' }, e.process.name), ' ', tierBadge(e.metrics.tier)))
         ),
-        h('p', {}, h('a', { href: '#/processes' }, 'Open the full prioritized table'))
+        h('p', {}, h('a', { href: '#/processes' }, t('dash.fullTable')))
       )
     );
   }
 
+  container.append(watchOutsView(state));
   container.append(
     h(
       'section',
       { class: 'card', 'aria-labelledby': 'd-deps' },
-      h('h2', { id: 'd-deps' }, 'Dependency summary'),
-      h('p', { class: 'hint' }, 'Resources needed by the processes. Required resource recovery time is the shortest effective RTO among Complete dependents. A resource supporting two or more Tier 1 or Tier 2 processes is a single point of failure candidate.'),
+      h('h2', { id: 'd-deps' }, t('dash.deps')),
+      h('p', { class: 'hint' }, t('dash.depsHint')),
       dependencySummaryView(state)
     )
   );

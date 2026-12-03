@@ -6,14 +6,17 @@ import { computeMetrics, rankProcesses, validateProcess, dependencySummary, form
 const state = buildDemoData('2026-12-02');
 const s = state.settings;
 
-// Section 8 expected results (T = 4, default buckets).
+// Section 8 expected results (T = 4, default buckets), updated for the Round 2
+// demo realism changes: P4 and P6 no longer reach 5 by 30 days (cumulative 91
+// and 69) and P3 has a manual RTO override of 8h. MTPD, tier, suggested RTO and
+// rank are unchanged.
 const expected = [
-  { peaks: '2455555', mtpd: 4, tier: 1, rto: 1, peakAt: 4, count: 1, cum: 132, rank: 1 },
-  { peaks: '1245555', mtpd: 24, tier: 2, rto: 4, peakAt: 4, count: 1, cum: 126, rank: 2 },
-  { peaks: '1345555', mtpd: 24, tier: 2, rto: 4, peakAt: 4, count: 1, cum: 118, rank: 3 },
-  { peaks: '1234555', mtpd: 72, tier: 3, rto: 24, peakAt: 4, count: 1, cum: 96, rank: 4 },
-  { peaks: '1123455', mtpd: 168, tier: 3, rto: 72, peakAt: 4, count: 1, cum: 81, rank: 5 },
-  { peaks: '1112345', mtpd: 336, tier: 4, rto: 168, peakAt: 4, count: 1, cum: 70, rank: 6 }
+  { peaks: '2455555', mtpd: 4, tier: 1, rto: 1, eff: 1, src: 'S', peakAt: 4, count: 1, cum: 132, rank: 1 },
+  { peaks: '1245555', mtpd: 24, tier: 2, rto: 4, eff: 4, src: 'S', peakAt: 4, count: 1, cum: 126, rank: 2 },
+  { peaks: '1345555', mtpd: 24, tier: 2, rto: 4, eff: 8, src: 'O', peakAt: 4, count: 1, cum: 118, rank: 3 },
+  { peaks: '1234444', mtpd: 72, tier: 3, rto: 24, eff: 24, src: 'S', peakAt: 4, count: 1, cum: 91, rank: 4 },
+  { peaks: '1123455', mtpd: 168, tier: 3, rto: 72, eff: 72, src: 'S', peakAt: 4, count: 1, cum: 81, rank: 5 },
+  { peaks: '1112344', mtpd: 336, tier: 4, rto: 168, eff: 168, src: 'S', peakAt: 4, count: 1, cum: 69, rank: 6 }
 ];
 
 describe('Demo dataset metrics', () => {
@@ -34,8 +37,8 @@ describe('Demo dataset metrics', () => {
       assert.equal(m.mtpdHours, e.mtpd);
       assert.equal(m.tier, e.tier);
       assert.equal(m.suggestedRto, e.rto);
-      assert.equal(m.effectiveRto, e.rto);
-      assert.equal(m.rtoSource, 'S');
+      assert.equal(m.effectiveRto, e.eff);
+      assert.equal(m.rtoSource, e.src);
       assert.equal(m.peakAtMtpd, e.peakAt);
       assert.equal(m.countAtMtpd, e.count);
       assert.equal(m.cumulative, e.cum);
@@ -61,28 +64,39 @@ describe('Demo dataset metrics', () => {
 });
 
 describe('Demo dependency highlights', () => {
-  const summary = dependencySummary(state.processes, s);
+  const summary = dependencySummary(state.processes, s, state.resources);
   const row = (type, name) => summary.find((t) => t.key === type).rows.find((r) => r.name === name);
 
-  test('Telecom provider MPLS/4G', () => {
+  test('Telecom provider MPLS/4G: shared, no alternative -> single point of failure, with a gap', () => {
     const r = row('suppliers', 'Telecom provider MPLS/4G');
     assert.equal(r.count, 4);
     assert.equal(r.highestTier, 1);
     assert.equal(r.minRto, 1);
+    assert.equal(r.shared, true);
+    assert.equal(r.alternative, 'no');
     assert.equal(r.spof, true);
+    assert.equal(r.possibleSpof, false);
+    assert.equal(r.capabilityHours, 4);
+    assert.equal(r.gap, true);
+    assert.equal(r.gapHours, 3);
   });
-  test('Second Industrial City Warehouse', () => {
+  test('Second Industrial City Warehouse: shared, alternative unknown -> possible SPOF', () => {
     const r = row('facilities', 'Second Industrial City Warehouse');
     assert.equal(r.count, 2);
     assert.equal(r.highestTier, 1);
     assert.equal(r.minRto, 1);
-    assert.equal(r.spof, true);
+    assert.equal(r.shared, true);
+    assert.equal(r.alternative, 'unknown');
+    assert.equal(r.spof, false);
+    assert.equal(r.possibleSpof, true);
+    assert.equal(r.gap, false);
   });
   test('Dammam HQ', () => {
     const r = row('facilities', 'Dammam HQ');
     assert.equal(r.count, 4);
     assert.equal(r.highestTier, 2);
     assert.equal(r.minRto, 4);
+    assert.equal(r.shared, false);
     assert.equal(r.spof, false);
   });
   test('TMS', () => {
@@ -92,9 +106,17 @@ describe('Demo dependency highlights', () => {
     assert.equal(r.minRto, 1);
     assert.equal(r.spof, false);
   });
-  test('only the two expected SPOF candidates', () => {
-    const spofs = summary.flatMap((t) => t.rows.filter((r) => r.spof).map((r) => r.name)).sort();
-    assert.deepEqual(spofs, ['Second Industrial City Warehouse', 'Telecom provider MPLS/4G']);
+  test('shared critical dependencies, SPOF and gaps', () => {
+    const pick = (f) => summary.flatMap((t) => t.rows.filter(f).map((r) => r.name)).sort();
+    assert.deepEqual(pick((r) => r.shared), ['Second Industrial City Warehouse', 'Telecom provider MPLS/4G']);
+    assert.deepEqual(pick((r) => r.spof), ['Telecom provider MPLS/4G']);
+    assert.deepEqual(pick((r) => r.possibleSpof), ['Second Industrial City Warehouse']);
+    assert.deepEqual(pick((r) => r.gap), ['Telecom provider MPLS/4G']);
+  });
+  test('WMS required recovery time follows the 8h override', () => {
+    const r = row('itSystems', 'WMS');
+    assert.equal(r.minRto, 8);
+    assert.equal(r.gap, false);
   });
 });
 
@@ -106,9 +128,16 @@ describe('Demo validation', () => {
       assert.deepEqual(v.warnings, [], `${p.name} warnings`);
     }
   });
+  test('demo realism: MBCO, rationale, override reason, not all reach 5', () => {
+    for (const p of state.processes) assert.ok(p.mbco.trim() && p.rationale.trim(), p.name);
+    assert.match(state.processes[5].rationale, /WPS/);
+    assert.ok(state.processes.filter((p) => p.rtoOverride !== null).every((p) => p.rtoReason.trim()));
+    const maxAt30d = state.processes.map((p) => Math.max(...Object.values(p.ratings).map((r) => r[6])));
+    assert.ok(maxAt30d.some((v) => v < 5));
+  });
   test('organisation and settings valid; import schema valid', () => {
-    assert.deepEqual(validateOrganization(state.organization).errors, []);
+    assert.deepEqual(validateOrganization(state.organization, '2026-12-02'), { errors: [], warnings: [] });
     assert.deepEqual(validateSettings(s).errors, []);
-    assert.deepEqual(validateImport(JSON.parse(JSON.stringify(state))), { ok: true, errors: [] });
+    assert.deepEqual(validateImport(JSON.parse(JSON.stringify(state))), { ok: true, errors: [], issues: [] });
   });
 });

@@ -92,3 +92,31 @@ describe('Import schema validation', () => {
     assert.equal(validateImport([]).ok, false);
   });
 });
+
+describe('Optional Round 2 fields', () => {
+  test('older exports without approval, resources, rationale still import with defaults', () => {
+    const s = demo();
+    delete s.resources;
+    delete s.organization.approval;
+    for (const p of s.processes) { delete p.rationale; delete p.rtoReason; }
+    const r = parseImportText(JSON.stringify(s));
+    assert.equal(r.ok, true, r.errors.join('; '));
+    assert.deepEqual(r.state.resources, {});
+    assert.equal(r.state.organization.approval.status, 'draft');
+    assert.equal(r.state.processes[0].rationale, '');
+  });
+  test('invalid optional values are rejected', () => {
+    let s = demo();
+    s.resources.suppliers['telecom provider mpls/4g'].alternative = 'maybe';
+    assert.equal(validateImport(s).ok, false);
+    s = demo();
+    s.resources.itSystems.tms.capabilityHours = -2;
+    assert.equal(validateImport(s).ok, false);
+    s = demo();
+    s.organization.approval.status = 'done';
+    assert.equal(validateImport(s).ok, false);
+    s = demo();
+    s.processes[0].rationale = 5;
+    assert.equal(validateImport(s).ok, false);
+  });
+});

@@ -9,7 +9,7 @@ let state = null;
 let saveTimer = null;
 let storageOk = true;
 let loadError = null;
-let draftStatus = null; // e.g. "Not saved: fix 2 error(s)" while the editor has errors
+let draftErrors = null; // error count while an editor draft has errors (not saved)
 
 export function initStore() {
   const loaded = loadState();
@@ -45,13 +45,20 @@ function emitStatus(status) {
   for (const fn of statusListeners) fn(status);
 }
 
-export function setDraftStatus(text) {
-  draftStatus = text;
-  emitStatus(text ? { kind: 'error', text } : { kind: 'saved', text: storageOk ? 'Saved' : 'Not saved (storage unavailable)' });
+/** Status events: { kind: 'saved' | 'saving' | 'draft' | 'storage', n? }. The shell translates them. */
+export function currentStatus() {
+  if (draftErrors) return { kind: 'draft', n: draftErrors };
+  return storageOk ? { kind: 'saved' } : { kind: 'storage' };
+}
+
+/** n = number of errors in an uncommitted editor draft, or null when there is none. */
+export function setDraftStatus(n) {
+  draftErrors = n || null;
+  emitStatus(currentStatus());
 }
 
 function scheduleSave() {
-  emitStatus({ kind: 'saving', text: 'Saving…' });
+  emitStatus({ kind: 'saving' });
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, 300);
 }
@@ -60,8 +67,7 @@ export function flushSave() {
   clearTimeout(saveTimer);
   const ok = saveState(state);
   storageOk = ok;
-  if (draftStatus) emitStatus({ kind: 'error', text: draftStatus });
-  else emitStatus(ok ? { kind: 'saved', text: 'Saved' } : { kind: 'error', text: 'Not saved (storage unavailable)' });
+  emitStatus(currentStatus());
   for (const fn of listeners) fn(state, { storageOnly: true });
 }
 

@@ -3,7 +3,8 @@
 import { getState, replaceState, resetState, flushSave } from './store.js';
 import { buildDemoData } from './demo.js';
 import { exportJSON, parseImportText, readFileText, todayISO, clearStorage } from './storage.js';
-import { h, confirmDialog, messageDialog, toast } from './ui/components.js';
+import { h, confirmDialog, messageDialog, toast, menuButton, hideBanner } from './ui/components.js';
+import { t, tIssue, getLang } from './i18n/index.js';
 
 function hasData(state) {
   const o = state.organization;
@@ -17,8 +18,8 @@ export function navigate(hash) {
 
 export async function loadDemo() {
   if (hasData(getState())) {
-    const ok = await confirmDialog('Load demo data?', 'Loading the demo replaces all current data in this browser. Export a JSON backup first if you need it.', {
-      confirmLabel: 'Replace with demo',
+    const ok = await confirmDialog(t('act.demoTitle'), t('act.demoText'), {
+      confirmLabel: t('act.demoBtn'),
       danger: true
     });
     if (!ok) return;
@@ -26,13 +27,13 @@ export async function loadDemo() {
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
   replaceState(buildDemoData(todayISO()));
   flushSave();
-  toast('Demo data loaded: Najd Horizon Logistics Co. (fictional).');
+  toast(t('act.demoLoaded'));
   navigate('#/dashboard');
 }
 
 export function exportJson() {
   exportJSON(getState());
-  toast('JSON export downloaded.');
+  toast(t('act.jsonDone'));
 }
 
 export function importJson() {
@@ -45,34 +46,35 @@ export function importJson() {
     try {
       text = await readFileText(file);
     } catch (e) {
-      await messageDialog('Import failed', 'The file could not be read. Nothing was imported.');
+      await messageDialog(t('act.readFailTitle'), t('act.readFailText'));
       return;
     }
     const result = parseImportText(text);
     if (!result.ok) {
-      const shown = result.errors.slice(0, 12);
+      const all = result.issues.map((i) => tIssue(i));
+      const shown = all.slice(0, 12);
       await messageDialog(
-        'Import rejected',
+        t('act.rejectedTitle'),
         h(
           'div',
           {},
-          h('p', {}, 'The file is not a valid BIA Tool export (schemaVersion 1). Nothing was imported and your current data is unchanged.'),
-          h('ul', { class: 'error-list' }, shown.map((e) => h('li', {}, e))),
-          result.errors.length > shown.length ? h('p', { class: 'muted' }, `…and ${result.errors.length - shown.length} more problem(s).`) : null
+          h('p', {}, t('act.rejectedText')),
+          h('ul', { class: 'error-list' }, shown.map((e) => h('li', { dir: 'auto' }, e))),
+          all.length > shown.length ? h('p', { class: 'muted' }, t('act.rejectedMore', { n: all.length - shown.length })) : null
         )
       );
       return;
     }
     const ok = await confirmDialog(
-      'Replace all data?',
-      `Importing "${file.name}" replaces all current data (${result.state.processes.length} process(es) in the file).`,
-      { confirmLabel: 'Import and replace', danger: true }
+      t('act.importTitle'),
+      t('act.importText', { file: file.name, n: result.state.processes.length }),
+      { confirmLabel: t('act.importBtn'), danger: true }
     );
     if (!ok) return;
     window.dispatchEvent(new CustomEvent('bia:data-replaced'));
     replaceState(result.state);
     flushSave();
-    toast('Data imported.');
+    toast(t('act.imported'));
     navigate('#/dashboard');
   });
   document.body.append(input);
@@ -83,21 +85,21 @@ export async function exportPdf() {
   try {
     const { generatePdf } = await import('./pdf.js');
     await generatePdf(getState());
-    toast('PDF report downloaded.');
+    toast(t('act.pdfDone'));
   } catch (e) {
     console.error(e);
-    await messageDialog('PDF export failed', `The report could not be generated: ${e && e.message ? e.message : e}`);
+    await messageDialog(t('act.pdfFailTitle'), t('act.pdfFailText', { error: e && e.message ? e.message : String(e) }));
   }
 }
 
 export async function resetAll() {
-  const first = await confirmDialog('Reset all data?', 'This deletes the organisation, all processes and settings stored in this browser. This cannot be undone.', {
-    confirmLabel: 'Continue',
+  const first = await confirmDialog(t('act.reset1Title'), t('act.reset1Text'), {
+    confirmLabel: t('common.continue'),
     danger: true
   });
   if (!first) return;
-  const second = await confirmDialog('Confirm reset', 'Last check: all BIA data in this browser will be erased.', {
-    confirmLabel: 'Erase everything',
+  const second = await confirmDialog(t('act.reset2Title'), t('act.reset2Text'), {
+    confirmLabel: t('act.reset2Btn'),
     danger: true,
     requireText: 'RESET'
   });
@@ -106,7 +108,7 @@ export async function resetAll() {
   clearStorage();
   resetState();
   flushSave();
-  toast('All data has been reset.');
+  toast(t('act.resetDone'));
   navigate('#/dashboard');
 }
 
@@ -114,12 +116,56 @@ export function addProcess() {
   navigate('#/processes/new');
 }
 
-/** Toolbar of data actions (used on Dashboard and Settings). */
+/** Toolbar: "Data ▾" menu (demo, JSON import/export) and the primary Export PDF button. */
 export function dataActions({ includeDemo = true } = {}) {
   return [
-    includeDemo ? h('button', { type: 'button', class: 'btn', onclick: loadDemo }, 'Load demo') : null,
-    h('button', { type: 'button', class: 'btn', onclick: importJson }, 'Import JSON'),
-    h('button', { type: 'button', class: 'btn', onclick: exportJson }, 'Export JSON'),
-    h('button', { type: 'button', class: 'btn btn-primary', onclick: exportPdf }, 'Export PDF')
+    menuButton(t('menu.data'), [
+      includeDemo ? { label: t('act.loadDemo'), onClick: loadDemo } : null,
+      { label: t('act.importJson'), onClick: importJson },
+      { label: t('act.exportJson'), onClick: exportJson }
+    ]),
+    h('button', { type: 'button', class: 'btn btn-primary', onclick: exportPdf, 'aria-describedby': getLang() === 'ar' ? 'pdf-note' : null }, t('act.exportPdf'))
   ];
+}
+
+// ---------------------------------------------------------------------------
+// Sample company shown on the very first visit
+// ---------------------------------------------------------------------------
+
+export const SAMPLE_KEY = 'bia-tool-sample';
+
+export function sampleActive() {
+  try {
+    return window.localStorage.getItem(SAMPLE_KEY) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+export function setSample(on) {
+  try {
+    window.localStorage.setItem(SAMPLE_KEY, on ? '1' : '0');
+  } catch (e) {
+    /* ignore */
+  }
+  if (!on) hideBanner('sample');
+}
+
+/** "Clear it and start your own BIA": removes the sample after a confirmation. */
+export async function clearSample() {
+  const ok = await confirmDialog(t('sample.confirmTitle'), t('sample.confirmText'), { confirmLabel: t('sample.confirmBtn'), danger: true });
+  if (!ok) return;
+  window.dispatchEvent(new CustomEvent('bia:data-replaced'));
+  clearStorage();
+  resetState();
+  flushSave();
+  setSample(false);
+  toast(t('sample.cleared'));
+  navigate('#/organization');
+}
+
+/** Shown in the Arabic UI next to Export PDF: the report is always in English. */
+export function pdfNote() {
+  if (getLang() !== 'ar') return null;
+  return h('p', { class: 'pdf-note', id: 'pdf-note' }, t('pdf.note'));
 }
