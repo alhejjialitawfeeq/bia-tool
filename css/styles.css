@@ -258,7 +258,7 @@ legend { font-weight: 600; padding: 0 0.25rem; }
   font-size: 0.8rem; font-weight: 600; white-space: nowrap; line-height: 1.4;
 }
 .tier-1 { background: #B3261E; color: #fff; }
-.tier-2 { background: #C25E00; color: #fff; }
+.tier-2 { background: #A64B00; color: #fff; } /* 5.6:1 with white (WCAG AA) */
 .tier-3 { background: #F2C94C; color: #1F2937; }
 .tier-4 { background: #2E7D32; color: #fff; }
 .badge-incomplete { background: var(--c-subtle); color: var(--c-text); border: 1px dashed #6B7280; }

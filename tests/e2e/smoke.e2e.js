@@ -619,3 +619,31 @@ test('Round 3 / Part E: Quick add with every template; switching template and Ba
   assert.deepEqual(problems, []);
   await ctx.close();
 });
+
+test('basic accessibility check (axe-core, offline): no serious or critical violations on the main pages, English and Arabic', async () => {
+  const axeSource = await readFile(join(root, 'node_modules/axe-core/axe.min.js'), 'utf8');
+  const { ctx, page } = await freshPage();
+  const routes = ['#/home', '#/dashboard', '#/processes', '#/processes/quick', '#/dependencies', '#/organization', '#/settings', '#/about'];
+  const found = [];
+  for (const lang of ['en', 'ar']) {
+    await page.goto(`${base}#/home`);
+    await page.waitForSelector('.home-steps');
+    if (lang === 'ar') {
+      await page.click('.lang-btn[lang="ar"]');
+      await page.waitForFunction(() => document.documentElement.lang === 'ar');
+    }
+    for (const route of routes) {
+      await page.goto(`${base}${route}`);
+      await page.waitForSelector('#page-title');
+      await page.waitForTimeout(300);
+      if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ content: axeSource });
+      const res = await page.evaluate(async () => {
+        const r = await window.axe.run(document, { resultTypes: ['violations'], runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } });
+        return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`);
+      });
+      for (const v of res) found.push(`${lang} ${route} ${v}`);
+    }
+  }
+  assert.deepEqual(found, []);
+  await ctx.close();
+});

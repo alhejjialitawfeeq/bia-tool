@@ -82,7 +82,7 @@ export const DEFAULT_DESCRIPTORS = {
 
 export const TIERS = [
   { id: 1, code: 'T1', name: 'Critical', label: 'T1 Critical', maxHours: 4, bg: '#B3261E', fg: '#FFFFFF' },
-  { id: 2, code: 'T2', name: 'High', label: 'T2 High', maxHours: 24, bg: '#C25E00', fg: '#FFFFFF' },
+  { id: 2, code: 'T2', name: 'High', label: 'T2 High', maxHours: 24, bg: '#A64B00', fg: '#FFFFFF' },
   { id: 3, code: 'T3', name: 'Medium', label: 'T3 Medium', maxHours: 168, bg: '#F2C94C', fg: '#1F2937' },
   { id: 4, code: 'T4', name: 'Low', label: 'T4 Low', maxHours: Infinity, bg: '#2E7D32', fg: '#FFFFFF' }
 ];
