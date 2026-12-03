@@ -3,7 +3,7 @@
 
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus } from './store.js';
 import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
-import { exportJson, sampleActive, setSample, clearSample, navigate } from './actions.js';
+import { exportJson, sampleActive, setSample, startOwnBia, navigate } from './actions.js';
 import { buildDemoData } from './demo.js';
 import { todayISO } from './storage.js';
 import { replaceState, flushSave, getState } from './store.js';
@@ -169,7 +169,7 @@ function sampleBanner() {
     kind: 'info',
     text: t('sample.text'),
     actions: [
-      { label: t('sample.clear'), onClick: clearSample, primary: true },
+      { label: t('sample.clear'), onClick: startOwnBia, primary: true },
       { label: t('common.dismiss'), onClick: () => setSample(false) }
     ]
   });

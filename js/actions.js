@@ -3,7 +3,7 @@
 import { getState, replaceState, resetState, flushSave } from './store.js';
 import { buildDemoData } from './demo.js';
 import { exportJSON, parseImportText, readFileText, todayISO, clearStorage } from './storage.js';
-import { h, confirmDialog, messageDialog, toast, menuButton, hideBanner } from './ui/components.js';
+import { h, confirmDialog, messageDialog, openDialog, toast, menuButton, hideBanner } from './ui/components.js';
 import { t, tIssue, getLang } from './i18n/index.js';
 
 function hasData(state) {
@@ -151,17 +151,44 @@ export function setSample(on) {
   if (!on) hideBanner('sample');
 }
 
-/** "Clear it and start your own BIA": removes the sample after a confirmation. */
-export async function clearSample() {
-  const ok = await confirmDialog(t('sample.confirmTitle'), t('sample.confirmText'), { confirmLabel: t('sample.confirmBtn'), danger: true });
-  if (!ok) return;
+// ---------------------------------------------------------------------------
+// "Start your own BIA": clears everything (demo included) without typing RESET
+// ---------------------------------------------------------------------------
+
+let startHintPending = false;
+
+/** True once after "Clear and start": the Organization page shows its Step 1 hint. */
+export function consumeStartHint() {
+  const v = startHintPending;
+  startHintPending = false;
+  return v;
+}
+
+/** Confirmation with "Export backup first" (stays open), "Clear and start" and "Cancel". */
+export async function startOwnBia() {
+  const choice = await openDialog({
+    title: t('start.title'),
+    body: t('start.text'),
+    actions: [
+      { id: 'start-export', label: t('start.export'), keepOpen: true, onClick: exportJson },
+      { id: 'start-clear', label: t('start.clear'), value: true, kind: 'danger' },
+      { id: 'start-cancel', label: t('common.cancel'), value: null }
+    ]
+  });
+  if (choice !== true) return;
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
   clearStorage();
   resetState();
   flushSave();
   setSample(false);
-  toast(t('sample.cleared'));
+  startHintPending = true;
+  toast(t('start.done'));
   navigate('#/organization');
+}
+
+/** Dashboard toolbar button, always visible (not only in the first-visit banner). */
+export function startOwnButton() {
+  return h('button', { type: 'button', class: 'btn btn-start', id: 'start-own-bia', onclick: startOwnBia }, t('start.button'));
 }
 
 /** Shown in the Arabic UI next to Export PDF: the report is always in English. */

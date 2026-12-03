@@ -195,6 +195,9 @@ h1:focus-visible { outline: 2px solid var(--c-focus); }
 .btn-primary:hover { background: var(--c-primary-hover); color: #fff; }
 .btn-danger { background: var(--c-error); border-color: var(--c-error); color: #fff; }
 .btn-danger:hover { background: #8F1E18; color: #fff; }
+.btn-start { color: #1E5B22; background: #E8F3E9; border: 2px solid #2E7D32; font-weight: 700; }
+.btn-start:hover { color: #fff; background: #2E7D32; }
+.start-hint { margin: 0; padding: 0.75rem 1rem; border-radius: var(--radius); background: #EAF1FB; border: 1px solid #9DB8DE; color: #1F3A5F; font-weight: 600; }
 .btn-danger-outline { color: var(--c-error); border-color: var(--c-error); }
 .btn-danger-outline:hover { color: var(--c-error); background: #FCEEEE; }
 .btn-small { min-height: 36px; padding: 0 0.7rem; font-size: 0.9rem; }

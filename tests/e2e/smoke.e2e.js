@@ -119,6 +119,51 @@ test('a new process keeps its id after the first save (Duplicate does not reopen
   await ctx.close();
 });
 
+test('"Start your own BIA" offers a backup, clears everything and opens the Organization page', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { ctx, page, problems } = await freshPage();
+    await page.goto(base);
+    await page.waitForSelector('.findings-list li');
+    if (lang === 'ar') {
+      await page.click('.lang-btn[lang="ar"]');
+      await page.waitForFunction(() => document.documentElement.dir === 'rtl');
+    }
+    const button = page.locator('.page-header #start-own-bia');
+    assert.equal(await button.innerText(), lang === 'ar' ? 'ابدأ تحليلك الخاص' : 'Start your own BIA');
+
+    // Cancel keeps the data
+    await button.click();
+    await page.click('dialog[open] [data-action="start-cancel"]');
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.ok(await page.locator('.findings-list li').count() > 0);
+
+    // Export backup first: downloads JSON and the dialog stays open
+    await button.click();
+    if (lang === 'en') assert.match(await page.locator('dialog[open] .dialog-body').innerText(), /This will clear all current data \(including the demo\) from this browser\. Export a JSON backup first if you need it\./);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('dialog[open] [data-action="start-export"]')]);
+    assert.match(download.suggestedFilename(), /\.json$/);
+    const backup = JSON.parse(await readFile(await download.path(), 'utf8'));
+    assert.equal(backup.processes.length, 6);
+    assert.equal(await page.locator('dialog[open]').count(), 1, 'dialog stays open after the backup');
+
+    // Clear and start: everything gone, Organization page with the Step 1 hint
+    await page.click('dialog[open] [data-action="start-clear"]');
+    await page.waitForFunction(() => location.hash === '#/organization');
+    await page.waitForSelector('#start-hint');
+    if (lang === 'en') assert.equal(await page.locator('#start-hint').innerText(), 'Step 1: enter your organization details, then add your first process.');
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('bia-tool-v1') || 'null'));
+    assert.ok(!stored || (stored.processes.length === 0 && !stored.organization.name), 'all data cleared');
+    assert.equal(await page.locator('#banner-sample').count(), 0, 'sample banner is gone');
+    assert.equal(await page.inputValue('#org-name'), '');
+
+    // The button stays on the Dashboard when there is no data
+    await page.goto(`${base}#/dashboard`);
+    await page.waitForSelector('.page-header #start-own-bia');
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  }
+});
+
 // `--font` is a system-font stack, so text width depends on the host's fonts
 // (e.g. DejaVu Sans on Ubuntu CI is wider than Inter). The "wide text" pass adds
 // letter-spacing so a layout that only fits with a narrow font fails everywhere.

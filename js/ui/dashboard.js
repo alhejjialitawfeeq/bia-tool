@@ -12,7 +12,7 @@ import { translator, getLang } from '../i18n/index.js';
 import { startTour } from './tour.js';
 import { doughnutChart, tierCounts, impactChart } from './charts.js';
 import { dependencySummaryView, watchOutsView } from './dependencies.js';
-import { dataActions, addProcess, loadDemo, pdfNote } from '../actions.js';
+import { dataActions, addProcess, loadDemo, pdfNote, startOwnButton } from '../actions.js';
 
 let selectedProcessId = null;
 
@@ -115,7 +115,7 @@ export function renderDashboard(container) {
   const state = getState();
   const handles = [];
   const org = state.organization;
-  container.append(pageHeader(t('title.dashboard'), ...dataActions()));
+  container.append(pageHeader(t('title.dashboard'), startOwnButton(), ...dataActions()));
   if (!heroHidden()) {
     const hero = heroCard(() => {
       hero.remove();
