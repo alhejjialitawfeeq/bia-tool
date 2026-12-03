@@ -119,17 +119,33 @@ test('a new process keeps its id after the first save (Duplicate does not reopen
   await ctx.close();
 });
 
+// `--font` is a system-font stack, so text width depends on the host's fonts
+// (e.g. DejaVu Sans on Ubuntu CI is wider than Inter). The "wide text" pass adds
+// letter-spacing so a layout that only fits with a narrow font fails everywhere.
+const WIDE_TEXT = '* { letter-spacing: 0.06em !important; }';
+
 test('nothing is clipped at 360 px and 390 px', async () => {
   for (const width of [360, 390]) {
-    const { ctx, page } = await freshPage({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
-    await page.goto(base);
-    await page.waitForSelector('.findings-list li');
-    for (const route of ['#/dashboard', '#/processes', '#/processes/00000000-0000-4000-8000-000000000001', '#/organization', '#/settings', '#/about']) {
-      await page.goto(base + route);
-      await page.waitForTimeout(250);
-      const sw = await page.evaluate(() => document.documentElement.scrollWidth);
-      assert.ok(sw <= width, `${route} at ${width}px scrolls sideways (${sw})`);
+    for (const wide of [false, true]) {
+      const { ctx, page } = await freshPage({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
+      if (wide) {
+        await page.addInitScript((css) => {
+          document.addEventListener('DOMContentLoaded', () => {
+            const style = document.createElement('style');
+            style.textContent = css;
+            document.head.append(style);
+          });
+        }, WIDE_TEXT);
+      }
+      await page.goto(base);
+      await page.waitForSelector('.findings-list li');
+      for (const route of ['#/dashboard', '#/processes', '#/processes/00000000-0000-4000-8000-000000000001', '#/organization', '#/settings', '#/about']) {
+        await page.goto(base + route);
+        await page.waitForTimeout(250);
+        const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+        assert.ok(sw <= width, `${route} at ${width}px${wide ? ' (wide text)' : ''} scrolls sideways (${sw})`);
+      }
+      await ctx.close();
     }
-    await ctx.close();
   }
 });

@@ -677,6 +677,10 @@ html[dir="rtl"] .tablist.fade-start:not(.fade-end) { -webkit-mask-image: linear-
 /* Part D: dependency flags and gaps */
 .badge-spof-hard { background: #B3261E; color: #fff; }
 .badge-shared { background: #EEF1F5; color: #1F3A5F; border: 1px solid #9DB8DE; }
+/* Flag badges hold long phrases ("Shared critical dependency (possible SPOF)"):
+   let them wrap so wide fallback fonts (e.g. DejaVu Sans on Linux) cannot push
+   the page sideways at 360 px. */
+.badge-spof, .badge-spof-hard, .badge-shared { white-space: normal; max-width: 100%; }
 .gap-text { display: inline-flex; align-items: flex-start; gap: 0.25rem; color: var(--c-warning); font-weight: 600; }
 .row-gap td { background: #FFF9EE; }
 .dep-alt { min-width: 7.5rem; }
