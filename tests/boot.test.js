@@ -74,5 +74,5 @@ test('recover() reloads once per tab, then reports false so the friendly message
   const b = load({ session });
   assert.equal(await b.boot.recover('feature'), false);
   assert.equal(b.boot.text('failed'), "Couldn't load this feature. Please refresh the page (Ctrl+Shift+R).");
-  assert.equal(load({ lang: 'ar' }).boot.text('failed'), 'تعذّر تحميل هذه الميزة. يُرجى تحديث الصفحة (Ctrl+Shift+R).');
+  assert.equal(load({ lang: 'ar' }).boot.text('failed'), 'تعذّر تحميل هذه الميزة. يُرجى تحديث الصفحة (\u2066Ctrl+Shift+R\u2069).');
 });
