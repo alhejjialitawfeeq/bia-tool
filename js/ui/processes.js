@@ -31,6 +31,7 @@ export async function duplicateProcess(id) {
   copy.name = copyName(src.name, state.processes.map((p) => p.name));
   copy.createdAt = now;
   copy.updatedAt = now;
+  delete copy.ownerValidation; // a copy has not been validated by its owner
   update((s) => ({ ...s, processes: [...s.processes, copy] }));
   toast(t('proc.duplicated', { name: copy.name }));
 }
@@ -40,7 +41,13 @@ export async function deleteProcess(id) {
   if (!p) return false;
   const ok = await confirmDialog(t('proc.deleteTitle'), t('proc.deleteText', { name: p.name }), { confirmLabel: t('common.delete'), danger: true });
   if (!ok) return false;
-  update((s) => ({ ...s, processes: s.processes.filter((x) => x.id !== id) }));
+  // other processes no longer depend on the deleted one
+  update((s) => ({
+    ...s,
+    processes: s.processes
+      .filter((x) => x.id !== id)
+      .map((x) => (Array.isArray(x.dependsOn) && x.dependsOn.includes(id) ? { ...x, dependsOn: x.dependsOn.filter((d) => d !== id) } : x))
+  }));
   toast(t('proc.deleted', { name: p.name }));
   return true;
 }

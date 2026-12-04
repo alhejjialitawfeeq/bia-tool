@@ -89,8 +89,22 @@ function cleanResources(res) {
 }
 
 /** Keeps only the documented input fields (computed metrics are never stored). */
+/** dependsOn: only ids of other processes that exist; left out when empty. */
+function cleanDependsOn(p, ids) {
+  const list = Array.isArray(p.dependsOn) ? [...new Set(p.dependsOn)].filter((id) => id !== p.id && ids.has(id)) : [];
+  return list.length ? { dependsOn: list } : {};
+}
+
+/** ownerValidation: kept when ticked or partly filled in; left out otherwise. */
+function cleanOwnerValidation(v) {
+  if (!v || typeof v !== 'object') return {};
+  const out = { validated: v.validated === true, by: typeof v.by === 'string' ? v.by : '', date: typeof v.date === 'string' ? v.date : '' };
+  return out.validated || out.by || out.date ? { ownerValidation: out } : {};
+}
+
 export function cleanState(state) {
   const o = state.organization;
+  const ids = new Set(state.processes.map((p) => p.id));
   return {
     schemaVersion: SCHEMA_VERSION,
     organization: {
@@ -125,7 +139,9 @@ export function cleanState(state) {
       notes: p.notes,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
-      dependencies: Object.fromEntries(DEPENDENCY_KEYS.map((k) => [k, [...p.dependencies[k]]]))
+      dependencies: Object.fromEntries(DEPENDENCY_KEYS.map((k) => [k, [...p.dependencies[k]]])),
+      ...cleanDependsOn(p, ids),
+      ...cleanOwnerValidation(p.ownerValidation)
     })),
     resources: cleanResources(state.resources)
   };

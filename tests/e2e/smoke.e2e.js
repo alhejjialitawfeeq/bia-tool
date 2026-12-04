@@ -753,3 +753,66 @@ test('Round 4 / Part B: Processes filters fold away on a phone', async () => {
   assert.deepEqual(problems, []);
   await ctx.close();
 });
+
+test('Round 4 / Part C: depends-on, owner validation, IT RPO, CSV export, finance hint', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.findings-list li');
+  const findings = await page.locator('.findings-list').innerText();
+  assert.match(findings, /Recovery order conflict: Warehouse Inventory Management \(RTO 8h\) recovers after Shipment Dispatch & Fleet Routing needs it \(RTO 1h\)\./);
+  assert.match(findings, /4 of 6 processes validated by owners\./);
+  // C3: validate one more process in the editor
+  const id = '00000000-0000-4000-8000-000000000005';
+  await page.goto(`${base}#/processes/${id}`);
+  await page.click('[role="tab"]:has-text("Details")');
+  await page.check('#f-ownerValidated');
+  await page.fill('#f-validatedBy', 'Owner Five');
+  await page.fill('#f-validatedDate', '2026-12-01');
+  // C1: depends on another process
+  await page.click('[role="tab"]:has-text("Dependencies")');
+  await page.locator('input[name="dependsOn"]').first().check();
+  await page.waitForTimeout(400);
+  const p5 = await page.evaluate((pid) => JSON.parse(localStorage.getItem('bia-tool-v1')).processes.find((p) => p.id === pid), id);
+  assert.deepEqual(p5.ownerValidation, { validated: true, by: 'Owner Five', date: '2026-12-01' });
+  assert.equal(p5.dependsOn.length, 1);
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.findings-list li');
+  assert.match(await page.locator('.findings-list').innerText(), /5 of 6 processes validated by owners\./);
+  // C2: IT systems show the required data recovery point
+  await page.waitForSelector('.dep-table');
+  assert.ok((await page.locator('.dep-table th').allInnerTexts()).includes('Required data recovery point'));
+  // C4 / C6
+  await page.goto(`${base}#/settings`);
+  assert.match(await page.locator('#fin-scale-hint').innerText(), /Set these to your organisation's size/);
+  await page.goto(`${base}#/about`);
+  assert.match(await page.locator('#about-rto-granularity').innerText(), /Suggested RTO is the previous time step/);
+  // C1 in Quick add step 3
+  await page.goto(`${base}#/processes/quick`);
+  await page.fill('#wiz-name', 'Returns handling');
+  await page.fill('#wiz-department', 'Ops');
+  await page.fill('#wiz-owner', 'Ops lead');
+  await page.check('input[name="wiz-template"][value="warehouse"]');
+  await page.click('#wiz-next');
+  await page.click('#wiz-next');
+  await page.waitForSelector('.wiz-depends-on input[name="wiz-depends-on"]', { state: 'attached' });
+  await page.goto(`${base}#/dashboard`);
+  if (await page.locator('dialog[open]').count()) await page.click('dialog[open] .dialog-actions .btn-danger, dialog[open] .dialog-actions .btn:last-child');
+  // C5: CSV in both languages, with BOM
+  for (const lang of ['en', 'ar']) {
+    if (lang === 'ar') {
+      await page.click('.lang-btn[lang="ar"]');
+      await page.waitForFunction(() => /لوحة النتائج/.test(document.getElementById('page-title')?.textContent || ''));
+    }
+    await page.click('main .menu-wrap > button >> nth=0');
+    const label = lang === 'en' ? 'Export to Excel (CSV)' : 'تصدير إلى Excel';
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click(`.menu-item:has-text("${label}")`)]);
+    assert.match(download.suggestedFilename(), /^bia-.*\.csv$/);
+    const fs = await import('node:fs/promises');
+    const buf = await fs.readFile(await download.path());
+    assert.deepEqual([...buf.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'UTF-8 BOM');
+    const text = buf.toString('utf8');
+    assert.ok(text.includes(lang === 'en' ? '"Prioritised processes"' : '"العمليات حسب الأولوية"'));
+  }
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});

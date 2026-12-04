@@ -186,6 +186,8 @@ export function renderSettings(container) {
           'fieldset',
           { class: 'descriptor-set' },
           h('legend', {}, c.key === 'financial' ? t('cat.financialSar') : t(`cat.${c.key}`)),
+          // C4: the money bands depend on the organisation, unlike the other categories
+          c.key === 'financial' ? h('p', { class: 'hint fin-scale-hint', id: 'fin-scale-hint' }, h('strong', {}, t('set.finScaleTitle')), ' ', t('set.finScaleText')) : null,
           SCALE.map((sc, i) => {
             const id = `desc-${c.key}-${i}`;
             const input = h('input', { id, type: 'text', dir: 'auto', value: descriptorText(d, c.key, i) });

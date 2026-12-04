@@ -37,7 +37,9 @@ const FIELD_TAB = {
   rtoReason: 'objectives',
   rationale: 'ratings',
   rpoHours: 'objectives',
-  mbco: 'objectives'
+  mbco: 'objectives',
+  dependsOn: 'dependencies',
+  ownerValidation: 'details'
 };
 
 function fieldTab(field) {
@@ -257,8 +259,66 @@ export function renderEditor(container, route) {
     h('datalist', { id: deptListId }, departments.map((d) => h('option', { value: d }))),
     textField({ field: 'owner', label: t('f.owner'), required: true, hint: t('f.ownerHint') }),
     h('div', { class: 'span-2' }, textField({ field: 'description', label: t('f.description'), multiline: true })),
-    h('div', { class: 'span-2' }, textField({ field: 'notes', label: t('f.notes'), multiline: true }))
+    h('div', { class: 'span-2' }, textField({ field: 'notes', label: t('f.notes'), multiline: true })),
+    ownerValidationFields()
   );
+
+  /** "Validated by process owner": tick + name + date (C3). */
+  function ownerValidationFields() {
+    const ov = () => draft.ownerValidation || { validated: false, by: '', date: '' };
+    const set = (patch) => {
+      draft.ownerValidation = { ...ov(), ...patch };
+      changed();
+    };
+    const box = h('input', { type: 'checkbox', id: 'f-ownerValidated', checked: ov().validated || null, onchange: (e) => set({ validated: e.target.checked }) });
+    const by = h('input', { type: 'text', id: 'f-validatedBy', dir: 'auto', autocomplete: 'off', value: ov().by, oninput: (e) => set({ by: e.target.value }) });
+    const date = h('input', { type: 'date', id: 'f-validatedDate', value: ov().date, oninput: (e) => set({ date: e.target.value }) });
+    inputs.ownerValidation = box;
+    return h(
+      'fieldset',
+      { class: 'span-2 owner-validation', 'aria-describedby': 'f-ownerValidated-hint msg-ownerValidation' },
+      h('legend', {}, t('f.ownerValidated')),
+      h('label', { class: 'check-label' }, box, ' ', t('f.ownerValidated')),
+      h('p', { class: 'hint', id: 'f-ownerValidated-hint' }, t('f.ownerValidatedHint')),
+      h('div', { class: 'form-grid' }, h('div', { class: 'field' }, h('label', { for: 'f-validatedBy' }, t('f.validatedBy')), by), h('div', { class: 'field' }, h('label', { for: 'f-validatedDate' }, t('f.validatedDate')), date)),
+      msgEl('ownerValidation')
+    );
+  }
+
+  /** "Depends on process(es)": the other processes, as checkboxes (C1). */
+  function dependsOnFields() {
+    const others = getState().processes.filter((p) => p.id !== draft.id).sort((a, b) => compareNames(a.name, b.name));
+    const chosen = () => new Set(Array.isArray(draft.dependsOn) ? draft.dependsOn : []);
+    const list = others.length
+      ? h(
+          'div',
+          { class: 'chip-row depends-on' },
+          others.map((o) =>
+            h(
+              'label',
+              { class: 'chip' },
+              h('input', {
+                type: 'checkbox',
+                name: 'dependsOn',
+                value: o.id,
+                checked: chosen().has(o.id) || null,
+                onchange: (e) => {
+                  const c = chosen();
+                  if (e.target.checked) c.add(o.id);
+                  else c.delete(o.id);
+                  draft.dependsOn = others.map((x) => x.id).filter((id) => c.has(id));
+                  changed();
+                }
+              }),
+              h('span', { dir: 'auto' }, o.name)
+            )
+          )
+        )
+      : h('p', { class: 'muted' }, t('f.dependsOnNone'));
+    const fs = h('fieldset', { class: 'depends-on-set', 'aria-describedby': 'f-dependsOn-hint msg-dependsOn' }, h('legend', {}, t('f.dependsOn')), h('p', { class: 'hint', id: 'f-dependsOn-hint' }, t('f.dependsOnHint')), list, msgEl('dependsOn'));
+    inputs.dependsOn = fs.querySelector('input') || fs;
+    return fs;
+  }
 
   // -------------------------------------------------------------------------
   // Tab: Dependencies
@@ -285,7 +345,8 @@ export function renderEditor(container, route) {
         })
       )
     ),
-    msgEl('dependencies')
+    msgEl('dependencies'),
+    dependsOnFields()
   );
   inputs.dependencies = depsPanel.querySelector('input');
 

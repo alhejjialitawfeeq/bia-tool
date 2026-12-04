@@ -2,9 +2,9 @@
 
 import { getState, replaceState, resetState, flushSave } from './store.js';
 import { buildDemoData, unchangedDemo, DEMO_ORG_NAMES } from './demo.js';
-import { exportJSON, parseImportText, readFileText, todayISO, clearStorage } from './storage.js';
+import { exportJSON, parseImportText, readFileText, todayISO, clearStorage, downloadBlob, exportFileName } from './storage.js';
 import { h, confirmDialog, messageDialog, openDialog, toast, menuButton, hideBanner } from './ui/components.js';
-import { t, tIssue, getLang } from './i18n/index.js';
+import { t, tIssue, getLang, translator } from './i18n/index.js';
 
 function hasData(state) {
   const o = state.organization;
@@ -174,6 +174,19 @@ export async function exportPdf() {
   }
 }
 
+/** Data ▾ → "Export to Excel (CSV)": UTF-8 with BOM, in the UI language. */
+export async function exportCsv() {
+  try {
+    const { buildCsv } = await import('./csv.js');
+    const state = getState();
+    downloadBlob(new Blob([buildCsv(state, translator(getLang()))], { type: 'text/csv;charset=utf-8' }), exportFileName(state, 'bia', 'csv'));
+    toast(t('act.csvDone'));
+  } catch (e) {
+    console.error(e);
+    await messageDialog(t('act.csvFailTitle'), t('act.pdfFailText', { error: e && e.message ? e.message : String(e) }));
+  }
+}
+
 export async function resetAll() {
   const first = await confirmDialog(t('act.reset1Title'), t('act.reset1Text'), {
     confirmLabel: t('common.continue'),
@@ -208,6 +221,7 @@ export function dataActions({ includeDemo = true } = {}) {
       { label: t('act.newAnalysis'), onClick: startOwnBia },
       { label: t('act.importJson'), onClick: importJson },
       { label: t('act.exportJson'), onClick: exportJson },
+      { label: t('act.exportCsv'), onClick: exportCsv },
       { label: t('act.exportPdfEn'), onClick: exportPdf },
       { label: t('act.samplePdf'), onClick: downloadSamplePdf },
       { label: t('act.printAr'), onClick: printArabic }

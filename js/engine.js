@@ -557,12 +557,64 @@ export function validateProcess(process, state) {
     warnings.push(issue('BEYOND_HORIZON', 'ratings', 'v.beyondHorizon', { lastHours: buckets[buckets.length - 1] }));
   }
 
+  if (metrics.complete && Array.isArray(state.processes)) {
+    for (const id of upstreamIds(process, state.processes)) {
+      const up = state.processes.find((x) => x.id === id);
+      const um = computeMetrics(up, settings);
+      if (um.complete && um.effectiveRto > metrics.effectiveRto) {
+        warnings.push(issue('UPSTREAM_SLOWER', 'dependsOn', 'v.upstreamSlower', { name: up.name, upRtoHours: um.effectiveRto, rtoHours: metrics.effectiveRto }));
+      }
+    }
+  }
+
+  const ov = process.ownerValidation;
+  if (ov && ov.validated === true && !ownerValidated(process)) {
+    warnings.push(issue('OWNER_VALIDATION_INCOMPLETE', 'ownerValidation', 'v.ownerValidationIncomplete'));
+  }
+
   const deps = process.dependencies || {};
   if (DEPENDENCY_KEYS.every((k) => !Array.isArray(deps[k]) || deps[k].length === 0)) {
     warnings.push(issue('NO_DEPENDENCIES', 'dependencies', 'v.noDependencies'));
   }
 
   return { errors, warnings, infos };
+}
+
+// ---------------------------------------------------------------------------
+// Process-to-process dependencies and owner validation
+// ---------------------------------------------------------------------------
+
+/** Ids of the other processes a process depends on (unknown ids and itself ignored). */
+export function upstreamIds(process, processes) {
+  const ids = new Set((processes || []).map((p) => p.id));
+  return [...new Set(Array.isArray(process.dependsOn) ? process.dependsOn : [])].filter((id) => id !== process.id && ids.has(id));
+}
+
+/**
+ * Upstream processes that recover after this one is needed: this process's
+ * effective RTO is shorter than the RTO of a process it depends on.
+ * Returns [{ process, upstream, rto, upstreamRto }] (complete processes only).
+ */
+export function upstreamGaps(processes, settings) {
+  const list = processes || [];
+  const byId = new Map(list.map((p) => [p.id, p]));
+  const metrics = new Map(list.map((p) => [p.id, computeMetrics(p, settings)]));
+  const out = [];
+  for (const p of list) {
+    const m = metrics.get(p.id);
+    if (!m.complete) continue;
+    for (const id of upstreamIds(p, list)) {
+      const um = metrics.get(id);
+      if (um.complete && um.effectiveRto > m.effectiveRto) out.push({ process: p, upstream: byId.get(id), rto: m.effectiveRto, upstreamRto: um.effectiveRto });
+    }
+  }
+  return out;
+}
+
+/** True when the process owner has validated the results (ticked, with a name and a date). */
+export function ownerValidated(process) {
+  const v = process.ownerValidation;
+  return Boolean(v && v.validated === true && String(v.by || '').trim() && String(v.date || '').trim());
 }
 
 // ---------------------------------------------------------------------------
@@ -620,7 +672,8 @@ export function dependencySummary(processes, settings, resources = {}) {
           name: p.name,
           complete: m.complete,
           tier: m.complete ? m.tier : null,
-          effectiveRto: m.complete ? m.effectiveRto : null
+          effectiveRto: m.complete ? m.effectiveRto : null,
+          rpoHours: isValidHours(p.rpoHours) ? p.rpoHours : null
         });
       }
     }
@@ -630,6 +683,9 @@ export function dependencySummary(processes, settings, resources = {}) {
       const highestTier = done.length ? Math.min(...done.map((d) => d.tier)) : null;
       const minRto = done.length ? Math.min(...done.map((d) => d.effectiveRto)) : null;
       const tier12Count = done.filter((d) => d.tier === 1 || d.tier === 2).length;
+      // strictest (lowest) RPO among the processes using it: the data recovery point it must meet
+      const rpos = row.processes.map((d) => d.rpoHours).filter((v) => v !== null);
+      const minRpo = rpos.length ? Math.min(...rpos) : null;
       row.processes.sort((a, b) => compareNames(a.name, b.name));
       const info = resourceInfo(resources, type.key, row.key);
       const shared = tier12Count >= 2;
@@ -639,6 +695,7 @@ export function dependencySummary(processes, settings, resources = {}) {
         count: row.processes.length,
         highestTier,
         minRto,
+        minRpo,
         tier12Count,
         shared,
         alternative: info.alternative,
@@ -797,6 +854,11 @@ export function validateImport(json) {
       if (f in p && typeof p[f] !== 'string') add(label, 'imp.notText', { path: f });
     }
     if ('rpoUnsure' in p && typeof p.rpoUnsure !== 'boolean') add(label, 'imp.notBoolean', { path: 'rpoUnsure' });
+    if ('dependsOn' in p && (!Array.isArray(p.dependsOn) || !p.dependsOn.every((x) => typeof x === 'string'))) add(label, 'imp.notList', { path: 'dependsOn' });
+    if ('ownerValidation' in p) {
+      const ov = p.ownerValidation;
+      if (!isPlainObject(ov) || typeof ov.validated !== 'boolean' || ['by', 'date'].some((k) => k in ov && typeof ov[k] !== 'string')) add(label, 'imp.ownerValidation');
+    }
     if (!isPlainObject(p.ratings)) {
       add(label, 'imp.missingObject', { path: 'ratings' });
     } else {

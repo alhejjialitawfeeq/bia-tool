@@ -8,7 +8,7 @@
 // caller renders (charts need a DOM canvas) and passes in.
 
 import { CATEGORIES, SCALE, TIERS, HEAT_COLORS, DEPENDENCY_TYPES, CITATIONS, CURRENCY } from './constants.js';
-import { rankProcesses, computeMetrics, validateProcess, validateOrganization, dependencySummary, contrastText, tierInfo, tierParams } from './engine.js';
+import { rankProcesses, computeMetrics, validateProcess, validateOrganization, dependencySummary, contrastText, tierInfo, tierParams, upstreamIds, ownerValidated } from './engine.js';
 import { tMtpd, tIssue, descriptorText } from './i18n/index.js';
 import { keyFindings, findingText, depFlags } from './findings.js';
 
@@ -138,7 +138,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
   <ol class="rules">
     <li><strong>${esc(tr('about.peak'))}</strong> <code dir="ltr">${esc(tr('about.peakFormula'))}</code></li>
     <li><strong>${esc(tr('about.mtpd'))}</strong> ${esc(tr('about.mtpdRule', { t: s.threshold, beyond: tr('mtpd.beyond', { lastHours: buckets[buckets.length - 1] }) }))}</li>
-    <li><strong>${esc(tr('about.rto'))}</strong> ${esc(tr('about.rtoRule'))}</li>
+    <li><strong>${esc(tr('about.rto'))}</strong> ${esc(tr('about.rtoRule'))}<br><em>${esc(tr('about.rtoGranularity'))}</em></li>
     <li><strong>${esc(tr('about.tier'))}</strong> ${esc(tr('about.tierRule', tierParams(s)))}</li>
     <li><strong>${esc(tr('about.ranking'))}</strong> ${esc(tr('about.rankingRule'))}</li>
     <li><strong>${esc(tr('about.deps'))}</strong> ${esc(tr('about.depsRule'))}</li>
@@ -205,7 +205,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
     }
     res.push(
       table(
-        [tr('deps.col.dependency'), tr('deps.col.count'), tr('deps.col.tier'), tr('deps.col.rto'), tr('deps.col.alt'), tr('deps.col.cap'), tr('deps.col.gap'), tr('deps.col.processes')],
+        [tr('deps.col.dependency'), tr('deps.col.count'), tr('deps.col.tier'), tr('deps.col.rto'), ...(type.key === 'itSystems' ? [tr('deps.col.rpo')] : []), tr('deps.col.alt'), tr('deps.col.cap'), tr('deps.col.gap'), tr('deps.col.processes')],
         type.rows.map((r) => {
           const flags = depFlags(r, tr);
           return [
@@ -213,6 +213,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
             td(String(r.count), 'class="num"'),
             r.highestTier ? tierCell(tr, r.highestTier) : td('-'),
             td(r.minRto === null ? '-' : esc(tr.hours(r.minRto)), 'class="num"'),
+            ...(type.key === 'itSystems' ? [td(r.minRpo === null ? '-' : esc(tr.hours(r.minRpo)), 'class="num"')] : []),
             td(esc(tr(`alt.${r.alternative}`))),
             td(r.capabilityHours === null ? '-' : esc(tr.hours(r.capabilityHours)), 'class="num"'),
             td(r.gap ? `<strong class="warn">${esc(tr('deps.gapYes', { h: tr.hours(r.gapHours) }))}</strong>` : r.capabilityHours === null || r.minRto === null ? '-' : esc(tr('deps.gapNo'))),
@@ -250,6 +251,8 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
     [tr('col.tier'), m.complete ? esc(tr(`tier.${m.tier}`)) : esc(tr('common.incomplete'))],
     [tr('col.rpo'), p.rpoHours === null ? esc(tr('common.notSet')) : esc(tr.hours(p.rpoHours))],
     [tr('term.mbcoShort'), user(p.mbco)],
+    [tr('f.dependsOn'), upstreamIds(p, state.processes).map((id) => user(state.processes.find((x) => x.id === id).name)).join(sep) || '-'],
+    [tr('rep.validated'), ownerValidated(p) ? esc(tr('rep.validatedYes', { by: p.ownerValidation.by, date: p.ownerValidation.date })) : esc(tr('rep.validatedNo'))],
     [tr('col.cumulative'), String(m.cumulative)],
     [tr('f.rationale'), user(p.rationale)],
     [tr('f.notes'), user(p.notes)]
@@ -346,12 +349,12 @@ table { border-collapse: collapse; width: 100%; margin: 1mm 0 3mm; }
 code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 9pt; }
 .chart { display: block; max-width: 100%; margin: 2mm auto; }
 .chart-doughnut { width: 110mm; }
-.chart-impact { width: 120mm; }
+.chart-impact { width: 100mm; }
 .process .kv th, .process .kv td { padding: 0.5mm 0; }
 .process .heat td, .process .heat th { padding: 0.8mm 1.4mm; }
 .process h4 { margin: 2.5mm 0 1mm; }
 .keep { break-inside: avoid; page-break-inside: avoid; }
-.process { font-size: 9pt; }
+.process { font-size: 8.5pt; }
 .process .kv th { width: 50mm; }
 @media screen { body { max-width: 190mm; margin: 0 auto; padding: 10mm; } }
 </style>

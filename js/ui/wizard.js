@@ -44,6 +44,7 @@ function freshState() {
     overall: new Array(getState().settings.buckets.length).fill(0),
     areas: [],
     deps: [], // { type, label, on }
+    dependsOn: [], // ids of existing processes this one depends on
     rpo: undefined,
     impactEdited: false, // answers or areas changed by hand (switching template then asks)
     touched: false
@@ -98,6 +99,7 @@ export function renderWizard(container) {
       const label = depLabel(d);
       if (d.on && !p.dependencies[d.type].some((x) => normalizeTag(x) === normalizeTag(label))) p.dependencies[d.type].push(label);
     }
+    if (s.dependsOn.length) p.dependsOn = [...s.dependsOn];
     p.rpoHours = s.rpo === undefined ? null : s.rpo;
     // "Not sure" (also the default) is a deliberate answer: an info note, not an "RPO is not set" warning
     if (p.rpoHours === null) p.rpoUnsure = true;
@@ -449,7 +451,41 @@ export function renderWizard(container) {
         h('button', { type: 'button', class: 'btn', id: 'wiz-dep-add', onclick: add }, t('common.add')),
         datalist
       ),
+      dependsOnGroup(),
       live
+    );
+  }
+
+  /** Step 3: "Depends on process(es)", picked from the processes already saved (C1). */
+  function dependsOnGroup() {
+    const others = getState().processes.filter((p) => p.id !== s.id).sort((a, b) => compareNames(a.name, b.name));
+    if (!others.length) return null;
+    return h(
+      'fieldset',
+      { class: 'wiz-depends-on' },
+      h('legend', {}, t('f.dependsOn')),
+      h('p', { class: 'hint' }, t('f.dependsOnHint')),
+      h(
+        'div',
+        { class: 'chip-row' },
+        others.map((o) =>
+          h(
+            'label',
+            { class: 'chip' },
+            h('input', {
+              type: 'checkbox',
+              name: 'wiz-depends-on',
+              value: o.id,
+              checked: s.dependsOn.includes(o.id) || null,
+              onchange: (e) => {
+                s.dependsOn = e.target.checked ? [...s.dependsOn, o.id] : s.dependsOn.filter((id) => id !== o.id);
+                touch();
+              }
+            }),
+            h('span', { dir: 'auto' }, o.name)
+          )
+        )
+      )
     );
   }
 

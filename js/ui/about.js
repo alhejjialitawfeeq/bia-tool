@@ -43,7 +43,7 @@ export function renderAbout(container) {
         {},
         h('li', {}, h('strong', {}, t('about.peak')), ' ', f(t('about.peakFormula'))),
         h('li', {}, h('strong', {}, t('about.mtpd')), ' ', t('about.mtpdRule', { t: s.threshold, beyond: t('mtpd.beyond', { lastHours: last }) })),
-        h('li', {}, h('strong', {}, t('about.rto')), ' ', t('about.rtoRule')),
+        h('li', {}, h('strong', {}, t('about.rto')), ' ', t('about.rtoRule'), ' ', h('em', { id: 'about-rto-granularity' }, t('about.rtoGranularity'))),
         h('li', {}, h('strong', {}, t('about.rpo')), ' ', t('about.rpoRule')),
         h('li', {}, h('strong', {}, t('about.tier')), ' ', t('about.tierRule', tierParams(s))),
         h('li', {}, h('strong', {}, t('about.ranking')), ' ', t('about.rankingRule')),
