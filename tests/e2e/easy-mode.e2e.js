@@ -120,7 +120,7 @@ test('B: Start my own BIA asks nothing; "Back to the sample" returns the exact s
   await page.waitForFunction(() => !document.getElementById('banner-return'));
   await page.waitForTimeout(400);
   assert.deepEqual(await stored(page), sample, 'the exact sample is back');
-  assert.match(await page.locator('#toast-region .toast-text').last().innerText(), /Your previous work is back\./);
+  assert.match(await page.locator('#toast-region .toast-text').last().innerText(), /^The sample is back\.$/); // Round 7: says what came back
   assert.equal(await page.locator('#banner-sample').count(), 1, 'Try mode again');
 
   // edit the sample, start new, come back: the edit is still there
@@ -139,7 +139,7 @@ test('B: Start my own BIA asks nothing; "Back to the sample" returns the exact s
   await ctx.close();
 });
 
-test('B: own work -> Load sample -> "Back to my work" restores it exactly; the Home card offers it too', async () => {
+test('B: own work -> Load sample -> "Back to my work" restores it exactly', async () => {
   const { ctx, page, problems } = await freshPage();
   await go(page, '#/dashboard');
   await page.waitForSelector('.findings-list li');
@@ -163,11 +163,9 @@ test('B: own work -> Load sample -> "Back to my work" restores it exactly; the H
   await page.click('#banner-return [data-action="return-restore"]');
   await page.waitForTimeout(400);
   assert.deepEqual(await stored(page), own);
-  // pressing Restore again swaps back to the sample
-  await page.waitForSelector('#home-prev-restore');
-  await page.click('#home-prev-restore');
-  await page.waitForTimeout(400);
-  assert.equal((await stored(page)).processes.length, 6);
+  // Round 7: no separate "Previous work" card on Home; own work shows "Continue my BIA"
+  await page.waitForSelector('#home-continue');
+  assert.equal(await page.locator('#home-prev').count(), 0);
   assert.deepEqual(problems, []);
   await ctx.close();
 });

@@ -5,7 +5,7 @@ import { normalizeDigits } from './i18n/format.js';
 import { setUnsavedCheck } from './safe-import.js';
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus, isSaveBlocked } from './store.js';
 import { h, clear, icon, showBanner, hideBanner, contactLinks, menuButton, clearToasts } from './ui/components.js';
-import { exportJson, downloadBackup, sampleActive, setSample, startOwnBia, resetSample, navigate, translateDemoIfUnchanged, showReturnBanner, countReturnChange, checkReturnAfterRestore } from './actions.js';
+import { exportJson, downloadBackup, sampleActive, setSample, startOrResumeOwn, startOwnLabels, resetSample, navigate, translateDemoIfUnchanged, showReturnBanner, countReturnChange, checkReturnAfterRestore } from './actions.js';
 import { renderHome } from './ui/home.js';
 import { stepper, stepFooter } from './ui/stepper.js';
 import { renderReport } from './ui/report.js';
@@ -221,7 +221,7 @@ function sampleBanner() {
     return;
   }
   const changed = !unchangedDemo(state);
-  const key = `${getLang()}:${changed}`;
+  const key = `${getLang()}:${changed}:${startOwnLabels()[0]}`;
   if (key === sampleBannerKey && document.getElementById('banner-sample')) return;
   sampleBannerKey = key;
   showBanner('sample', {
@@ -229,7 +229,7 @@ function sampleBanner() {
     // phones: "Sample company" only; wider screens keep "(fictional)" and the longer sentence
     text: [h('strong', {}, h('span', { class: 'label-long' }, t('sample.try')), h('span', { class: 'label-short' }, t('sample.tryShort'))), h('span', { class: 'banner-more' }, ' ', t('sample.tryMore'))],
     actions: [
-      { id: 'sample-start', label: t('sample.startOwn'), short: t('sample.startShort'), onClick: startOwnBia, primary: true },
+      { id: 'sample-start', label: startOwnLabels()[0], short: startOwnLabels()[1], onClick: startOrResumeOwn, primary: true },
       changed ? { id: 'sample-reset', label: t('sample.reset'), short: t('sample.resetShort'), onClick: resetSample } : null,
       {
         id: 'sample-dismiss',
@@ -266,6 +266,27 @@ function approvalBanner() {
         onClick: () => {
           approvalBannerDismissed = ap.changedSince;
           hideBanner('approval');
+        }
+      }
+    ]
+  });
+}
+
+let corruptDismissed = false;
+
+/** Unreadable saved data: "download backup" (also after a language switch, while saving stays blocked). */
+function corruptBanner() {
+  if (getLoadError() !== 'corrupt' || corruptDismissed) return;
+  showBanner('corrupt', {
+    kind: 'warning',
+    text: t(isSaveBlocked() ? 'banner.corruptBlocked' : 'banner.corrupt'),
+    actions: [
+      { label: t('banner.downloadBackup'), primary: true, onClick: downloadBackup },
+      {
+        label: t('common.dismiss'),
+        onClick: () => {
+          corruptDismissed = true;
+          hideBanner('corrupt');
         }
       }
     ]
@@ -407,6 +428,8 @@ async function switchLanguage(code) {
   renderRoute(currentRoute(), { focus: false });
   sampleBanner();
   showReturnBanner();
+  corruptBanner();
+  if (!isStorageOk()) storageBanner();
   hideBanner('approval');
   approvalBanner();
   const pressed = root.querySelector(`.lang-btn[lang="${code}"]`);
@@ -443,20 +466,12 @@ async function start() {
 
   const err = getLoadError();
   if (!isStorageOk() || err === 'unavailable') storageBanner();
-  if (err === 'corrupt') {
-    showBanner('corrupt', {
-      kind: 'warning',
-      text: t(isSaveBlocked() ? 'banner.corruptBlocked' : 'banner.corrupt'),
-      actions: [
-        { label: t('banner.downloadBackup'), primary: true, onClick: downloadBackup },
-        { label: t('common.dismiss'), onClick: () => hideBanner('corrupt') }
-      ]
-    });
-  }
+  corruptBanner();
 
   subscribe((state, meta) => {
     approvalBanner();
     if (meta.recorded && !meta.replaced) countReturnChange();
+    if (!meta.storageOnly) showReturnBanner(); // e.g. "You started a new, empty BIA" → "This is your own BIA"
     if (meta.source === 'history') {
       checkReturnAfterRestore();
       // an unedited sample that Undo brought back follows the current UI language

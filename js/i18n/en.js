@@ -155,7 +155,7 @@ export default {
   'act.pdfDone': 'PDF report downloaded.',
   'act.pdfFailTitle': 'PDF export failed',
   'act.reset1Title': "Erase all data?",
-  'act.reset1Text': "This erases the organization, all processes and settings in this browser. You can bring them back with Undo or \"Restore it\".",
+  'act.reset1Text': "This erases the organization, all processes and settings in this browser. Until you close the next message, \"Restore it\" brings them back.",
   'act.reset2Btn': "Erase all data",
   'act.resetDone': "All data erased.",
   // ------------------------------------------------------------------ Processes page
@@ -424,7 +424,6 @@ export default {
   'tour.welcomeText': "This one-minute tour follows the four steps: describe the organization, rate your processes, read the results, then download the report. Use Next to move on, or Skip any time.",
   // Intro, sample data, menus and term tips
   'hero.show': "Show introduction",
-  'start.done': "New BIA started. Step 1: tell us about your organization.",
   "title.wizard": "Quick add",
   "wiz.title": "Quick add a process",
   "wiz.quickAdd": "Quick add",
@@ -794,7 +793,6 @@ export default {
   'ret.unnamed': "unnamed",
   'restore.done': "Your previous work is back.",
   'demo.loaded': "Sample loaded: {org} (fictional).",
-  'home.prevWork': "Previous work: {org}, {n} processes, saved {date}.",
   'home.prevRestore': "Restore",
   'wiz.tplReplaced': "Your answers were replaced with the typical answers for \"{name}\".",
   'sample.try': "Sample company (fictional).",
@@ -890,5 +888,11 @@ export default {
   'why.v.4': "Major",
   'why.v.5': "Severe",
   'rep.depNo': "No.",
-  'home.byLong': "by Ali Alhejji · Risk Management & Business Continuity student, IAU"
+  'home.byLong': "by Ali Alhejji · Risk Management & Business Continuity student, IAU",
+  'own.back': "Back to my BIA",
+  'own.backShort': "My BIA",
+  'restore.sample': "The sample is back.",
+  'ret.ownBia': "This is your own BIA. The sample is one click away.",
+  'ret.sampleShort': "Sample",
+  'undo.draftDone': "Undone: unsaved change"
 };

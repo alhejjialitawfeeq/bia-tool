@@ -175,7 +175,10 @@ test('B4–B6: one banner and one toast at a time; Home hides the previous-work 
   await page.waitForSelector('.home-steps');
   assert.equal(await page.locator('#home-prev').count(), 0);
   await page.click('#banner-return [data-action="return-dismiss"]');
-  await page.waitForSelector('#home-prev');
+  // Round 7: no "Previous work" card at all; the slot holds the sample, so Home still says "Start my own BIA"
+  await page.waitForFunction(() => !document.getElementById('banner-return'));
+  assert.equal(await page.locator('#home-prev').count(), 0);
+  assert.equal((await page.locator('#home-start').innerText()).trim(), 'Start my own BIA');
   assert.deepEqual(problems, []);
   await ctx.close();
 });

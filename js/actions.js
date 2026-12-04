@@ -1,6 +1,6 @@
 // User-level data actions shared by several views.
 
-import { getState, replaceState, flushSave, isSaveBlocked, unblockSave } from './store.js';
+import { getState, replaceState, flushSave, isSaveBlocked, unblockSave, clearHistory } from './store.js';
 import { buildDemoData, unchangedDemo, DEMO_ORG_NAMES, DEMO_IDS } from './demo.js';
 import { exportJSON, parseImportText, readFileText, todayISO, downloadBlob, exportFileName, readBackupText, cleanState, createInitialState } from './storage.js';
 import { h, confirmDialog, messageDialog, toast, menuButton, hideBanner, showBanner } from './ui/components.js';
@@ -56,6 +56,19 @@ export function readPrevious() {
   } catch (e) {
     return null;
   }
+}
+
+/** The previous-work slot holds exactly what is open now (nothing to offer). */
+export function sameAsCurrent(prev, cur = getState()) {
+  if (!prev) return false;
+  if (unchangedDemo(prev.state) && unchangedDemo(cur)) return true;
+  return JSON.stringify(prev.state) === JSON.stringify(cleanState(cur));
+}
+
+/** The user's own (non-sample) work waits in the previous-work slot: "Start my own BIA" becomes "Back to my BIA". */
+export function previousOwn() {
+  const prev = readPrevious();
+  return prev && !prev.wasSample && hasData(prev.state) && !sameAsCurrent(prev) ? prev : null;
 }
 
 function writePrevious(state) {
@@ -133,28 +146,42 @@ export function restorePrevious() {
   dismissReturn();
   // an unedited sample comes back in the current UI language
   translateDemoIfUnchanged(getLang());
-  toastUndo(t('restore.done'));
+  toastUndo(t(prev.wasSample ? 'restore.sample' : 'restore.done'));
   return true;
 }
 
 /** After undo/redo: a banner that would only swap back to the same data goes away. */
 export function checkReturnAfterRestore() {
   const prev = readPrevious();
-  if (!prev || JSON.stringify(prev.state) === JSON.stringify(cleanState(getState()))) dismissReturn();
+  if (!prev || sameAsCurrent(prev)) dismissReturn();
 }
 
-export function dismissReturn() {
+/**
+ * The return banner goes away. `final` (the user closed it, or it expired):
+ * after "Erase all data" the erased data then really goes, the previous-work
+ * slot and the undo history included.
+ */
+export function dismissReturn({ final = false } = {}) {
   const r = readReturn();
   if (r) writeReturn({ ...r, dismissed: true });
+  if (final && r && !r.dismissed && r.reason === 'reset') {
+    try {
+      window.localStorage.removeItem(PREVIOUS_KEY);
+    } catch (e) {
+      /* ignore */
+    }
+    clearHistory();
+  }
   hideBanner('return');
-  // Home shows the same offer as a card once the banner is gone
+  // Home re-renders: its "Start my own BIA" may now read "Back to my BIA"
   if (r && !r.dismissed && (location.hash === '#/home' || location.hash === '' || location.hash === '#/')) window.dispatchEvent(new CustomEvent('bia:rerender'));
 }
 
 /** Whether the return banner is showing (Home then hides its "previous work" card: one offer at a time). */
 export function returnBannerShown() {
   const r = readReturn();
-  return Boolean(r && !r.dismissed && readPrevious());
+  const prev = r && !r.dismissed ? readPrevious() : null;
+  return Boolean(prev && !sameAsCurrent(prev));
 }
 
 /** A recorded change by the user: after 5 the return banner goes away. */
@@ -162,7 +189,7 @@ export function countReturnChange() {
   const r = readReturn();
   if (!r || r.dismissed) return;
   const changes = r.changes + 1;
-  if (changes >= RETURN_MAX_CHANGES) dismissReturn();
+  if (changes >= RETURN_MAX_CHANGES) dismissReturn({ final: true });
   else writeReturn({ ...r, changes });
 }
 
@@ -172,19 +199,33 @@ const RETURN_ARROW = { startSample: true, sampleOverOwn: true };
 export function showReturnBanner() {
   const r = readReturn();
   const prev = r && !r.dismissed ? readPrevious() : null;
-  if (!prev) {
+  if (!prev || sameAsCurrent(prev)) {
     hideBanner('return');
     return;
   }
   const org = prev.orgName || t('ret.unnamed');
+  // once the new BIA has content (or Undo brought it back), it is no longer "new, empty"
+  const text = r.reason === 'startSample' && hasData(getState()) ? t('ret.ownBia') : t(`ret.${r.reason}`, { org, n: prev.count });
+  const short = { startSample: t('ret.sampleShort'), sampleOverOwn: t('own.backShort') }[r.reason] || t('home.prevRestore');
+  // called after every change: rebuild only when the text changes
+  const el = document.getElementById('banner-return');
+  if (el && el.dataset.text === text) return;
   showBanner('return', {
     kind: 'info',
-    text: t(`ret.${r.reason}`, { org, n: prev.count }),
+    text,
     actions: [
-      { id: 'return-restore', label: t(`ret.${r.reason}Btn`), short: t('home.prevRestore'), primary: true, arrow: RETURN_ARROW[r.reason] ? 'start' : null, onClick: restorePrevious },
-      { id: 'return-dismiss', label: t('common.dismiss'), short: '×', onClick: dismissReturn }
+      { id: 'return-restore', label: t(`ret.${r.reason}Btn`), short, primary: true, arrow: RETURN_ARROW[r.reason] ? 'start' : null, onClick: restorePrevious },
+      { id: 'return-dismiss', label: t('common.dismiss'), short: '×', onClick: () => dismissReturn({ final: true }) }
     ]
   });
+  const shown = document.getElementById('banner-return');
+  if (shown) shown.dataset.text = text;
+}
+
+/** A data-replacing action's toast: plain while the return banner offers the way back, otherwise with Undo. */
+function toastReplaced(message) {
+  if (returnBannerShown()) toast(message);
+  else toastUndo(message);
 }
 
 /** Which demo the loaded sample is (by its organization name; edited or not). */
@@ -206,7 +247,7 @@ export function loadDemo(demo = 'logistics') {
   if (typeof demo !== 'string') demo = 'logistics';
   const data = buildDemoData(todayISO(), { demo, lang: getLang() });
   replaceData(data, { reason: 'demo', sample: true });
-  toastUndo(t('demo.loaded', { org: data.organization.name }));
+  toastReplaced(t('demo.loaded', { org: data.organization.name }));
   navigate('#/dashboard');
 }
 
@@ -259,7 +300,7 @@ export function importJson() {
     }
     // a valid file opens straight away: Undo and the return banner bring the earlier data back
     replaceData(result.state, { reason: 'import', sample: false });
-    toastUndo(t('act.imported'));
+    toastReplaced(t('act.imported'));
     navigate('#/dashboard');
   });
   document.body.append(input);
@@ -364,7 +405,7 @@ export async function resetAll() {
   });
   if (!ok) return;
   replaceData(createInitialState(todayISO()), { reason: 'reset', sample: false });
-  toastUndo(t('act.resetDone'));
+  toastReplaced(t('act.resetDone'));
   navigate('#/dashboard');
 }
 
@@ -398,9 +439,25 @@ export function setSample(on) {
  * return banner offers the way back, and Undo works too.
  */
 export function startOwnBia() {
+  // the return banner already says what happened and offers the way back: no toast
   replaceData(createInitialState(todayISO()), { reason: 'start', sample: false });
-  toastUndo(t('start.done'));
   navigate('#/organization');
+}
+
+/**
+ * "Start my own BIA" (sample banner, Home): when the user's own work waits in
+ * the previous-work slot it becomes "Back to my BIA", so a second start can
+ * never push that work out. Another empty BIA: Advanced settings → Your data → Erase all data.
+ */
+export function startOrResumeOwn() {
+  if (!previousOwn()) return startOwnBia();
+  restorePrevious();
+  navigate(getState().processes.length ? '#/dashboard' : '#/organization');
+}
+
+/** The label for startOrResumeOwn(): [long, short]. */
+export function startOwnLabels() {
+  return previousOwn() ? [t('own.back'), t('own.backShort')] : [t('sample.startOwn'), t('sample.startShort')];
 }
 
 /** Arabic UI: a short note next to the export button (print dialog; English PDF in Data ▾). */
