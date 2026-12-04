@@ -1087,3 +1087,7 @@ html[dir="rtl"] .step-eyebrow { text-transform: none; letter-spacing: 0; }
 .jump-label { color: var(--c-muted); font-size: 0.92rem; }
 .jump-list .link-btn { min-height: var(--touch); }
 @media (max-width: 767px) { .jump-list { display: none; } }
+
+/* Plain explanations of MTPD / RTO / RPO (Round 5 / Part F) */
+.term-note { list-style: none; margin: 0.75rem 0 0; padding: 0.5rem 0 0; border-top: 1px solid var(--c-border); color: var(--c-muted); font-size: 0.9rem; display: grid; gap: 0.15rem; }
+.editor-summary + .term-note { border-top: 0; margin: 0.25rem 0 0.5rem; padding: 0; }

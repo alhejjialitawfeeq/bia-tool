@@ -513,7 +513,12 @@ export function pageHeader(title, ...actions) {
 // Info toggletip: a small "i" button that shows a one-line plain definition.
 // ---------------------------------------------------------------------------
 
-const TERM_LABEL = { mtpd: 'col.mtpd', rto: 'col.rto', rpo: 'col.rpo', tier: 'col.tier', mbco: 'term.mbcoShort' };
+const TERM_LABEL = { mtpd: 'col.mtpd', rto: 'col.rto', rpo: 'col.rpo', tier: 'lbl.tier', mbco: 'term.mbcoShort' };
+
+/** Always-visible plain explanations of MTPD / RTO / RPO where they first appear. */
+export function termNote(terms) {
+  return h('ul', { class: 'term-note', 'aria-label': t('expl.label') }, terms.map((k) => h('li', {}, t(`expl.${k}`))));
+}
 
 export function infoTip(term) {
   const id = nextId('tip');

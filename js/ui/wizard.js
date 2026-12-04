@@ -659,9 +659,9 @@ export function renderWizard(container) {
       h(
         'div',
         { class: 'editor-summary wiz-summary', id: 'wiz-summary' },
-        item(t('col.mtpd'), tMtpd(m, st.buckets), 'mtpd'),
+        item(t('lbl.mtpd'), tMtpd(m, st.buckets), 'mtpd'),
         item(t('wiz.suggestedRto'), m.complete ? fmtHours(m.suggestedRto) : t('common.incomplete'), 'rto'),
-        item(t('col.tier'), m.complete ? tierBadge(m.tier) : t('common.incomplete'), 'tier')
+        item(t('lbl.tier'), m.complete ? tierBadge(m.tier) : t('common.incomplete'), 'tier')
       ),
       why ? h('p', { class: 'why-tier' }, h('strong', {}, t('why.title')), ' ', h('span', { dir: 'auto' }, why)) : null,
       rpoGroup,

@@ -15,7 +15,7 @@ import {
   knownTags,
   compareNames
 } from '../engine.js';
-import { infoTip } from './components.js';
+import { infoTip, termNote } from './components.js';
 import { normalizeDigits, parseNumberInput } from '../i18n/format.js';
 import { tierExplanation } from '../findings.js';
 import { translator, getLang } from '../i18n/index.js';
@@ -665,15 +665,15 @@ export function renderEditor(container, route) {
     const item = (label, value, tip = null) => h('div', { class: 'summary-item' }, h('span', { class: 'summary-label' }, label, tip ? infoTip(tip) : null), h('span', { class: 'summary-value' }, value));
     summary.append(
       item(t('ed.status'), m.complete ? t('common.complete') : incompleteBadge()),
-      item(t('col.mtpd'), tMtpd(m, s.buckets), 'mtpd'),
+      item(t('lbl.mtpd'), tMtpd(m, s.buckets), 'mtpd'),
       item(
-        t('col.rto'),
+        t('lbl.rto'),
         m.complete
           ? h('span', {}, fmtHours(m.effectiveRto), ' ', h('span', { class: `rto-tag rto-${m.rtoSource}`, 'aria-hidden': 'true' }, t(`rto.${m.rtoSource}`)), visuallyHidden(` (${t(m.rtoSource === 'O' ? 'rto.override' : 'rto.suggested')})`))
           : t('common.incomplete'),
         'rto'
       ),
-      item(t('col.tier'), m.complete ? tierBadge(m.tier) : t('common.incomplete'), 'tier'),
+      item(t('lbl.tier'), m.complete ? tierBadge(m.tier) : t('common.incomplete'), 'tier'),
       item(t('ed.checks'), issueCounts(v.errors.length, v.warnings.length))
     );
     if (m.complete && m.beyondHorizon) summary.append(h('p', { class: 'summary-note' }, icon('warning'), t('ed.beyond')));
@@ -772,7 +772,7 @@ export function renderEditor(container, route) {
         h('button', { type: 'button', class: 'link-btn', id: 'ed-discard-draft', onclick: discardDraft }, t('draft.discardDraft'))
       )
     : null;
-  container.append(header, draftNote, summary, whyEl, validationBox, tabsApi.root);
+  container.append(header, draftNote, summary, termNote(['mtpd', 'rto']), whyEl, validationBox, tabsApi.root);
   // A stored process can have errors (e.g. after T changed): show it at once.
   const initial = validateProcess(draft, ctxState());
   if (initial.errors.length) setDraftStatus(initial.errors.length);

@@ -95,12 +95,12 @@ const COLUMNS = [
   { key: 'name', label: 'col.process', value: (e) => e.process.name, text: true },
   { key: 'department', label: 'col.department', value: (e) => e.process.department, text: true, extra: true },
   { key: 'owner', label: 'col.owner', value: (e) => e.process.owner, text: true, extra: true },
-  { key: 'tier', label: 'col.tier', value: (e) => e.metrics.tier },
-  { key: 'mtpd', label: 'col.mtpd', title: 'col.mtpdTitle', value: (e) => e.metrics.mtpdHours },
-  { key: 'rto', label: 'col.rto', title: 'col.rtoTitle', value: (e) => e.metrics.effectiveRto },
-  { key: 'rpo', label: 'col.rpo', title: 'col.rpoTitle', value: (e) => (e.process.rpoHours === null ? null : e.process.rpoHours), extra: true },
-  { key: 'peak', label: 'col.peak', title: 'col.peakTitle', value: (e) => e.metrics.peakAtMtpd, extra: true },
-  { key: 'cumulative', label: 'col.cumulative', value: (e) => e.metrics.cumulative, extra: true }
+  { key: 'tier', label: 'lbl.tier', value: (e) => e.metrics.tier },
+  { key: 'mtpd', label: 'lbl.mtpd', title: 'col.mtpdTitle', value: (e) => e.metrics.mtpdHours },
+  { key: 'rto', label: 'lbl.rto', title: 'col.rtoTitle', value: (e) => e.metrics.effectiveRto },
+  { key: 'rpo', label: 'lbl.rpo', title: 'col.rpoTitle', value: (e) => (e.process.rpoHours === null ? null : e.process.rpoHours), extra: true },
+  { key: 'peak', label: 'lbl.peak', title: 'col.peakTitle', value: (e) => e.metrics.peakAtMtpd, extra: true },
+  { key: 'cumulative', label: 'lbl.cumulative', value: (e) => e.metrics.cumulative, extra: true }
 ];
 
 function sortEntries(entries) {
@@ -216,12 +216,12 @@ function prioritizedTable(entries, state) {
         h('td', { 'data-label': t('col.process'), class: 'card-title' }, nameCell(e.process, state)),
         h('td', { 'data-label': t('col.department'), dir: 'auto', class: `${extraCls('department')} card-extra` }, e.process.department),
         h('td', { 'data-label': t('col.owner'), dir: 'auto', class: `${extraCls('owner')} card-extra` }, e.process.owner),
-        h('td', { 'data-label': t('col.tier') }, tierBadge(e.metrics.tier)),
-        h('td', { 'data-label': t('col.mtpd') }, tMtpd(e.metrics, buckets)),
-        h('td', { 'data-label': t('col.rto') }, rtoCell(e.metrics)),
-        h('td', { 'data-label': t('col.rpo'), class: `${extraCls('rpo')} card-extra` }, e.process.rpoHours === null ? '–' : fmtHours(e.process.rpoHours)),
-        h('td', { 'data-label': t('col.peak'), class: `num ${extraCls('peak')} card-extra` }, String(e.metrics.peakAtMtpd)),
-        h('td', { 'data-label': t('col.cumulative'), class: `num ${extraCls('cumulative')} card-extra` }, String(e.metrics.cumulative)),
+        h('td', { 'data-label': t('lbl.tier') }, tierBadge(e.metrics.tier)),
+        h('td', { 'data-label': t('lbl.mtpd') }, tMtpd(e.metrics, buckets)),
+        h('td', { 'data-label': t('lbl.rto') }, rtoCell(e.metrics)),
+        h('td', { 'data-label': t('lbl.rpo'), class: `${extraCls('rpo')} card-extra` }, e.process.rpoHours === null ? '–' : fmtHours(e.process.rpoHours)),
+        h('td', { 'data-label': t('lbl.peak'), class: `num ${extraCls('peak')} card-extra` }, String(e.metrics.peakAtMtpd)),
+        h('td', { 'data-label': t('lbl.cumulative'), class: `num ${extraCls('cumulative')} card-extra` }, String(e.metrics.cumulative)),
         h('td', { 'data-label': t('col.actions'), class: 'actions-cell' }, h('div', { class: 'row-actions-wrap' }, more, rowActions(e.process)))
       );
     })
@@ -351,7 +351,7 @@ export function renderProcesses(container) {
       h(
         'div',
         { class: 'field field-inline' },
-        h('label', { for: tierId }, t('col.tier')),
+        h('label', { for: tierId }, t('lbl.tier')),
         h(
           'select',
           { id: tierId, onchange: (e) => { ui.tier = e.target.value; draw(); document.getElementById(tierId)?.focus(); } },

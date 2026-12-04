@@ -5,7 +5,7 @@ import { getState } from '../store.js';
 import { TIERS, HEAT_COLORS } from '../constants.js';
 import { rankProcesses, contrastText } from '../engine.js';
 import { t, fmtHours } from '../i18n/index.js';
-import { h, clear, emptyState, pageHeader, tierBadge, nextId, infoTip } from './components.js';
+import { h, clear, emptyState, pageHeader, tierBadge, nextId, infoTip, termNote } from './components.js';
 import { keyFindings, findingText } from '../findings.js';
 import { todayISO } from '../storage.js';
 import { translator, getLang } from '../i18n/index.js';
@@ -215,7 +215,10 @@ export function renderDashboard(container) {
 
   // Key findings first, then the figures, then the charts.
   const findings = findingsCard(state);
-  if (findings) container.append(findings);
+  if (findings) {
+    findings.append(termNote(['mtpd', 'rto', 'rpo']));
+    container.append(findings);
+  }
 
   container.append(
     h(

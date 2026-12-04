@@ -521,3 +521,21 @@ test('E: no tour opens by itself at 1366 px; a chip offers it; Results has a jum
   assert.deepEqual(problems, []);
   await ctx.close();
 });
+
+// ------------------------------------------------------------------ Part F
+
+test('F: plain column names on the Processes page (English and Arabic) and explanations on Results', async () => {
+  for (const [lang, word] of [['en', 'Max. downtime'], ['ar', 'أقصى مدة توقف']]) {
+    const { ctx, page, problems } = await freshPage();
+    await page.addInitScript((l) => localStorage.setItem('bia-tool-lang', l), lang);
+    await go(page, '#/processes');
+    await page.waitForSelector('.prioritized-table thead th');
+    const heads = (await page.locator('.prioritized-table thead th').allInnerTexts()).join(' | ');
+    assert.ok(heads.includes(word), `${lang}: ${heads}`);
+    await go(page, '#/dashboard');
+    await page.waitForSelector('.findings .term-note li');
+    assert.equal(await page.locator('.findings .term-note li').count(), 3);
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  }
+});
