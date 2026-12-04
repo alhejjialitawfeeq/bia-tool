@@ -158,7 +158,7 @@ export function renderWizard(container) {
         )
       )
     ),
-    notice,
+    notice || '',
     h('p', { class: 'muted wiz-intro' }, t('wiz.intro')),
     progressText,
     stepList,

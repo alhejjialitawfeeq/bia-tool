@@ -1091,3 +1091,62 @@ html[dir="rtl"] .step-eyebrow { text-transform: none; letter-spacing: 0; }
 /* Plain explanations of MTPD / RTO / RPO (Round 5 / Part F) */
 .term-note { list-style: none; margin: 0.75rem 0 0; padding: 0.5rem 0 0; border-top: 1px solid var(--c-border); color: var(--c-muted); font-size: 0.9rem; display: grid; gap: 0.15rem; }
 .editor-summary + .term-note { border-top: 0; margin: 0.25rem 0 0.5rem; padding: 0; }
+
+/* ---------------------------------------------- Round 5 / Part G: phones */
+.save-dot { display: none; }
+@media (max-width: 767px) {
+  /* One header row: brand mark, save dot, Undo, language, menu */
+  .header-inner { flex-wrap: wrap; gap: 0.35rem; padding-inline: 0.6rem; }
+  .brand-wrap { margin-inline-end: 0; }
+  .brand-by, .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .brand { min-height: var(--touch); padding: 0; }
+  .save-status { order: 0; margin-inline-start: 0; margin-inline-end: auto; padding: 0; border: 0; background: none !important; display: inline-flex; align-items: center; min-width: 24px; min-height: 24px; justify-content: center; }
+  .save-dot { display: block; width: 10px; height: 10px; border-radius: 50%; background: #7DDC9A; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); }
+  .save-status.status-saving .save-dot { background: #F4D06F; }
+  .save-status.status-error .save-dot { background: #FF8A80; box-shadow: 0 0 0 2px #fff; }
+  .save-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .lang-btn { padding: 0 0.55rem; }
+  .nav-toggle { padding: 0 0.6rem; }
+  .nav-toggle span:not(.icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .site-nav { order: 10; }
+}
+@media (max-width: 767px) {
+  /* Quick add has its own 4-part progress: the step card starts within the first screen */
+  main[data-route="wizard"] .stepper-nav,
+  main[data-route="wizard"] .wiz-intro { display: none; }
+}
+
+/* Flex summaries lose the native marker: draw one (it turns when open, mirrored in Arabic) */
+.report-more > summary,
+.filter-details > summary,
+.settings-section > summary,
+.ap-details > summary { list-style: none; }
+.report-more > summary::-webkit-details-marker,
+.filter-details > summary::-webkit-details-marker,
+.settings-section > summary::-webkit-details-marker,
+.ap-details > summary::-webkit-details-marker { display: none; }
+.report-more > summary::before,
+.filter-details > summary::before,
+.settings-section > summary::before,
+.ap-details > summary::before {
+  content: "▸"; display: inline-block; color: var(--c-muted); margin-inline-end: 0.4rem; transition: transform 0.15s;
+}
+html[dir="rtl"] .report-more > summary::before,
+html[dir="rtl"] .filter-details > summary::before,
+html[dir="rtl"] .settings-section > summary::before,
+html[dir="rtl"] .ap-details > summary::before { content: "◂"; }
+.report-more[open] > summary::before,
+.filter-details[open] > summary::before,
+.settings-section[open] > summary::before,
+.ap-details[open] > summary::before { transform: rotate(90deg); }
+html[dir="rtl"] .report-more[open] > summary::before,
+html[dir="rtl"] .filter-details[open] > summary::before,
+html[dir="rtl"] .settings-section[open] > summary::before,
+html[dir="rtl"] .ap-details[open] > summary::before { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .report-more > summary::before, .filter-details > summary::before, .settings-section > summary::before, .ap-details > summary::before { transition: none; } }
+
+@media (max-width: 767px) {
+  main[data-route="wizard"] .page-header { flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  main[data-route="wizard"] .page-header h1 { font-size: 1.3rem; }
+  main[data-route="wizard"] .page-header .button-row { flex: none; margin: 0; }
+}

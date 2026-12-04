@@ -63,7 +63,9 @@ function renderStatus(st) {
   if (!statusEl) return;
   const text =
     st.kind === 'saving' ? t('status.saving') : st.kind === 'draft' ? t('status.notSaved', { n: st.n }) : st.kind === 'storage' ? t('status.storage') : t('status.saved');
-  statusEl.textContent = text;
+  // Phones show a coloured dot; the words stay for screen readers and as a tooltip.
+  statusEl.replaceChildren(h('span', { class: 'save-dot', 'aria-hidden': 'true' }), h('span', { class: 'save-text' }, text));
+  statusEl.title = text;
   statusEl.className = `save-status status-${st.kind === 'draft' || st.kind === 'storage' ? 'error' : st.kind}`;
   if (st.kind === 'storage') storageBanner();
   else if (st.kind === 'saved') hideBanner('storage');
@@ -317,12 +319,14 @@ function renderRoute(route, { focus = true } = {}) {
   const container = h('div', { class: 'view' });
   main.append(container);
   current.key = route.key;
+  main.dataset.route = route.key;
   current.route = route;
   current.hash = routerState.hash;
   current.view = VIEWS[route.key](container, route) || {};
   const footer = stepFooter(route.key);
   main.classList.toggle('has-step-footer', Boolean(footer));
   if (footer) container.append(footer);
+  watchStepFooter(footer);
   setActiveNav(route.key);
   document.title = `${t(`title.${route.key}`)} – ${t('app.name')}`;
   if (focus) {
@@ -331,6 +335,35 @@ function renderRoute(route, { focus = true } = {}) {
     window.scrollTo(0, 0);
   }
 }
+
+/**
+ * Toasts sit 12 px above the step footer whenever the footer is on screen
+ * (it is sticky on phones), so the two never overlap.
+ */
+let footerObserver = null;
+function placeToasts() {
+  const region = document.getElementById('toast-region');
+  if (!region) return;
+  const f = document.getElementById('step-footer');
+  let off = 0;
+  if (f && f.getClientRects().length) {
+    const r = f.getBoundingClientRect();
+    if (r.top < window.innerHeight && r.bottom > 0) off = window.innerHeight - r.top;
+  }
+  region.style.bottom = off > 0 ? `${Math.ceil(off) + 12}px` : '';
+}
+function watchStepFooter(footer) {
+  if (footerObserver) footerObserver.disconnect();
+  footerObserver = null;
+  if (footer && typeof ResizeObserver === 'function') {
+    footerObserver = new ResizeObserver(placeToasts);
+    footerObserver.observe(footer);
+  }
+  placeToasts();
+}
+window.addEventListener('scroll', placeToasts, { passive: true });
+window.addEventListener('resize', placeToasts);
+window.addEventListener('bia:toast', placeToasts);
 
 /** Leaving a page never asks: forms keep their unfinished input as a draft. */
 function onHashChange() {

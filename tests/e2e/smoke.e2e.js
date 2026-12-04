@@ -448,12 +448,45 @@ test('nothing is clipped at 360 px and 390 px (English and Arabic)', async () =>
       }
       await page.goto(`${base}#/dashboard`);
       await page.waitForSelector('.findings-list li');
-      for (const route of ['#/home', '#/dashboard', '#/processes', '#/processes/quick', '#/processes/new', '#/processes/00000000-0000-4000-8000-000000000001', '#/organization', '#/settings', '#/about']) {
+      const label = (route) => `${lang} ${route} at ${width}px${wide ? ' (wide text)' : ''}`;
+      // Round 5 / Part G: the header, stepper, step footer, banners and toasts stay inside the screen
+      const outside = () =>
+        page.evaluate((w) => {
+          const bad = [];
+          for (const sel of ['.site-header', '.header-inner > *', '.stepper-nav', '#step-footer', '#step-footer .btn', '.banner', '.banner .btn', '#toast-region .toast']) {
+            for (const el of document.querySelectorAll(sel)) {
+              if (!el.getClientRects().length) continue;
+              const r = el.getBoundingClientRect();
+              if (r.left < -0.5 || r.right > w + 0.5) bad.push(`${sel} ${Math.round(r.left)}..${Math.round(r.right)}`);
+            }
+          }
+          return bad;
+        }, width);
+      for (const route of ['#/home', '#/dashboard', '#/processes', '#/processes/quick', '#/processes/new', '#/processes/00000000-0000-4000-8000-000000000001', '#/organization', '#/settings', '#/about', '#/report']) {
         await page.goto(base + route);
         await page.waitForTimeout(250);
         const sw = await page.evaluate(() => document.documentElement.scrollWidth);
-        assert.ok(sw <= width, `${lang} ${route} at ${width}px${wide ? ' (wide text)' : ''} scrolls sideways (${sw})`);
+        assert.ok(sw <= width, `${label(route)} scrolls sideways (${sw})`);
+        assert.deepEqual(await outside(), [], label(route));
+        const headerH = await page.evaluate(() => document.querySelector('.header-inner').getBoundingClientRect().height);
+        assert.ok(headerH <= 80, `${label(route)}: the header wraps (${headerH}px)`);
+        const bannerH = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('.banner-info')].map((b) => b.getBoundingClientRect().height)));
+        assert.ok(bannerH <= 56, `${label(route)}: banner taller than 56px (${bannerH})`);
       }
+      // An Undo toast sits above the sticky step footer
+      await page.goto(`${base}#/processes`);
+      await page.waitForSelector('.prioritized-table tbody tr');
+      await page.locator('.row-more').first().click();
+      await page.click('.menu:not([hidden]) [data-action="delete"]');
+      await page.waitForSelector('#toast-region .toast .toast-action');
+      await page.waitForTimeout(150);
+      assert.deepEqual(await outside(), [], label('undo toast'));
+      const overlap = await page.evaluate(() => {
+        const a = document.querySelector('#toast-region .toast').getBoundingClientRect();
+        const b = document.getElementById('step-footer').getBoundingClientRect();
+        return !(a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right);
+      });
+      assert.equal(overlap, false, `${label('undo toast')}: the toast covers the step footer`);
       await ctx.close();
     }
   }

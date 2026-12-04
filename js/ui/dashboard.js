@@ -37,7 +37,8 @@ function markHeroSeen() {
 
 /** The introduction collapsed to one line, with a link to Home. */
 function introLine() {
-  return h('p', { class: 'intro-line muted' }, t('hero.line'), ' ', h('a', { href: '#/home' }, t('hero.more')));
+  // The step intro above already says what the page is for: only the link stays.
+  return h('p', { class: 'intro-line muted' }, h('a', { href: '#/home' }, t('hero.more')));
 }
 
 /** Introduction card, shown on the first visit only. */

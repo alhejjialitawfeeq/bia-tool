@@ -289,6 +289,14 @@ test('D: the stepper shows the current step on each route (English and Arabic, d
       await page.addInitScript((l) => localStorage.setItem('bia-tool-lang', l), lang);
       for (const [hash, id, n] of STEP_ROUTES) {
         await go(page, hash);
+        if (phone && hash.includes('quick')) {
+          // Part G: on phones Quick add shows only its own 4-part progress, so its first card is on the first screen
+          await page.waitForSelector('#wiz-step-title');
+          assert.equal(await page.locator('.stepper-nav').isVisible(), false);
+          const top = await page.locator('.wiz-card, #wiz-step-title').first().evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+          assert.ok(top <= 300, `${lang}: the Quick add card starts at ${top}px`);
+          continue;
+        }
         await page.waitForSelector('.stepper-nav');
         assert.equal(await page.locator('.stepper-link[aria-current="step"]').getAttribute('data-step'), id, `${lang} ${hash}`);
         assert.equal(await page.locator('.step-eyebrow').count() > 0 || hash.includes('quick'), true);
@@ -538,4 +546,58 @@ test('F: plain column names on the Processes page (English and Arabic) and expla
     assert.deepEqual(problems, []);
     await ctx.close();
   }
+});
+
+// ------------------------------------------------------------------ Part G
+
+test('G: on a phone, menus and dialogs close with Escape and with a tap outside, and focus goes back', async () => {
+  const { ctx, page, problems } = await freshPage(PHONE);
+  await go(page, '#/processes');
+  await page.waitForSelector('.prioritized-table tbody tr');
+  const more = page.locator('.row-more').first();
+  const openMenus = () => page.locator('.menu:not([hidden])').count();
+  // the ⋯ row menu (a bottom sheet): Escape
+  await more.click();
+  assert.equal(await openMenus(), 1);
+  const rowH = await page.locator('.menu:not([hidden]) [data-action="delete"]').evaluate((el) => el.getBoundingClientRect().height);
+  assert.ok(rowH >= 48, `sheet rows are ${rowH}px`);
+  await page.keyboard.press('Escape');
+  assert.equal(await openMenus(), 0);
+  assert.ok(await more.evaluate((el) => el === document.activeElement), 'focus back on ⋯');
+  // tap outside
+  await more.click();
+  await page.mouse.click(20, 400);
+  assert.equal(await openMenus(), 0);
+  // the stepper list
+  await page.click('.stepper-toggle');
+  assert.ok(await page.locator('.stepper-list').isVisible());
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.stepper-list').isVisible(), false);
+  assert.ok(await page.locator('.stepper-toggle').evaluate((el) => el === document.activeElement));
+  await page.click('.stepper-toggle');
+  await page.mouse.click(200, 700);
+  assert.equal(await page.locator('.stepper-list').isVisible(), false);
+  // the phone menu
+  await page.click('.nav-toggle');
+  assert.ok(await page.locator('#nav-list').isVisible());
+  assert.deepEqual((await page.locator('#nav-list a[data-key]').evaluateAll((as) => as.map((a) => a.dataset.key))), ['organization', 'processes', 'dashboard', 'report']);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#nav-list').isVisible(), false);
+  assert.ok(await page.locator('.nav-toggle').evaluate((el) => el === document.activeElement));
+  // a dialog: Escape, then a tap on the backdrop
+  await go(page, '#/settings');
+  await page.waitForSelector('#s-data-sec');
+  await page.click('#s-data-sec > summary');
+  await page.click('#set-erase');
+  await page.waitForSelector('dialog[open]');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  assert.ok(await page.locator('#set-erase').evaluate((el) => el === document.activeElement), 'focus back on Erase');
+  await page.click('#set-erase');
+  await page.waitForSelector('dialog[open]');
+  await page.mouse.click(5, 5);
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  assert.equal((await stored(page)).processes.length, 6, 'nothing erased');
+  assert.deepEqual(problems, []);
+  await ctx.close();
 });

@@ -192,6 +192,7 @@ export function toast(message, kind = 'info', { action = null, duration = null }
     el.addEventListener('focusout', hold(-1));
   }
   region.append(el);
+  window.dispatchEvent(new Event('bia:toast'));
   arm();
   return el;
 }
@@ -293,6 +294,20 @@ export function openDialog({ title, body, actions = [], requireText = null, wide
       dlg.remove();
       if (trigger && typeof trigger.focus === 'function' && document.contains(trigger)) trigger.focus();
       resolve(result);
+    });
+    // A tap on the backdrop (outside the dialog box) closes it like Esc / Cancel.
+    let downOutside = false;
+    const outsideBox = (e) => {
+      if (e.target !== dlg) return false;
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    dlg.addEventListener('pointerdown', (e) => {
+      downOutside = outsideBox(e);
+    });
+    dlg.addEventListener('click', (e) => {
+      if (downOutside && outsideBox(e)) dlg.close();
+      downOutside = false;
     });
     document.body.append(dlg);
     dlg.showModal();
@@ -596,7 +611,8 @@ export function menuButton(label, items, { cls = '', ariaLabel = null, caret = t
     btn.setAttribute('aria-expanded', 'true');
     const b = buttons();
     (b[(focusIndex + b.length) % b.length] || b[0]).focus();
-    setTimeout(() => document.addEventListener('click', outside), 0);
+    // clicks on the button itself are inside the wrap, so this can start at once
+    document.addEventListener('click', outside);
   }
   function close(focusBtn = true) {
     if (menu.hidden) return;
