@@ -1,4 +1,4 @@
-// The four steps (Your organization -> Your processes -> Results -> Report):
+// The four steps (Organization -> Processes -> Results -> Report):
 // a persistent stepper under the header, the "Step n of 4" page header and
 // the Back / Next step footer. The data says which steps are done (js/workflow.js).
 
@@ -12,8 +12,8 @@ import { goBack, navigate } from '../router.js';
 const stepName = (i) => t(`step.${i + 1}`);
 
 /**
- * Desktop: ① Your organization — ② Your processes — ③ Results — ④ Report (links).
- * Phone: "Step 2 of 4 · Your processes" and a 4-part progress bar; tapping it
+ * Desktop: ① Organization — ② Processes — ③ Results — ④ Report (links; the only step navigation).
+ * Phone: "Step 2 of 4 · Processes" and a 4-part progress bar; tapping it
  * opens the list of steps (Escape or a tap outside closes it).
  */
 export function stepper(routeKey) {
@@ -79,7 +79,7 @@ export function stepper(routeKey) {
   return nav;
 }
 
-/** "Step n of 4" eyebrow, H1, one instruction sentence (and optional actions). */
+/** H1 and one instruction sentence (and optional actions). The stepper above already says "Step n of 4". */
 export function stepHeader(stepIndex, title, intro, ...actions) {
   return h(
     'div',
@@ -87,7 +87,6 @@ export function stepHeader(stepIndex, title, intro, ...actions) {
     h(
       'div',
       { class: 'step-heading' },
-      h('p', { class: 'step-eyebrow' }, t('step.of', { n: stepIndex + 1 })),
       h('h1', { tabindex: '-1', id: 'page-title' }, title),
       h('p', { class: 'step-intro' }, intro)
     ),
@@ -95,7 +94,7 @@ export function stepHeader(stepIndex, title, intro, ...actions) {
   );
 }
 
-/** [‹ Back: Your organization]  [Next: Results ›] at the end of a step page (sticky on phones). Next is never blocked. */
+/** [‹ Back: Organization]  [Next: Results ›] at the end of a step page (sticky on phones). Next is never blocked. */
 export function stepFooter(routeKey) {
   const cur = stepForRoute(routeKey);
   if (cur === null || routeKey === 'wizard' || routeKey === 'editor') return null;

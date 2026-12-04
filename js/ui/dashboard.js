@@ -9,61 +9,17 @@ import { h, clear, emptyState, pageHeader, tierBadge, nextId, infoTip, termNote 
 import { keyFindings, findingText } from '../findings.js';
 import { todayISO } from '../storage.js';
 import { translator, getLang } from '../i18n/index.js';
-import { startTour } from './tour.js';
 import { doughnutChart, tierCounts, impactChart } from './charts.js';
 import { dependencySummaryView, watchOutsView } from './dependencies.js';
-import { addProcess, loadDemo, sampleActive } from '../actions.js';
+import { addProcess } from '../actions.js';
 import { stepHeader } from './stepper.js';
 
 let selectedProcessId = null;
 
-export const HERO_KEY = 'bia-tool-hero-hidden';
-
-function heroHidden() {
-  try {
-    return window.localStorage.getItem(HERO_KEY) === '1';
-  } catch (e) {
-    return false;
-  }
-}
-
-function markHeroSeen() {
-  try {
-    window.localStorage.setItem(HERO_KEY, '1');
-  } catch (e) {
-    /* ignore */
-  }
-}
-
-/** The introduction collapsed to one line, with a link to Home. */
+/** One line with a link to the introduction on Home. */
 function introLine() {
   // The step intro above already says what the page is for: only the link stays.
   return h('p', { class: 'intro-line muted' }, h('a', { href: '#/home' }, t('hero.more')));
-}
-
-/** Introduction card, shown on the first visit only. */
-function heroCard(onHide) {
-  return h(
-    'section',
-    { class: 'card hero', 'aria-labelledby': 'hero-title' },
-    h(
-      'button',
-      {
-        type: 'button',
-        class: 'hero-close',
-        'aria-label': t('hero.hide'),
-        title: t('hero.hide'),
-        onclick: () => {
-          markHeroSeen();
-          onHide();
-        }
-      },
-      '×'
-    ),
-    h('h2', { id: 'hero-title', tabindex: '-1' }, t('hero.title')),
-    h('p', { class: 'hero-text' }, t('hero.text')),
-    h('div', { class: 'hero-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => startTour() }, t('hero.tour')), h('a', { href: '#/home' }, t('hero.more')))
-  );
 }
 
 /** Plain-language findings generated from the data (update on every render). */
@@ -164,20 +120,9 @@ export function renderDashboard(container) {
   // While the sample banner is shown it carries "Start your own BIA": no second button here.
   // No toolbar: the step footer's "Next: Report" is the main action (downloads live on the Report page).
   container.append(stepHeader(2, t('title.dashboard'), t('step.res.intro')));
-  // First visit: a short introduction card; afterwards one line (the full introduction is on Home).
-  // On phones the one line is used straight away, so Key findings fit on the first screen.
+  // No introduction card (the introduction and the tour live on Home): one line with a link.
   const phone = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
-  // In Try mode (the sample) the Try mode banner already explains: no introduction card.
-  if (!heroHidden() && !phone && !sampleActive()) {
-    const hero = heroCard(() => {
-      hero.replaceWith(introLine());
-      document.getElementById('page-title')?.focus();
-    });
-    container.append(hero);
-    markHeroSeen();
-  } else {
-    container.append(introLine());
-  }
+  container.append(introLine());
 
   if (org.name) {
     container.append(
@@ -202,8 +147,7 @@ export function renderDashboard(container) {
           title: t('proc.emptyTitle'),
           text: t('dash.emptyText'),
           actions: [
-            h('button', { type: 'button', class: 'btn btn-primary', onclick: addProcess }, t('act.addProcess')),
-            h('button', { type: 'button', class: 'btn', onclick: loadDemo }, t('act.loadDemo'))
+            h('button', { type: 'button', class: 'btn btn-primary', onclick: addProcess }, t('act.addProcess'))
           ]
         })
       )

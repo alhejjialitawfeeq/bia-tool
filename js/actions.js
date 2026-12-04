@@ -147,6 +147,14 @@ export function dismissReturn() {
   const r = readReturn();
   if (r) writeReturn({ ...r, dismissed: true });
   hideBanner('return');
+  // Home shows the same offer as a card once the banner is gone
+  if (r && !r.dismissed && (location.hash === '#/home' || location.hash === '' || location.hash === '#/')) window.dispatchEvent(new CustomEvent('bia:rerender'));
+}
+
+/** Whether the return banner is showing (Home then hides its "previous work" card: one offer at a time). */
+export function returnBannerShown() {
+  const r = readReturn();
+  return Boolean(r && !r.dismissed && readPrevious());
 }
 
 /** A recorded change by the user: after 5 the return banner goes away. */

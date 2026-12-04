@@ -6,7 +6,7 @@ import { CONTACTS } from '../constants.js';
 import { t, getLang } from '../i18n/index.js';
 import { h, icon } from './components.js';
 import { workflowStatus, stepNumber } from '../workflow.js';
-import { startOwnBia, showSample, wasExported, navigate, ownData, readPrevious, restorePrevious, hasData } from '../actions.js';
+import { startOwnBia, showSample, wasExported, navigate, ownData, readPrevious, restorePrevious, hasData, returnBannerShown } from '../actions.js';
 import { todayISO } from '../storage.js';
 import { startTour } from './tour.js';
 
@@ -17,7 +17,7 @@ function featureCard(iconName, titleKey, textKey) {
 /** "Previous work: …, saved …. [Restore]" while the previous-work slot holds data. */
 function previousCard() {
   const prev = readPrevious();
-  if (!prev || !hasData(prev.state)) return null;
+  if (!prev || !hasData(prev.state) || returnBannerShown()) return null;
   const date = prev.savedAt ? todayISO(new Date(prev.savedAt)) : '';
   return h(
     'section',
@@ -102,21 +102,20 @@ export function renderHome(container) {
       h(
         'ol',
         { class: 'stepper' },
-        status.steps.map((s, i) => {
-          const isNext = status.next === i;
-          return h(
+        // plain numbers 1–4: an explanation, not navigation (the hero buttons and the stepper do that)
+        status.steps.map((s) =>
+          h(
             'li',
-            { class: `step${s.done ? ' done' : ''}${isNext ? ' next' : ''}`, 'aria-current': isNext ? 'step' : null, 'data-step': s.id },
-            h('span', { class: 'step-num', 'aria-hidden': 'true' }, s.done ? icon('check') : stepNumber(s.n, lang)),
+            { class: 'step', 'data-step': s.id },
+            h('span', { class: 'step-num', 'aria-hidden': 'true' }, stepNumber(s.n, lang)),
             h(
               'div',
               { class: 'step-body' },
-              h('h3', {}, h('span', { class: 'visually-hidden' }, `${s.n}. `), t(`home.step.${s.id}`), s.done ? h('span', { class: 'visually-hidden' }, ` (${t('home.done')})`) : null),
+              h('h3', {}, h('span', { class: 'visually-hidden' }, `${s.n}. `), t(`home.step.${s.id}`)),
               h('p', { class: 'muted' }, t(`home.step.${s.id}Text`))
-            ),
-            h('button', { type: 'button', class: `btn ${isNext ? 'btn-primary' : ''}`, onclick: stepAction[s.id] }, t(`home.step.${s.id}Btn`))
-          );
-        })
+            )
+          )
+        )
       )
     )
   );

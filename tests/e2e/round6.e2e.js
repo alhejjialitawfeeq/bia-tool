@@ -93,3 +93,105 @@ test('A5: typing then reloading at once keeps the last keystrokes', async () => 
   assert.deepEqual(problems, []);
   await ctx.close();
 });
+
+// ------------------------------------------------------------------ Part B
+
+test('B: one stepper (no step links in the desktop header, no "Step n of 4" kicker), short labels, no tour pill, no intro card', async () => {
+  const { ctx, page, problems } = await freshPage({}, { tourSeen: false });
+  await go(page, '#/dashboard');
+  await page.waitForSelector('.findings-list li');
+  assert.equal(await page.locator('.site-header a[data-key]:visible').count(), 0, 'no step links in the header');
+  assert.equal(await page.locator('.stepper-nav').count(), 1);
+  assert.equal(await page.locator('.step-eyebrow').count(), 0);
+  assert.deepEqual((await page.locator('.stepper-name').allInnerTexts()).map((x) => x.trim()), ['Organization', 'Processes', 'Results', 'Report']);
+  assert.equal(await page.locator('#tour-chip').count(), 0);
+  assert.equal(await page.locator('.card.hero').count(), 0);
+  assert.equal(await page.locator('dialog.tour').count(), 0);
+  await page.click('.lang-btn[lang="ar"]');
+  await page.waitForFunction(() => document.documentElement.lang === 'ar');
+  assert.deepEqual((await page.locator('.stepper-name').allInnerTexts()).map((x) => x.trim()), ['المنظمة', 'العمليات', 'النتائج', 'التقرير']);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('B3: Quick add – no page stepper, "Question n of 4", Back on question 1 leaves, three buttons on the Summary', async () => {
+  for (const opts of [{}, PHONE]) {
+    const { ctx, page, problems } = await freshPage(opts);
+    await go(page, '#/processes');
+    await page.waitForSelector('#add-process');
+    await page.click('#add-process');
+    await page.waitForSelector('#wiz-name');
+    assert.equal(await page.locator('.stepper-nav').isVisible(), false);
+    assert.match(await page.locator('.wiz-progress').innerText(), /^Question 1 of 4: Basics$/);
+    assert.equal(await page.locator('#wiz-leave').count(), 0, 'no top Back button');
+    assert.equal(await page.locator('#wiz-advanced').count(), 0, 'detailed form link only on the Summary');
+    // templates come before the name field
+    assert.ok(await page.evaluate(() => document.querySelector('.wiz-templates').compareDocumentPosition(document.getElementById('wiz-name')) & Node.DOCUMENT_POSITION_FOLLOWING));
+    await page.click('#wiz-back');
+    await page.waitForFunction(() => location.hash === '#/processes');
+    await page.click('#add-process');
+    await page.fill('#wiz-name', 'Returns');
+    await page.fill('#wiz-department', 'Ops');
+    await page.fill('#wiz-owner', 'Lead');
+    await page.check('input[name="wiz-template"][value="warehouse"]');
+    await page.click('#wiz-next');
+    await page.click('#wiz-next');
+    await page.click('#wiz-next');
+    await page.waitForSelector('#wiz-save');
+    assert.match(await page.locator('.wiz-progress').innerText(), /Summary/);
+    assert.deepEqual((await page.locator('.wiz-nav button').allInnerTexts()).map((x) => x.trim()), ['Back', 'Save & add another', 'Save']);
+    assert.equal(await page.locator('#wiz-advanced').innerText(), 'Open the detailed form');
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  }
+});
+
+test('B4–B6: one banner and one toast at a time; Home hides the previous-work card while the return banner shows', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/organization');
+  await page.waitForSelector('#org-location');
+  // an approved-looking sample edit must not add the approval banner on top of Try mode
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('bia-tool-v1'));
+    s.organization.approval = { ...s.organization.approval, status: 'draft', changedSince: '1.0' };
+    localStorage.setItem('bia-tool-v1', JSON.stringify(s));
+  });
+  await page.reload();
+  await page.waitForSelector('#banner-sample');
+  assert.equal(await page.locator('#banner-approval').count(), 0);
+  // toasts: the newest replaces the old
+  await go(page, '#/processes');
+  await page.waitForSelector('.row-more');
+  for (let i = 0; i < 2; i += 1) {
+    await page.locator('.row-more').first().click();
+    await page.click('.menu:not([hidden]) [data-action="duplicate"]');
+  }
+  assert.equal(await page.locator('#toast-region .toast').count(), 1);
+  // Start own → Home: the banner offers the way back, the card does not repeat it
+  await go(page, '#/dashboard');
+  await page.click('#banner-sample button.btn-primary');
+  await page.waitForSelector('#banner-return');
+  await go(page, '#/home');
+  await page.waitForSelector('.home-steps');
+  assert.equal(await page.locator('#home-prev').count(), 0);
+  await page.click('#banner-return [data-action="return-dismiss"]');
+  await page.waitForSelector('#home-prev');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('B8/B9: Home "How it works" has plain numbers and no buttons; the banner hides "My own BIA" on Home only', async () => {
+  const { ctx, page, problems } = await freshPage(PHONE);
+  await go(page, '#/home');
+  await page.waitForSelector('.home-steps');
+  assert.equal(await page.locator('#home-steps-title').innerText(), 'How it works');
+  assert.deepEqual((await page.locator('.home-steps .step-num').allInnerTexts()).map((x) => x.trim()), ['1', '2', '3', '4']);
+  assert.equal(await page.locator('.home-steps button, .home-steps .icon').count(), 0);
+  assert.equal(await page.locator('#banner-sample [data-action="sample-start"]').isVisible(), false);
+  assert.match(await page.locator('#banner-sample strong').innerText(), /^Sample company$/);
+  await go(page, '#/processes');
+  await page.waitForSelector('.row-more');
+  assert.ok(await page.locator('#banner-sample [data-action="sample-start"]').isVisible());
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});

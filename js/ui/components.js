@@ -191,10 +191,18 @@ export function toast(message, kind = 'info', { action = null, duration = null }
     el.addEventListener('focusin', hold(1));
     el.addEventListener('focusout', hold(-1));
   }
-  region.append(el);
+  // one toast at a time: the newest replaces the old one
+  region.replaceChildren(el);
   window.dispatchEvent(new Event('bia:toast'));
   arm();
   return el;
+}
+
+/** On a route change: close the toast unless it offers Undo (an action). */
+export function clearToasts() {
+  const region = document.getElementById('toast-region');
+  if (!region) return;
+  for (const el of region.querySelectorAll('.toast:not(.toast-has-action)')) el.remove();
 }
 
 export function showBanner(id, { kind = 'error', text, actions = [] }) {

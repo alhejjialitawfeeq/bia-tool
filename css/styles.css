@@ -964,7 +964,7 @@ html[dir="rtl"] .chev-end::after { content: "‹"; }
 .stepper-item.done .stepper-num { background: var(--c-ok); border-color: var(--c-ok); color: #fff; }
 .stepper-link[aria-current="step"] { background: var(--c-surface); border-color: var(--c-primary); font-weight: 700; color: var(--c-primary); }
 .stepper-link[aria-current="step"] .stepper-num { background: var(--c-primary); border-color: var(--c-primary); color: #fff; }
-.stepper-item.upcoming .stepper-link { border-style: dashed; border-color: #9DB8DE; }
+.stepper-item.upcoming:not(.done) .stepper-num { background: #DCE6F2; border-color: var(--c-primary); color: var(--c-primary); font-weight: 700; }
 @media (max-width: 767px) {
   .stepper-toggle {
     display: grid; grid-template-columns: 1fr auto; gap: 0.35rem; width: 100%; min-height: var(--touch);
@@ -1149,4 +1149,24 @@ html[dir="rtl"] .ap-details[open] > summary::before { transform: rotate(-90deg);
   main[data-route="wizard"] .page-header { flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
   main[data-route="wizard"] .page-header h1 { font-size: 1.3rem; }
   main[data-route="wizard"] .page-header .button-row { flex: none; margin: 0; }
+}
+
+/* Round 6: the page stepper is the only step navigation (the header keeps logo, Undo, language, Help) */
+@media (min-width: 1100px) {
+  .site-nav { display: none; }
+}
+/* Headings focused by code: no box for mouse or touch; keyboard users keep the focus ring */
+h1[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
+/* Quick add has its own question bar: no page stepper at any width */
+main[data-route="wizard"] .stepper-nav { display: none; }
+/* Quick add: templates first, then the three fields; room under the owner hint */
+.wiz-card .wiz-templates { margin: 0 0 1rem; }
+.wiz-card .field > .hint:last-child { margin-bottom: 1rem; }
+.wiz-advanced-line .link-btn { min-height: var(--touch); }
+/* Home: the hero already offers "Start my own BIA" */
+html[data-route="home"] #banner-sample [data-action="sample-start"] { display: none; }
+@media (max-width: 599px) {
+  /* the return banner wraps to two lines instead of cutting the sentence */
+  #banner-return { max-height: none; }
+  #banner-return p { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
 }

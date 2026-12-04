@@ -10,7 +10,7 @@ import { menuButton } from './components.js';
 import { h, clear, tierBadge, incompleteBadge, issueCounts, emptyState, pageHeader, visuallyHidden, nextId } from './components.js';
 import { toastUndo } from './undo.js';
 import { stepHeader } from './stepper.js';
-import { addProcess, loadDemo, navigate } from '../actions.js';
+import { addProcess, navigate } from '../actions.js';
 import { quickDraftNotice, discardQuickDraft } from './wizard.js';
 
 export function newId() {
@@ -293,8 +293,7 @@ export function renderProcesses(container) {
           title: t('proc.emptyTitle'),
           text: t('proc.emptyText'),
           actions: [
-            h('button', { type: 'button', class: 'btn btn-primary', onclick: addProcess }, t('act.addProcess')),
-            h('button', { type: 'button', class: 'btn', onclick: loadDemo }, t('act.loadDemo'))
+            h('button', { type: 'button', class: 'btn btn-primary', onclick: addProcess }, t('act.addProcess'))
           ]
         }))
       );

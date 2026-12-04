@@ -4,7 +4,7 @@
 import { normalizeDigits } from './i18n/format.js';
 import { setUnsavedCheck } from './safe-import.js';
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus, isSaveBlocked } from './store.js';
-import { h, clear, icon, showBanner, hideBanner, contactLinks, menuButton } from './ui/components.js';
+import { h, clear, icon, showBanner, hideBanner, contactLinks, menuButton, clearToasts } from './ui/components.js';
 import { exportJson, downloadBackup, sampleActive, setSample, startOwnBia, resetSample, navigate, translateDemoIfUnchanged, showReturnBanner, countReturnChange, checkReturnAfterRestore } from './actions.js';
 import { renderHome } from './ui/home.js';
 import { stepper, stepFooter } from './ui/stepper.js';
@@ -14,7 +14,6 @@ import { CONTACTS } from './constants.js';
 import { buildDemoData, DEMO_ORG_NAMES, unchangedDemo } from './demo.js';
 import { todayISO } from './storage.js';
 import { replaceState, flushSave, flushPendingSave, getState } from './store.js';
-import { HERO_KEY } from './ui/dashboard.js';
 import { routerState, parseRoute, currentRoute, recordRoute } from './router.js';
 import { t, getLang, setLang, loadLang, applyDocumentLang, isRtl } from './i18n/index.js';
 import { renderDashboard } from './ui/dashboard.js';
@@ -24,7 +23,7 @@ import { renderWizard } from './ui/wizard.js';
 import { renderOrganization } from './ui/organization.js';
 import { renderSettings } from './ui/settings.js';
 import { renderAbout } from './ui/about.js';
-import { startTour, maybeAutoStartTour, refreshTourChip } from './ui/tour.js';
+import { startTour } from './ui/tour.js';
 import { undoButton, onUndoKey } from './ui/undo.js';
 
 // The header: three step links (the Report step is reached through the stepper
@@ -95,11 +94,6 @@ function langSwitch() {
 
 /** "Show introduction": the introduction lives on Home. */
 function showIntro() {
-  try {
-    window.localStorage.removeItem(HERO_KEY);
-  } catch (e) {
-    /* ignore */
-  }
   if (current.key === 'home') document.getElementById('page-title')?.focus();
   else navigate('#/home');
 }
@@ -232,7 +226,8 @@ function sampleBanner() {
   sampleBannerKey = key;
   showBanner('sample', {
     kind: 'info',
-    text: [h('strong', {}, t('sample.try')), h('span', { class: 'banner-more' }, ' ', t('sample.tryMore'))],
+    // phones: "Sample company" only; wider screens keep "(fictional)" and the longer sentence
+    text: [h('strong', {}, h('span', { class: 'label-long' }, t('sample.try')), h('span', { class: 'label-short' }, t('sample.tryShort'))), h('span', { class: 'banner-more' }, ' ', t('sample.tryMore'))],
     actions: [
       { id: 'sample-start', label: t('sample.startOwn'), short: t('sample.startShort'), onClick: startOwnBia, primary: true },
       changed ? { id: 'sample-reset', label: t('sample.reset'), short: t('sample.resetShort'), onClick: resetSample } : null,
@@ -255,7 +250,8 @@ let approvalBannerDismissed = null;
 /** "Changed since approval": shown while an approved BIA that was changed is a draft. */
 function approvalBanner() {
   const ap = getState().organization.approval || {};
-  if (ap.status !== 'draft' || !ap.changedSince || approvalBannerDismissed === ap.changedSince || unchangedDemo(getState())) {
+  if (ap.status !== 'draft' || !ap.changedSince || approvalBannerDismissed === ap.changedSince || sampleActive() || unchangedDemo(getState())) {
+    // one banner at a time: while the sample is loaded the Try mode banner is the only one
     hideBanner('approval');
     return;
   }
@@ -320,6 +316,7 @@ function renderRoute(route, { focus = true } = {}) {
   main.append(container);
   current.key = route.key;
   main.dataset.route = route.key;
+  document.documentElement.dataset.route = route.key; // e.g. Home hides the banner's "My own BIA" (the hero has it)
   current.route = route;
   current.hash = routerState.hash;
   current.view = VIEWS[route.key](container, route) || {};
@@ -367,6 +364,7 @@ window.addEventListener('bia:toast', placeToasts);
 
 /** Leaving a page never asks: forms keep their unfinished input as a draft. */
 function onHashChange() {
+  clearToasts();
   const hash = location.hash || DEFAULT_HASH;
   routerState.hash = hash;
   recordRoute(hash);
@@ -406,7 +404,6 @@ async function switchLanguage(code) {
   if (current.view && current.view.destroy) current.view.destroy();
   current.view = null;
   buildShell();
-  refreshTourChip();
   renderRoute(currentRoute(), { focus: false });
   sampleBanner();
   showReturnBanner();
@@ -501,7 +498,6 @@ async function start() {
   sampleBanner();
   showReturnBanner();
   approvalBanner();
-  maybeAutoStartTour();
   setUnsavedCheck(() => Boolean(current.view && current.view.isDirty && current.view.isDirty()));
   if (window.BIA_BOOT) window.BIA_BOOT.markStarted();
 }

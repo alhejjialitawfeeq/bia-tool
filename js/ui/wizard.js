@@ -1,6 +1,6 @@
 // Quick add wizard (default for "Add process"). Four steps: basics (with an
 // optional template), impact in plain questions, dependencies, result.
-// The full editor stays available as "Advanced mode" (#/processes/new).
+// The full editor stays available as "the detailed form" (#/processes/new).
 
 import { getState, update, flushSave } from '../store.js';
 import { CATEGORY_KEYS, DEPENDENCY_TYPES, SCALE } from '../constants.js';
@@ -137,37 +137,16 @@ export function renderWizard(container) {
           })
       })
     : null;
+  // One way out: "Back" on question 1 (the answers stay as a draft). The detailed form is offered on the Summary.
+  const advancedLine = h('p', { class: 'muted wiz-advanced-line', hidden: true });
   container.append(
-    h(
-      'div',
-      { class: 'page-header' },
-      h('h1', { tabindex: '-1', id: 'page-title' }, t('wiz.title')),
-      h(
-        'div',
-        { class: 'button-row' },
-        h(
-          'a',
-          {
-            class: 'btn',
-            href: '#/processes',
-            id: 'wiz-leave',
-            onclick: (e) => {
-              e.preventDefault();
-              leave();
-            }
-          },
-          h('span', { class: 'chev-start', 'aria-hidden': 'true' }),
-          ' ',
-          t('wiz.back1')
-        )
-      )
-    ),
+    h('div', { class: 'page-header' }, h('h1', { tabindex: '-1', id: 'page-title' }, t('wiz.title'))),
     notice || '',
     h('p', { class: 'muted wiz-intro' }, t('wiz.intro')),
     progressText,
     stepList,
     card,
-    h('p', { class: 'muted wiz-advanced-line' }, t('wiz.advancedQ'), ' ', h('a', { href: '#/processes/new', id: 'wiz-advanced' }, t('wiz.advancedLink')))
+    advancedLine
   );
 
   function touch() {
@@ -241,6 +220,14 @@ export function renderWizard(container) {
     card.append(title);
     const body = [renderBasics, renderImpact, renderDeps, renderResult][s.step]();
     card.append(body, errorBox, navRow());
+    // "Open the detailed form" only on the Summary: it saves the answers and opens the full editor
+    clear(advancedLine);
+    advancedLine.hidden = s.step !== 3;
+    if (s.step === 3) {
+      advancedLine.append(
+        h('button', { type: 'button', class: 'link-btn', id: 'wiz-advanced', onclick: () => save('advanced') }, t('wiz.advancedLink'))
+      );
+    }
     if (focusTitle) {
       title.focus();
       card.scrollIntoView({ block: 'start' });
@@ -254,10 +241,10 @@ export function renderWizard(container) {
     if (s.step === 2) row.append(h('button', { type: 'button', class: 'btn', id: 'wiz-skip', onclick: () => go(3) }, t('wiz.skip')));
     if (s.step < 3) row.append(h('button', { type: 'button', class: 'btn btn-primary', id: 'wiz-next', onclick: next }, t('wiz.next')));
     else {
+      // exactly three buttons: Back, Save & add another, Save
       row.append(
-        h('button', { type: 'button', class: 'btn btn-primary', id: 'wiz-save', onclick: () => save('list') }, t('wiz.save')),
         h('button', { type: 'button', class: 'btn', id: 'wiz-save-another', onclick: () => save('another') }, t('wiz.saveAnother')),
-        h('button', { type: 'button', class: 'btn', id: 'wiz-finetune', onclick: () => save('advanced') }, t('wiz.fineTune'))
+        h('button', { type: 'button', class: 'btn btn-primary', id: 'wiz-save', onclick: () => save('list') }, t('wiz.save'))
       );
     }
     return row;
@@ -381,9 +368,9 @@ export function renderWizard(container) {
     return h(
       'div',
       { class: 'wiz-body' },
+      tplGroup,
       h('p', { class: 'muted' }, t('ed.requiredNote')),
-      h('div', { class: 'form-grid' }, field('name'), field('department', { list: deptList }), h('datalist', { id: deptList }, departments.map((d) => h('option', { value: d }))), field('owner')),
-      tplGroup
+      h('div', { class: 'form-grid' }, field('name'), field('department', { list: deptList }), h('datalist', { id: deptList }, departments.map((d) => h('option', { value: d }))), field('owner'))
     );
   }
 
