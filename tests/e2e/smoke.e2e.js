@@ -3,8 +3,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { execFileSync } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -854,8 +854,9 @@ test('Round 4 / Part D4: Chart.js is only downloaded on pages with charts', asyn
 // ---------------------------------------------------------------------------
 // Round 5 / Part A: stale or mixed module versions (GitHub Pages deploy window)
 // ---------------------------------------------------------------------------
-/** engine.js as it was before Round 4: no ownerValidated export (what a stale cache serves). */
-const OLD_ENGINE = execFileSync('git', ['show', 'c5859b0~1:js/engine.js'], { cwd: root }).toString();
+/** engine.js as a stale cache serves it: the pre-Round 4 file had no ownerValidated export.
+ * Built from the current file (CI checks out one commit, so git history is not available). */
+const OLD_ENGINE = readFileSync(join(root, 'js/engine.js'), 'utf8').replace('export function ownerValidated(', 'function ownerValidated(');
 const RAW_ERROR = /does not provide an export|Failed to fetch dynamically imported module|SyntaxError/;
 
 test('Round 5 / A4: a stale engine.js at startup is recovered by one reload, never shown raw', async () => {
