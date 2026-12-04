@@ -38,6 +38,7 @@ export function renderHome(container) {
       h('h1', { id: 'page-title', tabindex: '-1' }, t('home.title')),
       h('p', { class: 'home-subtitle' }, t('home.subtitle')),
       h('p', { class: 'home-by' }, h('a', { href: CONTACTS.portfolio, target: '_blank', rel: 'noopener' }, t('home.byLong'))),
+      h('p', { class: 'home-standards muted' }, t('home.standards')),
       h(
         'div',
         { class: 'home-ctas' },

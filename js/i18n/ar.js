@@ -563,7 +563,7 @@ export default {
   "rep.message": "الرسالة",
   "rep.error": "خطأ",
   "rep.warning": "تحذير",
-  "rep.footer": "أُنشئ بواسطة أداة BIA · {date}",
+  'rep.footer': "أُعدّ باستخدام أداة BIA من تطوير علي آل حجي · {date}",
   "watch.spofItem": "بلا بديل أو حل مؤقت؛ مطلوب استعادته خلال {rto}.",
   "spof.sharedOnly": "اعتمادية حرجة مشتركة",
   'act.loadDemoLogistics': "تحميل مثال: شركة لوجستية",
@@ -885,5 +885,6 @@ export default {
   'why.adv.legal': "قانونياً وتنظيمياً",
   'why.adv.customer': "على العملاء",
   'why.adv.healthSafety': "على الصحة والسلامة",
-  'why.grouped': "يصبح الأثر {groups}"
+  'why.grouped': "يصبح الأثر {groups}",
+  'home.standards': "مبنية على مبادئ ISO 22301 وISO/TS 22317 وإرشادات BCI للممارسات الجيدة."
 };

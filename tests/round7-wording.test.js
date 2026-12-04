@@ -30,3 +30,16 @@ test('one term each: unacceptable level, processes, the Arabic BIA and MTPD name
   assert.ok(!/الأنشطة|نشاط|حدّ عدم التحمّل|تحليل تأثير الأعمال|الحد الأقصى للتعطل المقبول/.test(arText));
   assert.equal(translator('ar').hours(168), 'أسبوع');
 });
+
+test('Part E: standards line, credit footer and share preview', async () => {
+  const { readFileSync } = await import('node:fs');
+  assert.match(en['home.standards'], /^Informed by ISO 22301, ISO\/TS 22317 and the BCI Good Practice Guidelines\.$/);
+  assert.ok(!/complian|certif/i.test(en['home.standards']));
+  assert.match(translator('en')('rep.footer', { date: 'x' }), /Prepared with BIA Tool by Ali Alhejji/);
+  assert.match(translator('ar')('rep.footer', { date: 'x' }), /أُعدّ باستخدام أداة BIA من تطوير علي آل حجي/);
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const tag of ['og:title', 'og:description', 'og:image', 'twitter:card', 'twitter:image']) assert.ok(html.includes(tag), tag);
+  const png = readFileSync(new URL('../docs/og-image.png', import.meta.url));
+  assert.equal(png.readUInt32BE(16), 1200);
+  assert.equal(png.readUInt32BE(20), 630);
+});
