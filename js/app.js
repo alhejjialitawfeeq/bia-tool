@@ -4,17 +4,18 @@
 import { normalizeDigits } from './i18n/format.js';
 import { setUnsavedCheck } from './safe-import.js';
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus, isSaveBlocked } from './store.js';
-import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
-import { exportJson, downloadBackup, sampleActive, setSample, startOwnBia, navigate, markExported, translateDemoIfUnchanged } from './actions.js';
+import { h, clear, icon, showBanner, hideBanner, contactLinks, menuButton } from './ui/components.js';
+import { exportJson, downloadBackup, sampleActive, setSample, startOwnBia, resetSample, navigate, translateDemoIfUnchanged, showReturnBanner, countReturnChange, checkReturnAfterRestore } from './actions.js';
 import { renderHome } from './ui/home.js';
-import { nextStepBar } from './ui/nextstep.js';
+import { stepper, stepFooter } from './ui/stepper.js';
+import { renderReport } from './ui/report.js';
 import { stepNumber } from './workflow.js';
 import { CONTACTS } from './constants.js';
-import { buildDemoData, DEMO_ORG_NAMES } from './demo.js';
+import { buildDemoData, DEMO_ORG_NAMES, unchangedDemo } from './demo.js';
 import { todayISO } from './storage.js';
 import { replaceState, flushSave, getState } from './store.js';
 import { HERO_KEY } from './ui/dashboard.js';
-import { routerState, parseRoute, currentRoute } from './router.js';
+import { routerState, parseRoute, currentRoute, recordRoute } from './router.js';
 import { t, getLang, setLang, loadLang, applyDocumentLang, isRtl } from './i18n/index.js';
 import { renderDashboard } from './ui/dashboard.js';
 import { renderProcesses } from './ui/processes.js';
@@ -24,20 +25,17 @@ import { renderOrganization } from './ui/organization.js';
 import { renderSettings } from './ui/settings.js';
 import { renderAbout } from './ui/about.js';
 import { startTour, maybeAutoStartTour, refreshTourChip } from './ui/tour.js';
+import { undoButton, onUndoKey } from './ui/undo.js';
 
-// Home first, then the workflow in order (numbered), then the reference pages.
+// The header: three step links (the Report step is reached through the stepper
+// and the step footer). Phones: the menu lists the four steps, then the Help items.
 const NAV = [
-  { hash: '#/home', key: 'home' },
   { hash: '#/organization', key: 'organization', step: 1 },
   { hash: '#/processes', key: 'processes', step: 2 },
   { hash: '#/dashboard', key: 'dashboard', step: 3 },
-  { sep: true },
-  { hash: '#/settings', key: 'settings' },
-  { hash: '#/about', key: 'about' }
+  { hash: '#/report', key: 'report', step: 4, phoneOnly: true }
 ];
 const DEFAULT_HASH = '#/home';
-// Pages that end with a "Next step" bar, and their workflow step id.
-const NEXT_STEP_PAGES = { organization: 'organization', processes: 'processes', dashboard: 'results' };
 
 const UI_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const AR_FONT = `"IBM Plex Sans Arabic", ${UI_FONT}`;
@@ -53,13 +51,21 @@ function closeNav() {
   if (!navToggle) return;
   navToggle.setAttribute('aria-expanded', 'false');
   navList.classList.remove('open');
+  document.removeEventListener('click', outsideNav, true);
+}
+
+/** A tap outside the open phone menu closes it. */
+function outsideNav(e) {
+  if (navList && !navList.contains(e.target) && !navToggle.contains(e.target)) closeNav();
 }
 
 function renderStatus(st) {
   if (!statusEl) return;
   const text =
     st.kind === 'saving' ? t('status.saving') : st.kind === 'draft' ? t('status.notSaved', { n: st.n }) : st.kind === 'storage' ? t('status.storage') : t('status.saved');
-  statusEl.textContent = text;
+  // Phones show a coloured dot; the words stay for screen readers and as a tooltip.
+  statusEl.replaceChildren(h('span', { class: 'save-dot', 'aria-hidden': 'true' }), h('span', { class: 'save-text' }, text));
+  statusEl.title = text;
   statusEl.className = `save-status status-${st.kind === 'draft' || st.kind === 'storage' ? 'error' : st.kind}`;
   if (st.kind === 'storage') storageBanner();
   else if (st.kind === 'saved') hideBanner('storage');
@@ -87,26 +93,45 @@ function langSwitch() {
   );
 }
 
+/** "Show introduction": the introduction lives on Home. */
+function showIntro() {
+  try {
+    window.localStorage.removeItem(HERO_KEY);
+  } catch (e) {
+    /* ignore */
+  }
+  if (current.key === 'home') document.getElementById('page-title')?.focus();
+  else navigate('#/home');
+}
+
+/** Help ▾: tour, methodology, advanced settings, introduction. */
+function helpItems() {
+  return [
+    { label: t('help.tour'), action: 'help-tour', onClick: () => startTour() },
+    { label: t('help.method'), action: 'help-method', onClick: () => navigate('#/about') },
+    { label: t('help.settings'), action: 'help-settings', onClick: () => navigate('#/settings') },
+    { label: t('hero.show'), action: 'help-intro', onClick: showIntro }
+  ];
+}
+
 function buildShell() {
-  navToggle = h('button', { type: 'button', class: 'nav-toggle', 'aria-expanded': 'false', 'aria-controls': 'nav-list' }, icon('menu'), h('span', {}, t('nav.menu')));
+  navToggle = h('button', { type: 'button', class: 'nav-toggle', 'aria-expanded': 'false', 'aria-controls': 'nav-list', 'aria-label': t('nav.menu') }, icon('menu'), h('span', { 'aria-hidden': 'true' }, t('nav.menu')));
   navList = h(
     'ul',
     { id: 'nav-list', class: 'nav-list' },
     NAV.map((n) =>
-      n.sep
-        ? h('li', { class: 'nav-sep', 'aria-hidden': 'true' })
-        : h('li', {}, h('a', { href: n.hash, 'data-key': n.key }, n.step ? h('span', { class: 'nav-num', 'aria-hidden': 'true' }, stepNumber(n.step, getLang())) : null, n.step ? h('span', { class: 'visually-hidden' }, `${n.step}. `) : null, t(`nav.${n.key}`)))
+      h('li', { class: n.phoneOnly ? 'nav-phone-only' : null }, h('a', { href: n.hash, 'data-key': n.key }, h('span', { class: 'nav-num', 'aria-hidden': 'true' }, stepNumber(n.step, getLang())), h('span', { class: 'visually-hidden' }, `${n.step}. `), t(`nav.${n.key}`)))
     ),
-    h(
-      'li',
-      { class: 'nav-tour' },
-      h('button', { type: 'button', class: 'nav-tour-btn', title: t('tour.open'), onclick: () => { closeNav(); startTour(); } }, t('tour.button'))
+    h('li', { class: 'nav-sep nav-phone-only', 'aria-hidden': 'true' }),
+    helpItems().map((it) =>
+      h('li', { class: 'nav-phone-only' }, h('button', { type: 'button', class: 'nav-help-btn', 'data-action': it.action, onclick: () => { closeNav(); it.onClick(); } }, it.label))
     )
   );
   navToggle.addEventListener('click', () => {
     const open = navToggle.getAttribute('aria-expanded') !== 'true';
     navToggle.setAttribute('aria-expanded', String(open));
     navList.classList.toggle('open', open);
+    if (open) setTimeout(() => document.addEventListener('click', outsideNav, true), 0);
   });
   navList.addEventListener('click', (e) => {
     if (e.target.closest('a')) closeNav();
@@ -131,27 +156,9 @@ function buildShell() {
           h('a', { href: CONTACTS.portfolio, class: 'brand-by', target: '_blank', rel: 'noopener', id: 'header-author' }, t('home.by'))
         ),
         statusEl,
+        undoButton(),
         langSwitch(),
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'help-btn',
-            'aria-label': t('hero.show'),
-            title: t('hero.show'),
-            onclick: () => {
-              try {
-                window.localStorage.removeItem(HERO_KEY);
-              } catch (e) {
-                /* ignore */
-              }
-              // The introduction lives on Home.
-              if (current.key === 'home') document.getElementById('page-title')?.focus();
-              else navigate('#/home');
-            }
-          },
-          '?'
-        ),
+        menuButton(t('help.menu'), helpItems(), { cls: 'help-menu-btn', menuCls: 'menu-end' }),
         navToggle,
         h('nav', { 'aria-label': t('nav.label'), class: 'site-nav' }, navList)
       )
@@ -209,22 +216,37 @@ function buildShell() {
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(setH).observe(header);
 }
 
+let sampleBannerKey = null;
+
+/** Try mode: while the sample is loaded, a sandbox banner (Reset sample once it was changed). */
 function sampleBanner() {
-  const org = getState().organization;
-  if (!sampleActive() || !DEMO_ORG_NAMES.includes(org.name)) return;
+  const state = getState();
+  if (!sampleActive() || !DEMO_ORG_NAMES.includes(state.organization.name)) {
+    sampleBannerKey = null;
+    hideBanner('sample');
+    return;
+  }
+  const changed = !unchangedDemo(state);
+  const key = `${getLang()}:${changed}`;
+  if (key === sampleBannerKey && document.getElementById('banner-sample')) return;
+  sampleBannerKey = key;
   showBanner('sample', {
     kind: 'info',
-    text: t('sample.text'),
+    text: [h('strong', {}, t('sample.try')), h('span', { class: 'banner-more' }, ' ', t('sample.tryMore'))],
     actions: [
-      { label: t('sample.clear'), onClick: startOwnBia, primary: true },
+      { id: 'sample-start', label: t('sample.startOwn'), short: t('sample.startShort'), onClick: startOwnBia, primary: true },
+      changed ? { id: 'sample-reset', label: t('sample.reset'), short: t('sample.resetShort'), onClick: resetSample } : null,
       {
+        id: 'sample-dismiss',
         label: t('common.dismiss'),
+        short: '×',
         onClick: () => {
           setSample(false);
+          sampleBannerKey = null;
           if (current.key === 'dashboard') renderRoute(currentRoute(), { focus: false });
         }
       }
-    ]
+    ].filter(Boolean)
   });
 }
 
@@ -233,7 +255,7 @@ let approvalBannerDismissed = null;
 /** "Changed since approval": shown while an approved BIA that was changed is a draft. */
 function approvalBanner() {
   const ap = getState().organization.approval || {};
-  if (ap.status !== 'draft' || !ap.changedSince || approvalBannerDismissed === ap.changedSince) {
+  if (ap.status !== 'draft' || !ap.changedSince || approvalBannerDismissed === ap.changedSince || unchangedDemo(getState())) {
     hideBanner('approval');
     return;
   }
@@ -264,6 +286,8 @@ function storageBanner() {
 
 function setActiveNav(key) {
   const navKey = key === 'editor' || key === 'wizard' ? 'processes' : key;
+  // the header's Help ▾ shows which help page is open
+  document.querySelector('.help-menu-btn')?.toggleAttribute('data-current', key === 'settings' || key === 'about');
   for (const a of navList.querySelectorAll('a')) {
     if (a.dataset.key === navKey) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -279,6 +303,7 @@ const VIEWS = {
   organization: renderOrganization,
   settings: renderSettings,
   about: renderAbout,
+  report: renderReport,
   notfound: (container) => {
     container.append(h('div', { class: 'page-header' }, h('h1', { tabindex: '-1', id: 'page-title' }, t('title.notfound'))), h('p', {}, h('a', { href: '#/home' }, t('notfound.link'))));
     return {};
@@ -286,17 +311,22 @@ const VIEWS = {
 };
 
 function renderRoute(route, { focus = true } = {}) {
-  if (current.view && current.view.destroy) current.view.destroy();
+  const leaving = Boolean(current.hash && current.hash !== routerState.hash);
+  if (current.view && current.view.destroy) current.view.destroy({ leaving });
   clear(main);
+  const steps = stepper(route.key);
+  if (steps) main.append(steps);
   const container = h('div', { class: 'view' });
   main.append(container);
   current.key = route.key;
+  main.dataset.route = route.key;
   current.route = route;
+  current.hash = routerState.hash;
   current.view = VIEWS[route.key](container, route) || {};
-  if (NEXT_STEP_PAGES[route.key]) {
-    const bar = nextStepBar(NEXT_STEP_PAGES[route.key]);
-    if (bar) container.append(bar);
-  }
+  const footer = stepFooter(route.key);
+  main.classList.toggle('has-step-footer', Boolean(footer));
+  if (footer) container.append(footer);
+  watchStepFooter(footer);
   setActiveNav(route.key);
   document.title = `${t(`title.${route.key}`)} – ${t('app.name')}`;
   if (focus) {
@@ -306,16 +336,40 @@ function renderRoute(route, { focus = true } = {}) {
   }
 }
 
-async function onHashChange() {
-  const hash = location.hash || DEFAULT_HASH;
-  if (current.view && current.view.canLeave && hash !== routerState.hash) {
-    const ok = await current.view.canLeave();
-    if (!ok) {
-      history.replaceState(null, '', routerState.hash);
-      return;
-    }
+/**
+ * Toasts sit 12 px above the step footer whenever the footer is on screen
+ * (it is sticky on phones), so the two never overlap.
+ */
+let footerObserver = null;
+function placeToasts() {
+  const region = document.getElementById('toast-region');
+  if (!region) return;
+  const f = document.getElementById('step-footer');
+  let off = 0;
+  if (f && f.getClientRects().length) {
+    const r = f.getBoundingClientRect();
+    if (r.top < window.innerHeight && r.bottom > 0) off = window.innerHeight - r.top;
   }
-  routerState.hash = location.hash || DEFAULT_HASH;
+  region.style.bottom = off > 0 ? `${Math.ceil(off) + 12}px` : '';
+}
+function watchStepFooter(footer) {
+  if (footerObserver) footerObserver.disconnect();
+  footerObserver = null;
+  if (footer && typeof ResizeObserver === 'function') {
+    footerObserver = new ResizeObserver(placeToasts);
+    footerObserver.observe(footer);
+  }
+  placeToasts();
+}
+window.addEventListener('scroll', placeToasts, { passive: true });
+window.addEventListener('resize', placeToasts);
+window.addEventListener('bia:toast', placeToasts);
+
+/** Leaving a page never asks: forms keep their unfinished input as a draft. */
+function onHashChange() {
+  const hash = location.hash || DEFAULT_HASH;
+  routerState.hash = hash;
+  recordRoute(hash);
   renderRoute(parseRoute(hash));
 }
 
@@ -345,11 +399,6 @@ window.addEventListener('bia:set-lang', (e) => {
 
 async function switchLanguage(code) {
   if (code === getLang()) return;
-  // An editor draft with errors cannot survive a re-render: ask first.
-  if (current.view && current.view.canLeave && !current.view.keepsStateOnRerender && current.view.isDirty && current.view.isDirty()) {
-    const ok = await current.view.canLeave();
-    if (!ok) return;
-  }
   setLang(code);
   translateDemoIfUnchanged(code);
   await ensureFont();
@@ -360,6 +409,7 @@ async function switchLanguage(code) {
   refreshTourChip();
   renderRoute(currentRoute(), { focus: false });
   sampleBanner();
+  showReturnBanner();
   hideBanner('approval');
   approvalBanner();
   const pressed = root.querySelector(`.lang-btn[lang="${code}"]`);
@@ -373,15 +423,16 @@ async function start() {
   const loaded = initStore();
   if (loaded.fresh) {
     // Very first visit (empty storage): show a finished sample BIA straight away.
-    replaceState(buildDemoData(todayISO(), { lang: getLang() }));
-    flushSave();
     setSample(true);
+    replaceState(buildDemoData(todayISO(), { lang: getLang() }), { noHistory: true });
+    flushSave();
   }
   await ensureFont();
   applyChartDefaults();
   buildShell();
 
   onStatus(renderStatus);
+  document.addEventListener('keydown', onUndoKey);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && navList && navList.classList.contains('open')) {
       closeNav();
@@ -404,7 +455,9 @@ async function start() {
 
   subscribe((state, meta) => {
     approvalBanner();
-    if (meta.replaced) sampleBanner();
+    if (meta.recorded && !meta.replaced) countReturnChange();
+    if (meta.source === 'history') checkReturnAfterRestore();
+    sampleBanner();
     if (meta.storageOnly) {
       if (current.view && current.view.onSaved) current.view.onSaved();
       return;
@@ -432,21 +485,13 @@ async function start() {
     },
     true
   );
-  window.addEventListener('beforeunload', (e) => {
-    if (current.view && current.view.isDirty && current.view.isDirty()) {
-      e.preventDefault();
-      e.returnValue = '';
-    }
-  });
 
-  window.addEventListener('bia:data-replaced', () => {
-    setSample(false);
-    markExported(false);
-  });
 
   routerState.hash = location.hash || DEFAULT_HASH;
+  recordRoute(routerState.hash);
   renderRoute(parseRoute(routerState.hash), { focus: false });
   sampleBanner();
+  showReturnBanner();
   approvalBanner();
   maybeAutoStartTour();
   setUnsavedCheck(() => Boolean(current.view && current.view.isDirty && current.view.isDirty()));

@@ -8,8 +8,15 @@ export const WORKFLOW = [
   { id: 'organization', hash: '#/organization' },
   { id: 'processes', hash: '#/processes' },
   { id: 'results', hash: '#/dashboard' },
-  { id: 'export', hash: null } // an action (export the report), not a page
+  { id: 'report', hash: '#/report' } // the Report page (download the report)
 ];
+
+/** Which workflow step a route belongs to (null: not a step page). Quick add and the editor are part of step 2. */
+export const ROUTE_STEP = { organization: 0, processes: 1, wizard: 1, editor: 1, dashboard: 2, report: 3 };
+
+export function stepForRoute(key) {
+  return Object.prototype.hasOwnProperty.call(ROUTE_STEP, key) ? ROUTE_STEP[key] : null;
+}
 
 /**
  * Steps with done flags, derived from the data:
@@ -27,10 +34,16 @@ export function workflowStatus(state, { exported = false } = {}) {
   return { steps: WORKFLOW.map((s, i) => ({ ...s, n: i + 1, done: done[i] })), next: next === -1 ? null : next };
 }
 
-/** The step after a page in the workflow (Organization -> Processes -> Results -> Export). */
+/** The step after a page in the workflow (Organization -> Processes -> Results -> Report). */
 export function nextStepAfter(pageId) {
   const i = WORKFLOW.findIndex((s) => s.id === pageId);
   return i === -1 || i === WORKFLOW.length - 1 ? null : { ...WORKFLOW[i + 1], n: i + 2 };
+}
+
+/** The step before a page in the workflow. */
+export function prevStepBefore(pageId) {
+  const i = WORKFLOW.findIndex((s) => s.id === pageId);
+  return i <= 0 ? null : { ...WORKFLOW[i - 1], n: i };
 }
 
 /** Workflow numbers: Western digits in both languages, like every other number in the app. */

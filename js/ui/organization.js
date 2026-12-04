@@ -4,31 +4,45 @@ import { getState, update, setDraftStatus } from '../store.js';
 import { SECTORS, CURRENCY } from '../constants.js';
 import { validateOrganization, APPROVAL_STATUSES } from '../engine.js';
 import { todayISO, defaultApproval } from '../storage.js';
-import { h, clear, icon, pageHeader, confirmDialog } from './components.js';
+import { h, clear, icon, toast } from './components.js';
+import { readDraft, writeDraft, clearDraft } from '../drafts.js';
+import { navigate } from '../router.js';
+import { unchangedDemo } from '../demo.js';
 import { t, tIssue } from '../i18n/index.js';
-import { consumeStartHint } from '../actions.js';
+import { stepHeader } from './stepper.js';
 
 /** Required once the status is "Approved". */
 const APPROVER_FIELDS = ['approvedBy', 'approverRole', 'approvalDate'];
 
 export function renderOrganization(container) {
   const org0 = getState().organization;
-  const draft = { ...org0, approval: { ...defaultApproval(org0.assessmentDate), ...(org0.approval || {}) } };
-  let dirty = false;
+  // An unfinished (invalid) draft from an earlier visit reopens with its errors shown.
+  const stored = readDraft('org');
+  const storedOk = stored && typeof stored.name === 'string' && stored.approval && typeof stored.approval === 'object';
+  if (stored && !storedOk) clearDraft('org');
+  const base = storedOk ? stored : org0;
+  const draft = { ...base, approval: { ...defaultApproval(base.assessmentDate), ...(base.approval || {}) } };
+  let dirty = Boolean(storedOk);
   const msgs = {};
   const inputs = {};
   // errors show for a field only once it was touched (edited or left), or for all
   // fields once a save was blocked; nothing is flagged red on first load
   const touched = new Set();
   let showAll = false;
+  let apDetails = null;
   setDraftStatus(null);
 
-  function changed() {
+  function changed(fieldKey = 'details') {
     const v = validateOrganization(draft, todayISO());
     if (!v.errors.length) {
       dirty = false;
+      clearDraft('org');
       setDraftStatus(null);
-      update((s) => ({ ...s, organization: { ...draft, currency: CURRENCY } }), { source: 'organization' });
+      update((s) => ({ ...s, organization: { ...draft, approval: { ...draft.approval }, currency: CURRENCY } }), {
+        source: 'organization',
+        label: { key: 'undo.l.org' },
+        coalesceKey: `org:${fieldKey}`
+      });
       // An approved BIA whose content changed is now a draft: show that here too.
       const ap = getState().organization.approval;
       if (ap && ap.status !== draft.approval.status) {
@@ -37,6 +51,7 @@ export function renderOrganization(container) {
       }
     } else {
       dirty = true;
+      writeDraft('org', draft);
       setDraftStatus(v.errors.length);
     }
     refresh(v);
@@ -51,7 +66,7 @@ export function renderOrganization(container) {
     if (!sel) return;
     for (const opt of sel.options) opt.textContent = statusLabel(opt.value);
     sel.value = draft.approval.status;
-    changedNote.hidden = !(draft.approval.status === 'draft' && draft.approval.changedSince);
+    changedNote.hidden = !(draft.approval.status === 'draft' && draft.approval.changedSince && !unchangedDemo(getState()));
   }
 
   function refresh(v = validateOrganization(draft, todayISO())) {
@@ -62,6 +77,7 @@ export function renderOrganization(container) {
       const errs = touched.has(field) || showAll ? v.errors.filter((e) => e.field === field) : [];
       for (const e of errs) el.append(h('p', { class: 'field-error' }, icon('error'), tIssue(e)));
       if (field !== 'approval.nextReviewDate') for (const w of v.warnings.filter((x) => x.field === field)) el.append(h('p', { class: 'field-warning' }, icon('warning'), tIssue(w)));
+      if (errs.length && field.startsWith('approval.') && draft.approval.status !== 'draft' && apDetails) apDetails.open = true;
       if (errs.length) inputs[field].setAttribute('aria-invalid', 'true');
       else inputs[field].removeAttribute('aria-invalid');
     }
@@ -89,7 +105,7 @@ export function renderOrganization(container) {
       input.addEventListener('change', () => {
         draft[key] = input.value;
         touched.add(key);
-        changed();
+        changed(key);
       });
     } else {
       input = multiline
@@ -99,7 +115,7 @@ export function renderOrganization(container) {
       input.addEventListener('input', () => {
         draft[key] = input.value;
         touched.add(key);
-        changed();
+        changed(key);
       });
     }
     input.addEventListener('blur', () => {
@@ -139,7 +155,7 @@ export function renderOrganization(container) {
         // "Approved" needs these at once: flag them right away
         if (draft.approval.status === 'approved') for (const f of APPROVER_FIELDS) touched.add(`approval.${f}`);
         syncStatus();
-        changed();
+        changed(`approval.${key}`);
       });
     } else {
       input = h('input', { id, type, dir: type === 'date' ? null : 'auto', autocomplete: 'off', 'aria-describedby': desc });
@@ -147,7 +163,7 @@ export function renderOrganization(container) {
       input.addEventListener('input', () => {
         draft.approval[key] = input.value;
         touched.add(`approval.${key}`);
-        changed();
+        changed(`approval.${key}`);
       });
     }
     input.addEventListener('blur', () => {
@@ -160,12 +176,10 @@ export function renderOrganization(container) {
   }
 
   container.append(
-    pageHeader(t('title.organization')),
-    ...(consumeStartHint() ? [h('p', { class: 'start-hint', role: 'status', id: 'start-hint' }, t('start.hint'))] : []),
+    stepHeader(0, t('title.organization'), t('step.org.intro')),
     h(
       'section',
       { class: 'card' },
-      h('p', { class: 'muted' }, t('org.intro')),
       summary,
       h(
         'form',
@@ -179,10 +193,10 @@ export function renderOrganization(container) {
         field('scope', t('org.scope'), { multiline: true, hint: t('org.scopeHint') })
       )
     ),
-    h(
-      'section',
-      { class: 'card', 'aria-labelledby': 'ap-h' },
-      h('h2', { id: 'ap-h' }, t('ap.title')),
+    (apDetails = h(
+      'details',
+      { class: 'card ap-details', id: 'ap-details' },
+      h('summary', {}, h('h2', { id: 'ap-h' }, t('ap.summary'))),
       h('p', { class: 'muted' }, t('ap.intro')),
       h(
         'form',
@@ -195,29 +209,57 @@ export function renderOrganization(container) {
         apField('approvalDate', t('ap.approvalDate'), { type: 'date' }),
         apField('nextReviewDate', t('ap.nextReview'), { type: 'date', hint: t('ap.nextReviewHint'), describedBy: 'ap-review-msg', extra: reviewMsg })
       )
-    )
+    ))
   );
   syncStatus();
   refresh();
 
+  if (dirty) {
+    showAll = true;
+    const v = validateOrganization(draft, todayISO());
+    setDraftStatus(v.errors.length);
+    refresh(v);
+    container.querySelector('.step-header')?.after(
+      h(
+        'p',
+        { class: 'field-info draft-note', id: 'org-draft-note' },
+        icon('info'),
+        ' ',
+        t('draft.restored'),
+        ' ',
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'link-btn',
+            id: 'org-discard-draft',
+            onclick: () => {
+              clearDraft('org');
+              dirty = false;
+              setDraftStatus(null);
+              navigate(location.hash);
+            }
+          },
+          t('draft.discardDraft')
+        )
+      )
+    );
+  }
+
+  // Undo/redo is about saved data: an unfinished draft of this form goes away with it.
+  const onRestore = () => {
+    if (!dirty) return;
+    dirty = false;
+    clearDraft('org');
+    setDraftStatus(null);
+  };
+  window.addEventListener('bia:before-restore', onRestore);
+
   return {
     isDirty: () => dirty,
-    async canLeave() {
-      if (!dirty) return true;
-      // leaving with unsaved changes counts as "submit": flag every missing field
-      showAll = true;
-      refresh();
-      const ok = await confirmDialog(t('ed.discardTitle'), t('org.discardText'), {
-        confirmLabel: t('ed.discardBtn'),
-        danger: true
-      });
-      if (ok) {
-        dirty = false;
-        setDraftStatus(null);
-      }
-      return ok;
-    },
-    destroy() {
+    destroy({ leaving = false } = {}) {
+      window.removeEventListener('bia:before-restore', onRestore);
+      if (leaving && dirty) toast(t('draft.kept', { name: draft.name.trim() || t('undo.l.org') }));
       setDraftStatus(null);
     }
   };

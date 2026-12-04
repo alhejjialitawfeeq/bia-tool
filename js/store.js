@@ -1,7 +1,11 @@
 // Application state store with subscribe/notify and debounced autosave.
 
-import { loadState, saveState, createInitialState, todayISO } from './storage.js';
+import { loadState, saveState, createInitialState, todayISO, cleanState, parseImportText } from './storage.js';
 import { approvalAfterChange } from './engine.js';
+import { History } from './history.js';
+import { getFlags, setFlags } from './flags.js';
+
+export const HISTORY_KEY = 'bia-tool-history-v1';
 
 const listeners = new Set();
 const statusListeners = new Set();
@@ -12,6 +16,8 @@ let storageOk = true;
 let loadError = null;
 let saveBlocked = false; // unreadable saved data with no backup copy: never autosave over it
 let draftErrors = null; // error count while an editor draft has errors (not saved)
+let history = new History();
+const historyListeners = new Set();
 
 export function initStore() {
   const loaded = loadState();
@@ -20,7 +26,110 @@ export function initStore() {
   storageOk = loaded.error !== 'unavailable';
   saveBlocked = Boolean(loaded.saveBlocked);
   if (saveBlocked) storageOk = false;
+  history = loadHistory();
   return loaded;
+}
+
+// ---------------------------------------------------------------------------
+// Undo history (js/history.js), kept in localStorage next to the data
+// ---------------------------------------------------------------------------
+
+/** Every stored snapshot goes through the same migrate/clean path as saved data; bad ones are dropped. */
+function validSnapshotState(s) {
+  const r = parseImportText(JSON.stringify(s));
+  return r.ok ? r.state : null;
+}
+
+function loadHistory() {
+  try {
+    const text = window.localStorage.getItem(HISTORY_KEY);
+    if (!text) return new History();
+    return History.fromJSON(JSON.parse(text), { validateState: validSnapshotState });
+  } catch (e) {
+    return new History();
+  }
+}
+
+/** Writes the history; when storage is full the oldest entries are left out until it fits (memory keeps all). */
+function saveHistory() {
+  const json = history.toJSON();
+  let past = json.past;
+  let future = json.future;
+  for (;;) {
+    try {
+      window.localStorage.setItem(HISTORY_KEY, JSON.stringify({ v: 1, past, future }));
+      return true;
+    } catch (e) {
+      if (past.length) past = past.slice(1);
+      else if (future.length) future = future.slice(1);
+      else {
+        try {
+          window.localStorage.removeItem(HISTORY_KEY);
+        } catch (e2) {
+          /* ignore */
+        }
+        return false; // memory only, never an error message
+      }
+    }
+  }
+}
+
+function emitHistory() {
+  for (const fn of historyListeners) fn();
+}
+
+export function onHistory(fn) {
+  historyListeners.add(fn);
+  return () => historyListeners.delete(fn);
+}
+
+export function canUndo() {
+  return history.canUndo();
+}
+
+export function canRedo() {
+  return history.canRedo();
+}
+
+export function peekUndo() {
+  return history.peekUndo();
+}
+
+export function peekRedo() {
+  return history.peekRedo();
+}
+
+/** The current data and flags, as a history snapshot. */
+export function currentSnapshot() {
+  return { state: cleanState(state), flags: getFlags() };
+}
+
+/** Applies a snapshot (undo/redo/restore): not recorded, approval status untouched, flags restored. */
+export function restoreSnapshot(snapshot) {
+  update(() => JSON.parse(JSON.stringify(snapshot.state)), { replaced: true, noHistory: true, source: 'history', flags: snapshot.flags });
+}
+
+/** Undo the last change. Returns its label ({ key, params }) or null. */
+export function undo() {
+  const r = history.undo(currentSnapshot());
+  if (!r) return null;
+  restoreSnapshot(r.snapshot);
+  emitHistory();
+  return r.label;
+}
+
+export function redo() {
+  const r = history.redo(currentSnapshot());
+  if (!r) return null;
+  restoreSnapshot(r.snapshot);
+  emitHistory();
+  return r.label;
+}
+
+export function clearHistory() {
+  history.clear();
+  emitHistory();
+  scheduleSave();
 }
 
 export function getState() {
@@ -86,24 +195,54 @@ export function flushSave() {
   }
   const ok = saveState(state);
   storageOk = ok;
+  if (ok) saveHistory();
   emitStatus(currentStatus());
   for (const fn of listeners) fn(state, { storageOnly: true });
 }
 
-/** Replace state via an updater (state => newState). Notifies and autosaves. */
+function snapshotOrNull(s) {
+  try {
+    return { state: cleanState(s), flags: getFlags() };
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Replace state via an updater (state => newState). Notifies and autosaves.
+ * meta.label ({ key, params }) names the change for Undo; meta.coalesceKey
+ * joins quick edits of one field into one undo step; meta.noHistory skips
+ * the history; meta.flags ({ sample, exported }) are set after the snapshot
+ * of the old data was taken. Listeners get meta.recorded = true when the
+ * change was recorded (a real change by the user).
+ */
 export function update(updater, meta = {}) {
   const prev = state;
+  const before = meta.noHistory ? null : snapshotOrNull(prev);
   state = updater(state);
   // An approved BIA that changes becomes a draft again (not when data is replaced wholesale).
   if (!meta.replaced) state = approvalAfterChange(prev, state);
-  for (const fn of listeners) fn(state, meta);
+  let recorded = false;
+  if (before) {
+    const after = snapshotOrNull(state);
+    const changedData = !after || JSON.stringify(after.state) !== JSON.stringify(before.state);
+    const changedFlags = meta.flags && Object.keys(meta.flags).some((k) => typeof meta.flags[k] === 'boolean' && meta.flags[k] !== before.flags[k]);
+    if (changedData || changedFlags) {
+      history.record(before, meta.label, { coalesceKey: meta.coalesceKey || null });
+      recorded = true;
+    }
+  }
+  if (meta.flags) setFlags(meta.flags);
+  const m = recorded ? { ...meta, recorded } : meta;
+  for (const fn of listeners) fn(state, m);
+  if (recorded) emitHistory();
   scheduleSave();
 }
 
-export function replaceState(newState) {
-  update(() => newState, { replaced: true });
+export function replaceState(newState, meta = {}) {
+  update(() => newState, { replaced: true, ...meta });
 }
 
-export function resetState() {
-  update(() => createInitialState(todayISO()), { replaced: true });
+export function resetState(meta = {}) {
+  update(() => createInitialState(todayISO()), { replaced: true, ...meta });
 }

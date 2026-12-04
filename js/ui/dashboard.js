@@ -5,14 +5,15 @@ import { getState } from '../store.js';
 import { TIERS, HEAT_COLORS } from '../constants.js';
 import { rankProcesses, contrastText } from '../engine.js';
 import { t, fmtHours } from '../i18n/index.js';
-import { h, clear, emptyState, pageHeader, tierBadge, nextId, infoTip } from './components.js';
+import { h, clear, emptyState, pageHeader, tierBadge, nextId, infoTip, termNote } from './components.js';
 import { keyFindings, findingText } from '../findings.js';
 import { todayISO } from '../storage.js';
 import { translator, getLang } from '../i18n/index.js';
 import { startTour } from './tour.js';
 import { doughnutChart, tierCounts, impactChart } from './charts.js';
 import { dependencySummaryView, watchOutsView } from './dependencies.js';
-import { dataActions, addProcess, loadDemo, startOwnButton, sampleActive, ownData } from '../actions.js';
+import { addProcess, loadDemo, sampleActive } from '../actions.js';
+import { stepHeader } from './stepper.js';
 
 let selectedProcessId = null;
 
@@ -36,7 +37,8 @@ function markHeroSeen() {
 
 /** The introduction collapsed to one line, with a link to Home. */
 function introLine() {
-  return h('p', { class: 'intro-line muted' }, t('hero.line'), ' ', h('a', { href: '#/home' }, t('hero.more')));
+  // The step intro above already says what the page is for: only the link stays.
+  return h('p', { class: 'intro-line muted' }, h('a', { href: '#/home' }, t('hero.more')));
 }
 
 /** Introduction card, shown on the first visit only. */
@@ -160,11 +162,13 @@ export function renderDashboard(container) {
   const handles = [];
   const org = state.organization;
   // While the sample banner is shown it carries "Start your own BIA": no second button here.
-  container.append(pageHeader(t('title.dashboard'), sampleActive() || ownData() ? null : startOwnButton(), ...dataActions()));
+  // No toolbar: the step footer's "Next: Report" is the main action (downloads live on the Report page).
+  container.append(stepHeader(2, t('title.dashboard'), t('step.res.intro')));
   // First visit: a short introduction card; afterwards one line (the full introduction is on Home).
   // On phones the one line is used straight away, so Key findings fit on the first screen.
   const phone = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
-  if (!heroHidden() && !phone) {
+  // In Try mode (the sample) the Try mode banner already explains: no introduction card.
+  if (!heroHidden() && !phone && !sampleActive()) {
     const hero = heroCard(() => {
       hero.replaceWith(introLine());
       document.getElementById('page-title')?.focus();
@@ -212,7 +216,10 @@ export function renderDashboard(container) {
 
   // Key findings first, then the figures, then the charts.
   const findings = findingsCard(state);
-  if (findings) container.append(findings);
+  if (findings) {
+    findings.append(termNote(['mtpd', 'rto', 'rpo']));
+    container.append(findings);
+  }
 
   container.append(
     h(
@@ -316,6 +323,47 @@ export function renderDashboard(container) {
       dependencySummaryView(state)
     )
   );
+
+  // Wide screens: a short "On this page" list to jump to the long sections.
+  if (!phone) {
+    const targets = [
+      ['d-find', 'dash.jumpFind'],
+      ['d-heat', 'dash.jumpHeat'],
+      ['d-deps', 'dash.jumpDeps']
+    ].filter(([id]) => container.querySelector(`#${id}`));
+    if (targets.length > 1) {
+      container.querySelector('.step-header')?.after(
+        h(
+          'nav',
+          { class: 'jump-list', 'aria-label': t('dash.jump') },
+          h('span', { class: 'jump-label', 'aria-hidden': 'true' }, t('dash.jump'), ':'),
+          h(
+            'ul',
+            {},
+            targets.map(([id, key]) =>
+              h(
+                'li',
+                {},
+                h('button', {
+                  type: 'button',
+                  class: 'link-btn',
+                  'data-jump': id,
+                  onclick: (e) => {
+                    e.preventDefault();
+                    const el = document.getElementById(id);
+                    if (!el) return;
+                    el.setAttribute('tabindex', '-1');
+                    el.scrollIntoView({ block: 'start' });
+                    el.focus({ preventScroll: true });
+                  }
+                }, t(key))
+              )
+            )
+          )
+        )
+      );
+    }
+  }
 
   return {
     destroy() {

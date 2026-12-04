@@ -68,9 +68,10 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
   await page.waitForSelector('.findings-list li');
 
   // Sample company on the first visit
-  assert.match(await page.locator('#banner-sample').innerText(), /sample company/);
+  assert.match(await page.locator('#banner-sample').innerText(), /Sample company \(fictional\)\. Try anything/);
   // One compact sample banner carries "Start your own BIA" (no second button in the page header)
-  assert.equal(await page.locator('#banner-sample button.btn-primary').innerText(), 'Start your own BIA →');
+  assert.equal(await page.locator('#banner-sample button.btn-primary').innerText(), 'Start my own BIA');
+  assert.equal(await page.locator('#banner-sample [data-action="sample-reset"]').count(), 0, 'Reset sample only once the sample was changed');
   assert.equal(await page.locator('.page-header #start-own-bia').count(), 0);
   // Key findings come before the KPI tiles
   assert.ok(await page.evaluate(() => document.querySelector('.card.findings').compareDocumentPosition(document.querySelector('.kpis')) & Node.DOCUMENT_POSITION_FOLLOWING));
@@ -88,8 +89,8 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
   await page.waitForSelector('.why-tier');
   assert.match(await page.locator('.why-tier').innerText(), /Tier 1 because Operational impact reaches 4 \(Major\) at 4h/);
 
-  // Export PDF (< 2 MB)
-  await page.goto(`${base}#/dashboard`);
+  // Export PDF (< 2 MB) from the Report page (Round 5)
+  await page.goto(`${base}#/report`);
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-report')]);
   const path = await download.path();
   const size = (await stat(path)).size;
@@ -100,9 +101,9 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
   await page.click('.lang-btn[lang="ar"]');
   await page.waitForFunction(() => document.documentElement.dir === 'rtl');
   await page.reload();
-  await page.waitForSelector('.findings-list li');
+  await page.waitForSelector('#export-report');
   assert.equal(await page.evaluate(() => document.documentElement.lang), 'ar');
-  assert.match(await page.locator('#page-title').innerText(), /لوحة النتائج/);
+  assert.match(await page.locator('#page-title').innerText(), /التقرير/);
 
   assert.deepEqual(problems, []);
   await ctx.close();
@@ -125,74 +126,11 @@ test('a new process keeps its id after the first save (Duplicate does not reopen
   await ctx.close();
 });
 
-test('"Start your own BIA" offers a backup, clears everything and opens the Organization page', async () => {
-  for (const lang of ['en', 'ar']) {
-    const { ctx, page, problems } = await freshPage();
-    await page.goto(`${base}#/dashboard`);
-    await page.waitForSelector('.findings-list li');
-    if (lang === 'ar') {
-      await page.click('.lang-btn[lang="ar"]');
-      // dir flips first; the view re-renders after the Arabic font loads (up to 1.5 s)
-      await page.waitForFunction(() => /لوحة النتائج/.test(document.getElementById('page-title')?.textContent || ''));
-    }
-    // With the sample shown, the action is in the sample banner
-    const button = page.locator('#banner-sample button.btn-primary');
-    assert.equal(await button.innerText(), lang === 'ar' ? 'ابدأ تحليلك الخاص ←' : 'Start your own BIA →');
-
-    // An untouched demo is cleared straight away (B1) — checked once, in English
-    if (lang === 'en') {
-      await button.click();
-      await page.waitForFunction(() => location.hash === '#/organization');
-      assert.equal(await page.locator('dialog[open]').count(), 0, 'no warning for an untouched demo');
-      await page.goto(`${base}#/dashboard`);
-      await page.click('main .menu-wrap > button >> nth=0');
-      await page.click('.menu-item:has-text("Load demo: Logistics")');
-      await page.waitForSelector('.findings-list li');
-    }
-    // Edited demo data: the warning comes back
-    await page.goto(`${base}#/organization`);
-    await page.fill('#org-assessor', 'Edited by me');
-    await page.goto(`${base}#/dashboard`);
-    await page.waitForSelector('.findings-list li');
-
-    // Cancel keeps the data
-    await button.click();
-    await page.click('dialog[open] [data-action="start-cancel"]');
-    assert.equal(await page.locator('dialog[open]').count(), 0);
-    assert.ok(await page.locator('.findings-list li').count() > 0);
-
-    // Export backup first: downloads JSON and the dialog stays open
-    await button.click();
-    if (lang === 'en') assert.match(await page.locator('dialog[open] .dialog-body').innerText(), /This will clear all current data \(including the demo\) from this browser\. Export a JSON backup first if you need it\./);
-    const [download] = await Promise.all([page.waitForEvent('download'), page.click('dialog[open] [data-action="start-export"]')]);
-    assert.match(download.suggestedFilename(), /\.json$/);
-    const backup = JSON.parse(await readFile(await download.path(), 'utf8'));
-    assert.equal(backup.processes.length, 6);
-    assert.equal(await page.locator('dialog[open]').count(), 1, 'dialog stays open after the backup');
-
-    // Clear and start: everything gone, Organization page with the Step 1 hint
-    await page.click('dialog[open] [data-action="start-clear"]');
-    await page.waitForFunction(() => location.hash === '#/organization');
-    await page.waitForSelector('#start-hint');
-    if (lang === 'en') assert.equal(await page.locator('#start-hint').innerText(), 'Step 1: enter your organization details, then add your first process.');
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('bia-tool-v1') || 'null'));
-    assert.ok(!stored || (stored.processes.length === 0 && !stored.organization.name), 'all data cleared');
-    assert.equal(await page.locator('#banner-sample').count(), 0, 'sample banner is gone');
-    assert.equal(await page.inputValue('#org-name'), '');
-
-    // The button stays on the Dashboard when there is no data
-    await page.goto(`${base}#/dashboard`);
-    await page.waitForSelector('.page-header #start-own-bia');
-    assert.deepEqual(problems, []);
-    await ctx.close();
-  }
-});
-
 test('Quick add: Add process opens the wizard; answers fill the matrix and save', async () => {
   const { ctx, page, problems } = await freshPage();
   await page.goto(`${base}#/processes`);
   await page.waitForSelector('.page-header');
-  await page.click('main .page-header button:has-text("Add process")');
+  await page.click('main .page-header #add-process');
   await page.waitForFunction(() => location.hash === '#/processes/quick');
   assert.match(await page.locator('.wiz-progress').innerText(), /Step 1 of 4/);
 
@@ -337,6 +275,9 @@ test('first visit with an Arabic browser starts in Arabic; the tour can switch l
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   await page.goto(base);
+  await page.waitForSelector('#tour-chip');
+  assert.equal(await page.locator('dialog.tour[open]').count(), 0, 'Round 5: the tour never opens by itself');
+  await page.click('#tour-chip .tour-chip-btn');
   await page.waitForSelector('dialog.tour[open]');
   assert.equal(await page.evaluate(() => document.documentElement.lang), 'ar');
   await page.click('dialog.tour .tour-lang-btn[lang="en"]');
@@ -357,21 +298,22 @@ test('Home is the landing page: hero, stepper from the data, numbered nav and Ne
     await page.goto(base);
     await page.waitForSelector('.home-steps .step');
     assert.match(await page.locator('#page-title').innerText(), lang === 'en' ? /^Business Impact Analysis Tool$/ : /^أداة تحليل أثر الأعمال$/);
-    assert.equal(await page.locator('.nav-list a').first().getAttribute('data-key'), 'home');
-    const nums = await page.locator('.nav-list .nav-num').allInnerTexts();
-    assert.deepEqual(nums, ['1', '2', '3'], 'Western digits in both languages (Round 4 B8)');
+    // Round 5: the header lists the steps only (Home is the brand link)
+    assert.equal(await page.locator('.nav-list a').first().getAttribute('data-key'), 'organization');
+    const nums = (await page.locator('.nav-list .nav-num').allTextContents()).map((x) => x.trim());
+    assert.deepEqual(nums, ['1', '2', '3', '4'], 'Western digits in both languages (Round 4 B8)');
     assert.match(await page.locator('.nav-list a[data-key="dashboard"]').innerText(), lang === 'en' ? /Results/ : /النتائج/);
     // The sample is complete, so steps 1-3 are done and Export is next
     assert.equal(await page.locator('.home-steps .step.done').count(), 3);
-    assert.equal(await page.locator('.home-steps .step.next').getAttribute('data-step'), 'export');
+    assert.equal(await page.locator('.home-steps .step.next').getAttribute('data-step'), 'report');
     assert.match(await page.locator('#header-author').innerText(), lang === 'en' ? /by Ali Alhejji/ : /علي آل حجي/);
-    // Next step bars follow the workflow
+    // Step footers follow the workflow (Round 5)
     await page.goto(`${base}#/organization`);
-    await page.waitForSelector('.next-step a[href="#/processes"]');
+    await page.waitForSelector('#step-footer #step-next[href="#/processes"]');
     await page.goto(`${base}#/processes`);
-    await page.waitForSelector('.next-step a[href="#/dashboard"]');
+    await page.waitForSelector('#step-footer #step-next[href="#/dashboard"]');
     await page.goto(`${base}#/dashboard`);
-    await page.waitForSelector('.next-step button.next-step-btn');
+    await page.waitForSelector('#step-footer #step-next[href="#/report"]');
     assert.match(await page.locator('#page-title').innerText(), lang === 'en' ? /Results dashboard/ : /لوحة النتائج/);
     // "See a sample analysis" goes to the Results dashboard
     await page.goto(`${base}#/home`);
@@ -382,7 +324,7 @@ test('Home is the landing page: hero, stepper from the data, numbered nav and Ne
   }
 });
 
-test('tour: auto-starts on desktop from Home and spotlights each step (English and Arabic)', async () => {
+test('tour: the chip starts it on desktop; it spotlights each step (English and Arabic)', async () => {
   for (const lang of ['en', 'ar']) {
     const { ctx, page, problems } = await freshPage();
     await page.addInitScript((l) => {
@@ -393,16 +335,20 @@ test('tour: auto-starts on desktop from Home and spotlights each step (English a
       }
     }, lang);
     await page.goto(base);
+    await page.waitForSelector('#tour-chip');
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('dialog.tour').count(), 0, 'no auto-start (Round 5)');
+    await page.click('#tour-chip .tour-chip-btn');
     await page.waitForSelector('dialog.tour[open][data-step="welcome"]');
     assert.ok(await page.locator('dialog.tour .tour-contacts').isVisible(), 'author links in step 1');
     const seen = [];
-    for (const id of ['welcome', 'why', 'findings', 'heat', 'start']) {
+    for (const id of ['welcome', 'steps', 'why', 'findings', 'undo', 'report', 'start']) {
       await page.waitForSelector(`dialog.tour[open][data-step="${id}"]`);
       await page.waitForFunction(() => !document.querySelector('dialog.tour .tour-hole').hidden);
       seen.push(await page.evaluate(() => location.hash.replace(/\/[0-9a-f-]{36}$/, '/:id')));
       await page.click('dialog.tour .tour-next');
     }
-    assert.deepEqual(seen, ['#/home', '#/processes/:id', '#/dashboard', '#/dashboard', '#/home']);
+    assert.deepEqual(seen, ['#/home', '#/organization', '#/processes/:id', '#/dashboard', '#/dashboard', '#/report', '#/home']);
     await page.waitForFunction(() => !document.querySelector('dialog.tour'));
     assert.equal(await page.evaluate(() => localStorage.getItem('bia-tool-tour-seen')), '1');
     assert.deepEqual(problems, []);
@@ -450,9 +396,9 @@ test('Arabic UI: Export opens the Arabic print report (real Arabic text, A4, cha
       window.top.__printed = (window.top.__printed || 0) + 1;
     };
   });
-  await page.goto(`${base}#/dashboard`);
-  await page.waitForSelector('.findings-list li');
-  assert.match(await page.locator('#export-report').innerText(), /طباعة/);
+  await page.goto(`${base}#/report`);
+  await page.waitForSelector('#export-report');
+  assert.match(await page.locator('#export-report').innerText(), /تنزيل التقرير/);
   assert.match(await page.locator('#pdf-note').innerText(), /PDF/);
   assert.equal(await page.locator('.pdf-note').count(), 1, 'only the short note, no long jsPDF notice');
   await page.click('#export-report');
@@ -473,9 +419,9 @@ test('Arabic UI: Export opens the Arabic print report (real Arabic text, A4, cha
   await pdfPage.evaluate(() => document.fonts.ready);
   const pdf = await pdfPage.pdf({ preferCSSPageSize: true });
   assert.ok(pdf.includes('IBMPlexSansArabic'), 'Arabic font embedded in the printed PDF');
-  // The English PDF is still in Data ▾
-  await page.click('main .menu-wrap > button >> nth=0');
-  assert.ok(await page.locator('text=تصدير PDF (إنجليزي)').isVisible());
+  // The English PDF is under "Other formats" on the Report page (Round 5)
+  await page.click('#report-other > summary');
+  assert.ok(await page.locator('#report-pdf-en').isVisible());
   assert.deepEqual(problems, []);
   await ctx.close();
 });
@@ -502,12 +448,46 @@ test('nothing is clipped at 360 px and 390 px (English and Arabic)', async () =>
       }
       await page.goto(`${base}#/dashboard`);
       await page.waitForSelector('.findings-list li');
-      for (const route of ['#/home', '#/dashboard', '#/processes', '#/processes/quick', '#/processes/new', '#/processes/00000000-0000-4000-8000-000000000001', '#/organization', '#/settings', '#/about']) {
+      const label = (route) => `${lang} ${route} at ${width}px${wide ? ' (wide text)' : ''}`;
+      // Round 5 / Part G: the header, stepper, step footer, banners and toasts stay inside the screen
+      const outside = () =>
+        page.evaluate((w) => {
+          const bad = [];
+          for (const sel of ['.site-header', '.header-inner > *', '.stepper-nav', '#step-footer', '#step-footer .btn', '.banner', '.banner .btn', '#toast-region .toast']) {
+            for (const el of document.querySelectorAll(sel)) {
+              if (!el.getClientRects().length) continue;
+              const r = el.getBoundingClientRect();
+              if (r.left < -0.5 || r.right > w + 0.5) bad.push(`${sel} ${Math.round(r.left)}..${Math.round(r.right)}`);
+            }
+          }
+          return bad;
+        }, width);
+      for (const route of ['#/home', '#/dashboard', '#/processes', '#/processes/quick', '#/processes/new', '#/processes/00000000-0000-4000-8000-000000000001', '#/organization', '#/settings', '#/about', '#/report']) {
         await page.goto(base + route);
         await page.waitForTimeout(250);
         const sw = await page.evaluate(() => document.documentElement.scrollWidth);
-        assert.ok(sw <= width, `${lang} ${route} at ${width}px${wide ? ' (wide text)' : ''} scrolls sideways (${sw})`);
+        assert.ok(sw <= width, `${label(route)} scrolls sideways (${sw})`);
+        assert.deepEqual(await outside(), [], label(route));
+        assert.doesNotMatch(await page.locator('main').innerText(), /\b(null|undefined)\b/, `${label(route)}: stray "null" text`);
+        const headerH = await page.evaluate(() => document.querySelector('.header-inner').getBoundingClientRect().height);
+        assert.ok(headerH <= 80, `${label(route)}: the header wraps (${headerH}px)`);
+        const bannerH = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('.banner-info')].map((b) => b.getBoundingClientRect().height)));
+        assert.ok(bannerH <= 56, `${label(route)}: banner taller than 56px (${bannerH})`);
       }
+      // An Undo toast sits above the sticky step footer
+      await page.goto(`${base}#/processes`);
+      await page.waitForSelector('.prioritized-table tbody tr');
+      await page.locator('.row-more').first().click();
+      await page.click('.menu:not([hidden]) [data-action="delete"]');
+      await page.waitForSelector('#toast-region .toast .toast-action');
+      await page.waitForTimeout(150);
+      assert.deepEqual(await outside(), [], label('undo toast'));
+      const overlap = await page.evaluate(() => {
+        const a = document.querySelector('#toast-region .toast').getBoundingClientRect();
+        const b = document.getElementById('step-footer').getBoundingClientRect();
+        return !(a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right);
+      });
+      assert.equal(overlap, false, `${label('undo toast')}: the toast covers the step footer`);
       await ctx.close();
     }
   }
@@ -517,15 +497,16 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
   const { ctx, page, problems } = await freshPage();
   await page.goto(`${base}#/dashboard`);
   await page.waitForSelector('.findings-list li');
-  // Data ▾ → Load demo: Retail bank
-  await page.click('main .menu-wrap > button >> nth=0');
-  await page.click('.menu-item:has-text("Load demo: Retail bank")');
-  await page.click('dialog[open] .btn-danger');
+  // Round 5: the demos are under Advanced settings → Your data
+  await page.goto(`${base}#/settings`);
+  await page.click('#s-data-sec > summary');
+  await page.click('#set-demo-bank');
+  assert.equal(await page.locator('dialog[open]').count(), 0, 'Round 5: no question');
   await page.waitForFunction(() => /Card payments \(mada\) authorisation/.test(document.querySelector('.findings-list')?.textContent || ''));
   const findings = await page.locator('.findings-list').innerText();
   assert.match(findings, /Single points of failure: .*Core banking system/);
   assert.match(findings, /Recovery capability gap/);
-  assert.match(await page.locator('#banner-sample').innerText(), /sample/);
+  assert.match(await page.locator('#banner-sample').innerText(), /Sample company/);
   // Switch to Arabic: the unedited demo is shown in Arabic
   await page.click('.lang-btn[lang="ar"]');
   await page.waitForFunction(() => /مصرف الوادي/.test(document.querySelector('main')?.textContent || ''));
@@ -536,7 +517,10 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
 
   // Approved needs name/role/date; a data change makes it a draft with a banner
   await page.goto(`${base}#/organization`);
-  await page.waitForSelector('#ap-status');
+  await page.waitForSelector('#ap-status', { state: 'attached' });
+  // Round 5: the approval fields are folded away until opened
+  assert.equal(await page.evaluate(() => document.getElementById('ap-details').open), false);
+  await page.click('#ap-details > summary');
   await page.fill('#ap-approverRole', '');
   await page.waitForSelector('#ap-approverRole-msg .field-error');
   await page.fill('#ap-approverRole', 'Chief Risk Officer');
@@ -549,6 +533,7 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
 
   // Tier thresholds: T1 up to 1h makes the 4h processes Tier 2
   await page.goto(`${base}#/settings`);
+  await page.evaluate(() => { document.getElementById('s-tiers-sec').open = true; });
   await page.fill('#tier-1', '1');
   await page.fill('#tier-2', '0.5');
   await page.waitForSelector('#tier-msgs .field-error');
@@ -558,6 +543,7 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
   await page.waitForSelector('.kpi .kpi-value');
   assert.equal((await page.locator('.kpi .kpi-value').allInnerTexts()).join(','), '6,6,0,1,3,2,0');
   await page.goto(`${base}#/settings`);
+  await page.evaluate(() => { document.getElementById('s-tiers-sec').open = true; });
   await page.click('#tier-restore');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('bia-tool-v1') || '{}').settings?.tierThresholds?.join() === '4,24,168');
   assert.deepEqual(problems, []);
@@ -568,7 +554,8 @@ test('Round 3 / Part D: sample PDF from Data ▾, one-line footer, intro collaps
   const { ctx, page, problems } = await freshPage();
   await page.goto(`${base}#/dashboard`);
   await page.waitForSelector('.findings-list li');
-  assert.equal(await page.locator('.card.hero').count(), 1, 'introduction card on the first visit');
+  // Round 5: no introduction card in Try mode (the Try mode banner explains), one line instead
+  assert.equal(await page.locator('.card.hero').count(), 0, 'no introduction card in Try mode');
   await page.goto(`${base}#/settings`);
   await page.goto(`${base}#/dashboard`);
   await page.waitForSelector('.intro-line');
@@ -579,10 +566,9 @@ test('Round 3 / Part D: sample PDF from Data ▾, one-line footer, intro collaps
   await page.click('#footer-disclaimer');
   await page.waitForFunction(() => location.hash === '#/about');
   await page.waitForSelector('#a-disc');
-  // Sample PDF from Data ▾ on a page with the user's own data
-  await page.goto(`${base}#/settings`);
-  await page.click('main .menu-wrap > button >> nth=0');
-  const [download] = await Promise.all([page.waitForEvent('download'), page.click('.menu-item:has-text("Download sample PDF report")')]);
+  // Sample PDF from the Report page (Round 5)
+  await page.goto(`${base}#/report`);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#report-sample-pdf')]);
   assert.match(download.suggestedFilename(), /^bia-report-najd-horizon-logistics-co-\d{4}-\d{2}-\d{2}\.pdf$/);
   assert.deepEqual(problems, []);
   await ctx.close();
@@ -626,10 +612,20 @@ test('Round 3 / Part E: Quick add with every template; switching template and Ba
   const edited = await answers();
   await page.click('#wiz-back');
   await page.check('input[name="wiz-template"][value="warehouse"]');
-  await page.waitForSelector('dialog.dialog[open]');
-  await page.click('dialog.dialog[open] .dialog-actions .btn:not(.btn-primary)');
+  // Round 5: no dialog; the answers are replaced and the inline Undo puts them back
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  await page.waitForSelector('#wiz-tpl-note');
+  await page.click('#wiz-tpl-undo');
+  await page.check('input[name="wiz-template"][value="warehouse"]');
+  await page.click('#wiz-tpl-undo');
+  assert.ok(await page.locator('input[name="wiz-template"][value="payroll"]').isChecked());
   await page.click('#wiz-next');
-  assert.equal(await answers(), edited, 'Cancel keeps the edited answers');
+  assert.equal(await answers(), edited, 'Undo keeps the edited answers');
+  await page.click('#wiz-back');
+  await page.check('input[name="wiz-template"][value="warehouse"]');
+  await page.click('#wiz-next');
+  assert.notEqual(await answers(), edited, 'the template answers replace them');
+  await page.locator('.wiz-q').nth(0).locator('.wiz-opt-3').click();
   await page.click('#wiz-next');
   await page.waitForSelector('#wiz-dep-add');
   assert.match(await page.locator('.wiz-dep-group').first().innerText(), /Warehouse staff/);
@@ -650,7 +646,7 @@ test('Round 3 / Part E: Quick add with every template; switching template and Ba
 test('basic accessibility check (axe-core, offline): no serious or critical violations on the main pages, English and Arabic', async () => {
   const axeSource = await readFile(join(root, 'node_modules/axe-core/axe.min.js'), 'utf8');
   const { ctx, page } = await freshPage({ bypassCSP: true }); // axe is injected inline, which the app's CSP rightly blocks
-  const routes = ['#/home', '#/dashboard', '#/processes', '#/processes/quick', '#/dependencies', '#/organization', '#/settings', '#/about'];
+  const routes = ['#/home', '#/dashboard', '#/processes', '#/processes/quick', '#/dependencies', '#/organization', '#/settings', '#/about', '#/report'];
   const found = [];
   for (const lang of ['en', 'ar']) {
     await page.goto(`${base}#/home`);
@@ -710,7 +706,7 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   assert.ok(await page.locator('#wiz-mbco-note').isVisible(), 'MBCO info note on a Tier 1/2 result');
   await page.click('#wiz-save');
   await page.waitForFunction(() => location.hash === '#/processes');
-  assert.match(await page.locator('.toast').last().innerText(), /^Process saved — Tier [12], recover within \d+h\.$/);
+  assert.match(await page.locator('.toast .toast-text').last().innerText(), /^Process saved — Tier [12], recover within \d+h\.$/);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bia-tool-v1')).processes[0]);
   assert.equal(saved.rpoUnsure, true);
   await page.click('a:has-text("Patient appointments")');
@@ -722,23 +718,24 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   await page.waitForSelector('#page-title');
   assert.equal(await page.locator('#banner-sample').count(), 0);
   assert.equal(await page.locator('#start-own-bia').count(), 0);
-  await page.click('main .menu-wrap > button >> nth=0');
-  assert.equal(await page.locator('.menu-item:has-text("New analysis")').count(), 1);
-  await page.keyboard.press('Escape');
   // B8: helpful empty state for the dependency summary
   assert.match(await page.locator('section[aria-labelledby="d-deps"]').innerText(), /Add dependencies to see shared resources and single points of failure\./);
   await page.goto(`${base}#/home`);
   assert.equal(await page.locator('#home-start').count(), 0);
+  assert.equal(await page.locator('#home-continue').innerText(), 'Continue my BIA');
   // B5: dialog buttons follow the language
   await page.click('.lang-btn[lang="ar"]');
   await page.waitForFunction(() => document.documentElement.lang === 'ar');
   // B8: Western digits in the numbered nav
-  assert.deepEqual(await page.locator('.nav-num').allInnerTexts(), ['1', '2', '3']);
+  assert.deepEqual((await page.locator('.nav-num').allTextContents()).map((x) => x.trim()), ['1', '2', '3', '4']);
+  // Round 5: delete asks nothing; the toast's Undo follows the language
   await page.goto(`${base}#/processes`);
-  await page.click('button.btn-danger-outline >> nth=0');
-  await page.waitForSelector('dialog[open]');
-  assert.deepEqual(await page.locator('dialog[open] .dialog-actions .btn').allInnerTexts(), ['إلغاء', 'حذف']);
-  await page.click('dialog[open] .dialog-actions .btn >> nth=0');
+  await page.click('.row-more >> nth=0');
+  await page.click('.menu:not([hidden]) [data-action="delete"]');
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  assert.equal(await page.locator('#toast-region .toast-action').last().innerText(), 'تراجع');
+  await page.locator('#toast-region .toast-action').last().click();
+  await page.waitForSelector('.process-link');
   assert.deepEqual(problems, []);
   await ctx.close();
 });
@@ -784,7 +781,7 @@ test('Round 4 / Part C: depends-on, owner validation, IT RPO, CSV export, financ
   assert.ok((await page.locator('.dep-table th').allInnerTexts()).includes('Required data recovery point'));
   // C4 / C6
   await page.goto(`${base}#/settings`);
-  assert.match(await page.locator('#fin-scale-hint').innerText(), /Set these to your organisation's size/);
+  assert.match(await page.locator('#fin-scale-hint').textContent(), /Set these to your organisation's size/);
   await page.goto(`${base}#/about`);
   assert.match(await page.locator('#about-rto-granularity').innerText(), /Suggested RTO is the previous time step/);
   // C1 in Quick add step 3
@@ -802,11 +799,12 @@ test('Round 4 / Part C: depends-on, owner validation, IT RPO, CSV export, financ
   for (const lang of ['en', 'ar']) {
     if (lang === 'ar') {
       await page.click('.lang-btn[lang="ar"]');
-      await page.waitForFunction(() => /لوحة النتائج/.test(document.getElementById('page-title')?.textContent || ''));
+      await page.waitForFunction(() => /التقرير/.test(document.getElementById('page-title')?.textContent || ''));
     }
-    await page.click('main .menu-wrap > button >> nth=0');
-    const label = lang === 'en' ? 'Export to Excel (CSV)' : 'تصدير إلى Excel';
-    const [download] = await Promise.all([page.waitForEvent('download'), page.click(`.menu-item:has-text("${label}")`)]);
+    // Round 5: CSV is on the Report page, under Other formats
+    await page.goto(`${base}#/report`);
+    await page.click('#report-other > summary');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#report-csv')]);
     assert.match(download.suggestedFilename(), /^bia-.*\.csv$/);
     const fs = await import('node:fs/promises');
     const buf = await fs.readFile(await download.path());

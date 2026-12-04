@@ -147,12 +147,54 @@ export function issueCounts(errors, warnings, compact = false) {
 // Toasts and banners
 // ---------------------------------------------------------------------------
 
-export function toast(message, kind = 'info') {
+/**
+ * Short message in the #toast-region (role=status). With an action
+ * ({ label, onClick }, e.g. Undo) it stays 8 s instead of 4.5 s, and does not
+ * close while it has focus or the pointer is over it.
+ */
+export function toast(message, kind = 'info', { action = null, duration = null } = {}) {
   const region = document.getElementById('toast-region');
-  if (!region) return;
-  const t = h('div', { class: `toast toast-${kind}` }, message);
-  region.append(t);
-  setTimeout(() => t.remove(), 4500);
+  if (!region) return null;
+  const el = h('div', { class: `toast toast-${kind}${action ? ' toast-has-action' : ''}` }, h('span', { class: 'toast-text' }, message));
+  const ms = duration || (action ? 8000 : 4500);
+  let timer = null;
+  let held = 0;
+  const remove = () => {
+    clearTimeout(timer);
+    el.remove();
+  };
+  const arm = () => {
+    clearTimeout(timer);
+    if (!held) timer = setTimeout(remove, ms);
+  };
+  if (action) {
+    el.append(
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'toast-action',
+          onclick: () => {
+            remove();
+            action.onClick();
+          }
+        },
+        action.label
+      )
+    );
+    const hold = (d) => () => {
+      held = Math.max(0, held + d);
+      arm();
+    };
+    el.addEventListener('mouseenter', hold(1));
+    el.addEventListener('mouseleave', hold(-1));
+    el.addEventListener('focusin', hold(1));
+    el.addEventListener('focusout', hold(-1));
+  }
+  region.append(el);
+  window.dispatchEvent(new Event('bia:toast'));
+  arm();
+  return el;
 }
 
 export function showBanner(id, { kind = 'error', text, actions = [] }) {
@@ -164,8 +206,23 @@ export function showBanner(id, { kind = 'error', text, actions = [] }) {
     'div',
     { class: `banner banner-${kind}`, id: `banner-${id}`, role: kind === 'error' ? 'alert' : 'status' },
     kind === 'info' ? null : icon(kind === 'error' ? 'error' : 'warning'),
-    h('p', {}, text),
-    h('div', { class: 'banner-actions' }, actions.map((a) => h('button', { type: 'button', class: `btn btn-small${a.primary ? ' btn-primary' : ''}`, onclick: a.onClick }, a.label)))
+    h('p', { class: 'banner-text', title: typeof text === 'string' ? text : null }, text),
+    h(
+      'div',
+      { class: 'banner-actions' },
+      actions.map((a) =>
+        h(
+          'button',
+          { type: 'button', class: `btn btn-small${a.primary ? ' btn-primary' : ''}${a.cls ? ` ${a.cls}` : ''}`, 'data-action': a.id || null, onclick: a.onClick },
+          // arrows flip in RTL (.arrow-start / .arrow-end), never hard-coded
+          a.arrow === 'start' ? h('span', { class: 'arrow-start', 'aria-hidden': 'true' }) : null,
+          a.arrow === 'start' ? ' ' : null,
+          a.short ? [h('span', { class: 'label-long' }, a.label), h('span', { class: 'label-short', 'aria-hidden': 'true' }, a.short)] : a.label,
+          a.arrow === 'end' ? ' ' : null,
+          a.arrow === 'end' ? h('span', { class: 'arrow-end', 'aria-hidden': 'true' }) : null
+        )
+      )
+    )
   );
   host.append(b);
 }
@@ -237,6 +294,20 @@ export function openDialog({ title, body, actions = [], requireText = null, wide
       dlg.remove();
       if (trigger && typeof trigger.focus === 'function' && document.contains(trigger)) trigger.focus();
       resolve(result);
+    });
+    // A tap on the backdrop (outside the dialog box) closes it like Esc / Cancel.
+    let downOutside = false;
+    const outsideBox = (e) => {
+      if (e.target !== dlg) return false;
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    dlg.addEventListener('pointerdown', (e) => {
+      downOutside = outsideBox(e);
+    });
+    dlg.addEventListener('click', (e) => {
+      if (downOutside && outsideBox(e)) dlg.close();
+      downOutside = false;
     });
     document.body.append(dlg);
     dlg.showModal();
@@ -457,7 +528,12 @@ export function pageHeader(title, ...actions) {
 // Info toggletip: a small "i" button that shows a one-line plain definition.
 // ---------------------------------------------------------------------------
 
-const TERM_LABEL = { mtpd: 'col.mtpd', rto: 'col.rto', rpo: 'col.rpo', tier: 'col.tier', mbco: 'term.mbcoShort' };
+const TERM_LABEL = { mtpd: 'col.mtpd', rto: 'col.rto', rpo: 'col.rpo', tier: 'lbl.tier', mbco: 'term.mbcoShort' };
+
+/** Always-visible plain explanations of MTPD / RTO / RPO where they first appear. */
+export function termNote(terms) {
+  return h('ul', { class: 'term-note', 'aria-label': t('expl.label') }, terms.map((k) => h('li', {}, t(`expl.${k}`))));
+}
 
 export function infoTip(term) {
   const id = nextId('tip');
@@ -502,10 +578,11 @@ export function infoTip(term) {
 // Menu button (e.g. "Data ▾"): arrow keys, Esc and outside click close it.
 // ---------------------------------------------------------------------------
 
-export function menuButton(label, items, { cls = '' } = {}) {
+export function menuButton(label, items, { cls = '', ariaLabel = null, caret = true, sheet = false, menuCls = '' } = {}) {
   const menuId = nextId('menu');
-  const btn = h('button', { type: 'button', class: `btn ${cls}`.trim(), 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': menuId }, label, h('span', { 'aria-hidden': 'true', class: 'caret' }, ' ▾'));
-  const menu = h('ul', { class: 'menu', id: menuId, role: 'menu', hidden: true });
+  const btn = h('button', { type: 'button', class: `btn ${cls}`.trim(), 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': menuId, 'aria-label': ariaLabel, title: ariaLabel }, label, caret ? h('span', { 'aria-hidden': 'true', class: 'caret' }, ' ▾') : null);
+  // sheet: shown as a bottom sheet on phones (CSS)
+  const menu = h('ul', { class: `menu${sheet ? ' menu-sheet' : ''}${menuCls ? ` ${menuCls}` : ''}`, id: menuId, role: 'menu', hidden: true });
   const entries = items.filter(Boolean).map((it) =>
     h(
       'li',
@@ -517,6 +594,7 @@ export function menuButton(label, items, { cls = '' } = {}) {
           role: 'menuitem',
           tabindex: '-1',
           class: 'menu-item',
+          'data-action': it.action || null,
           onclick: () => {
             close(false);
             it.onClick();
@@ -533,7 +611,8 @@ export function menuButton(label, items, { cls = '' } = {}) {
     btn.setAttribute('aria-expanded', 'true');
     const b = buttons();
     (b[(focusIndex + b.length) % b.length] || b[0]).focus();
-    setTimeout(() => document.addEventListener('click', outside), 0);
+    // clicks on the button itself are inside the wrap, so this can start at once
+    document.addEventListener('click', outside);
   }
   function close(focusBtn = true) {
     if (menu.hidden) return;
@@ -543,7 +622,8 @@ export function menuButton(label, items, { cls = '' } = {}) {
     if (focusBtn) btn.focus();
   }
   function outside(e) {
-    if (!wrap.contains(e.target)) close(false);
+    // a tap outside closes the menu and gives focus back to its button
+    if (!wrap.contains(e.target)) close(!(e.target.closest && e.target.closest('a, button, input, select, textarea, summary, [tabindex]')));
   }
   btn.addEventListener('click', () => (menu.hidden ? open(0) : close()));
   btn.addEventListener('keydown', (e) => {

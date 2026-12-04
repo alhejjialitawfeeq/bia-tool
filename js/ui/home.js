@@ -6,11 +6,25 @@ import { CONTACTS } from '../constants.js';
 import { t, getLang } from '../i18n/index.js';
 import { h, icon } from './components.js';
 import { workflowStatus, stepNumber } from '../workflow.js';
-import { startOwnBia, showSample, wasExported, exportReport, navigate, ownData } from '../actions.js';
+import { startOwnBia, showSample, wasExported, navigate, ownData, readPrevious, restorePrevious, hasData } from '../actions.js';
+import { todayISO } from '../storage.js';
 import { startTour } from './tour.js';
 
 function featureCard(iconName, titleKey, textKey) {
   return h('li', { class: 'home-feature' }, h('span', { class: 'home-feature-icon' }, icon(iconName)), h('h3', {}, t(titleKey)), h('p', {}, t(textKey)));
+}
+
+/** "Previous work: …, saved …. [Restore]" while the previous-work slot holds data. */
+function previousCard() {
+  const prev = readPrevious();
+  if (!prev || !hasData(prev.state)) return null;
+  const date = prev.savedAt ? todayISO(new Date(prev.savedAt)) : '';
+  return h(
+    'section',
+    { class: 'card home-prev', id: 'home-prev', 'aria-label': t('home.prevRestore') },
+    h('p', {}, t('home.prevWork', { org: prev.orgName || t('ret.unnamed'), n: prev.count, date })),
+    h('button', { type: 'button', class: 'btn', id: 'home-prev-restore', onclick: restorePrevious }, t('home.prevRestore'))
+  );
 }
 
 export function renderHome(container) {
@@ -22,7 +36,13 @@ export function renderHome(container) {
     organization: () => navigate('#/organization'),
     processes: () => navigate(state.processes.length ? '#/processes' : '#/processes/quick'),
     results: () => navigate('#/dashboard'),
-    export: () => exportReport()
+    report: () => navigate('#/report')
+  };
+  const own = ownData();
+  // Continue: the first step not done yet (Report when everything is done)
+  const cont = () => {
+    const i = status.next === null ? status.steps.length - 1 : status.next;
+    stepAction[status.steps[i].id]();
   };
 
   container.append(
@@ -35,19 +55,24 @@ export function renderHome(container) {
       h(
         'div',
         { class: 'home-ctas' },
-        h('button', { type: 'button', class: 'btn btn-primary btn-big', id: 'home-sample', onclick: showSample }, t('home.ctaSample')),
-        // on their own data, no start-over prompt here (Data menu: New analysis)
-        ownData() ? null : h('button', { type: 'button', class: 'btn btn-start btn-big', id: 'home-start', onclick: startOwnBia }, t('start.button'))
+        // one primary action: the example on a first visit, "Continue my BIA" once there is own data
+        own
+          ? h('button', { type: 'button', class: 'btn btn-primary btn-big', id: 'home-continue', onclick: cont }, t('home.ctaContinue'))
+          : h('button', { type: 'button', class: 'btn btn-primary btn-big', id: 'home-sample', onclick: showSample }, t('home.ctaSample')),
+        own ? null : h('button', { type: 'button', class: 'btn btn-big', id: 'home-start', onclick: startOwnBia }, t('home.ctaStart'))
       ),
       h(
         'p',
         { class: 'home-links' },
+        own ? h('button', { type: 'button', class: 'link-btn', id: 'home-sample', onclick: showSample }, t('home.ctaSample')) : null,
+        own ? h('span', { 'aria-hidden': 'true' }, ' · ') : null,
         h('button', { type: 'button', class: 'link-btn', id: 'home-tour', onclick: () => startTour() }, t('home.tourLink')),
         h('span', { 'aria-hidden': 'true' }, ' · '),
         h('a', { href: '#/about' }, t('home.methodLink'))
       )
     ),
 
+    previousCard() || '',
     h(
       'section',
       { class: 'card home-what', 'aria-labelledby': 'home-what-title' },

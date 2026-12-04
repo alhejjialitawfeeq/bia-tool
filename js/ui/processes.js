@@ -6,8 +6,12 @@ import { rankProcesses, validateProcess, copyName, compareNames } from '../engin
 import { t, fmtHours, tMtpd } from '../i18n/index.js';
 import { TIERS } from '../constants.js';
 import { infoTip } from './components.js';
-import { h, clear, tierBadge, incompleteBadge, issueCounts, confirmDialog, toast, emptyState, pageHeader, visuallyHidden, nextId } from './components.js';
-import { addProcess, loadDemo } from '../actions.js';
+import { menuButton } from './components.js';
+import { h, clear, tierBadge, incompleteBadge, issueCounts, emptyState, pageHeader, visuallyHidden, nextId } from './components.js';
+import { toastUndo } from './undo.js';
+import { stepHeader } from './stepper.js';
+import { addProcess, loadDemo, navigate } from '../actions.js';
+import { quickDraftNotice, discardQuickDraft } from './wizard.js';
 
 export function newId() {
   if (globalThis.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -32,23 +36,22 @@ export async function duplicateProcess(id) {
   copy.createdAt = now;
   copy.updatedAt = now;
   delete copy.ownerValidation; // a copy has not been validated by its owner
-  update((s) => ({ ...s, processes: [...s.processes, copy] }));
-  toast(t('proc.duplicated', { name: copy.name }));
+  update((s) => ({ ...s, processes: [...s.processes, copy] }), { label: { key: 'undo.l.duplicate', params: { name: src.name } } });
+  toastUndo(t('proc.duplicated', { name: copy.name }));
 }
 
 export async function deleteProcess(id) {
   const p = getState().processes.find((x) => x.id === id);
   if (!p) return false;
-  const ok = await confirmDialog(t('proc.deleteTitle'), t('proc.deleteText', { name: p.name }), { confirmLabel: t('common.delete'), danger: true });
-  if (!ok) return false;
+  // No confirmation: the toast's Undo (and the header Undo) bring it back.
   // other processes no longer depend on the deleted one
   update((s) => ({
     ...s,
     processes: s.processes
       .filter((x) => x.id !== id)
       .map((x) => (Array.isArray(x.dependsOn) && x.dependsOn.includes(id) ? { ...x, dependsOn: x.dependsOn.filter((d) => d !== id) } : x))
-  }));
-  toast(t('proc.deleted', { name: p.name }));
+  }), { label: { key: 'undo.l.delete', params: { name: p.name } } });
+  toastUndo(t('proc.deleted', { name: p.name }));
   return true;
 }
 
@@ -68,17 +71,36 @@ async function deleteFromList(id) {
 // Module-level UI state so sorting and filters survive re-renders.
 const ui = { sortKey: 'rank', sortDir: 'ascending', dept: '', tier: '', filtersOpen: null };
 
+// "Show all columns" (wide screens) is remembered in this browser.
+export const COLS_KEY = 'bia-tool-cols';
+function allColumns() {
+  try {
+    return localStorage.getItem(COLS_KEY) === 'all';
+  } catch (e) {
+    return false;
+  }
+}
+function setAllColumns(on) {
+  try {
+    if (on) localStorage.setItem(COLS_KEY, 'all');
+    else localStorage.removeItem(COLS_KEY);
+  } catch (e) {
+    /* storage unavailable: the choice lasts for this page only */
+  }
+}
+const extraCls = (key) => (COLUMNS.find((c) => c.key === key)?.extra ? 'col-extra' : '');
+
 const COLUMNS = [
   { key: 'rank', label: 'col.rank', value: (e) => e.rank },
   { key: 'name', label: 'col.process', value: (e) => e.process.name, text: true },
-  { key: 'department', label: 'col.department', value: (e) => e.process.department, text: true },
-  { key: 'owner', label: 'col.owner', value: (e) => e.process.owner, text: true },
-  { key: 'mtpd', label: 'col.mtpd', title: 'col.mtpdTitle', value: (e) => e.metrics.mtpdHours },
-  { key: 'rto', label: 'col.rto', title: 'col.rtoTitle', value: (e) => e.metrics.effectiveRto },
-  { key: 'rpo', label: 'col.rpo', title: 'col.rpoTitle', value: (e) => (e.process.rpoHours === null ? null : e.process.rpoHours) },
-  { key: 'tier', label: 'col.tier', value: (e) => e.metrics.tier },
-  { key: 'peak', label: 'col.peak', title: 'col.peakTitle', value: (e) => e.metrics.peakAtMtpd },
-  { key: 'cumulative', label: 'col.cumulative', value: (e) => e.metrics.cumulative }
+  { key: 'department', label: 'col.department', value: (e) => e.process.department, text: true, extra: true },
+  { key: 'owner', label: 'col.owner', value: (e) => e.process.owner, text: true, extra: true },
+  { key: 'tier', label: 'lbl.tier', value: (e) => e.metrics.tier },
+  { key: 'mtpd', label: 'lbl.mtpd', title: 'col.mtpdTitle', value: (e) => e.metrics.mtpdHours },
+  { key: 'rto', label: 'lbl.rto', title: 'col.rtoTitle', value: (e) => e.metrics.effectiveRto },
+  { key: 'rpo', label: 'lbl.rpo', title: 'col.rpoTitle', value: (e) => (e.process.rpoHours === null ? null : e.process.rpoHours), extra: true },
+  { key: 'peak', label: 'lbl.peak', title: 'col.peakTitle', value: (e) => e.metrics.peakAtMtpd, extra: true },
+  { key: 'cumulative', label: 'lbl.cumulative', value: (e) => e.metrics.cumulative, extra: true }
 ];
 
 function sortEntries(entries) {
@@ -115,8 +137,15 @@ function rowActions(p) {
     'div',
     { class: 'row-actions' },
     h('a', { class: 'btn btn-small', href: `#/processes/${encodeURIComponent(p.id)}` }, t('common.edit'), visuallyHidden(` ${p.name}`)),
-    h('button', { type: 'button', class: 'btn btn-small', onclick: () => duplicateProcess(p.id) }, t('common.duplicate'), visuallyHidden(` ${p.name}`)),
-    h('button', { type: 'button', class: 'btn btn-small btn-danger-outline', onclick: () => deleteFromList(p.id) }, t('common.delete'), visuallyHidden(` ${p.name}`))
+    // Duplicate and Delete live in a "⋯" menu (a bottom sheet on phones)
+    menuButton(
+      h('span', { 'aria-hidden': 'true' }, '⋯'),
+      [
+        { label: t('common.duplicate'), action: 'duplicate', onClick: () => duplicateProcess(p.id) },
+        { label: t('common.delete'), action: 'delete', onClick: () => deleteFromList(p.id) }
+      ],
+      { cls: 'btn-small row-more', ariaLabel: t('proc.more', { name: p.name }), caret: false, sheet: true }
+    )
   );
 }
 
@@ -137,7 +166,7 @@ function prioritizedTable(entries, state) {
         const active = ui.sortKey === c.key;
         return h(
           'th',
-          { scope: 'col', 'aria-sort': active ? ui.sortDir : 'none', title: c.title ? t(c.title) : null },
+          { scope: 'col', class: c.extra ? 'col-extra' : null, 'aria-sort': active ? ui.sortDir : 'none', title: c.title ? t(c.title) : null },
           h(
             'button',
             {
@@ -164,28 +193,43 @@ function prioritizedTable(entries, state) {
   const tbody = h(
     'tbody',
     {},
-    sortEntries(entries).map((e) =>
-      h(
+    sortEntries(entries).map((e) => {
+      const more = h(
+        'button',
+        {
+          type: 'button',
+          class: 'link-btn more-details cards-only',
+          'aria-expanded': 'false',
+          onclick: (ev) => {
+            const btn = ev.currentTarget;
+            const open = btn.closest('tr').classList.toggle('show-more');
+            btn.setAttribute('aria-expanded', String(open));
+            btn.textContent = t(open ? 'proc.lessDetails' : 'proc.moreDetails');
+          }
+        },
+        t('proc.moreDetails')
+      );
+      return h(
         'tr',
         {},
-        h('td', { 'data-label': t('col.rank'), class: 'num rank-cell' }, String(e.rank)),
+        h('td', { 'data-label': t('col.rank'), class: 'num rank-cell card-extra' }, String(e.rank)),
         h('td', { 'data-label': t('col.process'), class: 'card-title' }, nameCell(e.process, state)),
-        h('td', { 'data-label': t('col.department'), dir: 'auto' }, e.process.department),
-        h('td', { 'data-label': t('col.owner'), dir: 'auto' }, e.process.owner),
-        h('td', { 'data-label': t('col.mtpd') }, tMtpd(e.metrics, buckets)),
-        h('td', { 'data-label': t('col.rto') }, rtoCell(e.metrics)),
-        h('td', { 'data-label': t('col.rpo') }, e.process.rpoHours === null ? '–' : fmtHours(e.process.rpoHours)),
-        h('td', { 'data-label': t('col.tier') }, tierBadge(e.metrics.tier)),
-        h('td', { 'data-label': t('col.peak'), class: 'num' }, String(e.metrics.peakAtMtpd)),
-        h('td', { 'data-label': t('col.cumulative'), class: 'num' }, String(e.metrics.cumulative)),
-        h('td', { 'data-label': t('col.actions') }, rowActions(e.process))
-      )
-    )
+        h('td', { 'data-label': t('col.department'), dir: 'auto', class: `${extraCls('department')} card-extra` }, e.process.department),
+        h('td', { 'data-label': t('col.owner'), dir: 'auto', class: `${extraCls('owner')} card-extra` }, e.process.owner),
+        h('td', { 'data-label': t('lbl.tier') }, tierBadge(e.metrics.tier)),
+        h('td', { 'data-label': t('lbl.mtpd') }, tMtpd(e.metrics, buckets)),
+        h('td', { 'data-label': t('lbl.rto') }, rtoCell(e.metrics)),
+        h('td', { 'data-label': t('lbl.rpo'), class: `${extraCls('rpo')} card-extra` }, e.process.rpoHours === null ? '–' : fmtHours(e.process.rpoHours)),
+        h('td', { 'data-label': t('lbl.peak'), class: `num ${extraCls('peak')} card-extra` }, String(e.metrics.peakAtMtpd)),
+        h('td', { 'data-label': t('lbl.cumulative'), class: `num ${extraCls('cumulative')} card-extra` }, String(e.metrics.cumulative)),
+        h('td', { 'data-label': t('col.actions'), class: 'actions-cell' }, h('div', { class: 'row-actions-wrap' }, more, rowActions(e.process)))
+      );
+    })
   );
   return h(
     'div',
     { class: 'table-wrap' },
-    h('table', { class: 'data-table responsive-table prioritized-table' }, h('caption', { class: 'visually-hidden' }, t('proc.caption')), thead, tbody)
+    h('table', { class: `data-table responsive-table prioritized-table${allColumns() ? ' cols-all' : ''}` }, h('caption', { class: 'visually-hidden' }, t('proc.caption')), thead, tbody)
   );
 }
 
@@ -237,8 +281,11 @@ export function renderProcesses(container) {
     clear(container);
     const state = getState();
     container.append(
-      pageHeader(t('title.processes'), h('button', { type: 'button', class: 'btn btn-primary', onclick: addProcess }, t('act.addProcess')))
+      stepHeader(1, t('title.processes'), t('step.proc.intro'), h('button', { type: 'button', class: 'btn btn-primary', id: 'add-process', onclick: addProcess }, t('act.addProcess')))
     );
+
+    const draftNote = quickDraftNotice({ onContinue: () => navigate('#/processes/quick'), onDiscard: () => discardQuickDraft(draw) });
+    if (draftNote) container.append(draftNote);
 
     if (!state.processes.length) {
       container.append(
@@ -304,7 +351,7 @@ export function renderProcesses(container) {
       h(
         'div',
         { class: 'field field-inline' },
-        h('label', { for: tierId }, t('col.tier')),
+        h('label', { for: tierId }, t('lbl.tier')),
         h(
           'select',
           { id: tierId, onchange: (e) => { ui.tier = e.target.value; draw(); document.getElementById(tierId)?.focus(); } },
@@ -323,7 +370,26 @@ export function renderProcesses(container) {
       rankedSection.append(emptyState({ title: t('proc.rateToSee'), text: t('proc.rateToSeeText') }));
     } else {
       rankedSection.append(
-        h('p', { class: 'muted' }, t('proc.shown', { shown: shownRanked.length, total: ranked.length })),
+        h(
+          'div',
+          { class: 'table-tools' },
+          h('p', { class: 'muted' }, t('proc.shown', { shown: shownRanked.length, total: ranked.length })),
+          h(
+            'label',
+            { class: 'check-inline table-only' },
+            h('input', {
+              type: 'checkbox',
+              id: 'toggle-cols',
+              checked: allColumns() || null,
+              onchange: (ev) => {
+                setAllColumns(ev.currentTarget.checked);
+                container.querySelector('.prioritized-table')?.classList.toggle('cols-all', ev.currentTarget.checked);
+              }
+            }),
+            ' ',
+            t('proc.allCols')
+          )
+        ),
         shownRanked.length ? prioritizedTable(shownRanked, state) : h('p', {}, t('proc.noMatch'))
       );
     }

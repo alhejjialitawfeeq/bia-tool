@@ -190,8 +190,8 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
     const counts = [0, 0, 0, 0];
     for (const e of ranked) counts[e.metrics.tier - 1] += 1;
     res.push(
-      `<div class="keep"><h3>${esc(tr('dash.byTier'))}</h3>`,
-      charts.doughnut ? `<img class="chart chart-doughnut" src="${charts.doughnut}" alt="${esc(tr('dash.byTier'))}">` : '',
+      `<div class="keep"><h3>${esc(tr('rep.byTier'))}</h3>`,
+      charts.doughnut ? `<img class="chart chart-doughnut" src="${charts.doughnut}" alt="${esc(tr('rep.byTier'))}">` : '',
       `<p>${TIERS.map((t, i) => `${esc(tr(`tier.${t.id}`))}: ${counts[i]}`).join(' &nbsp;|&nbsp; ')}</p></div>`
     );
   }

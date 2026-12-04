@@ -11,7 +11,7 @@ const ALLOWED = new Set([
   // methodology acronyms and the RTO source tags
   'MTPD', 'RTO', 'RPO', 'MBCO', 'T', 'O', 'S', 'WPS', 'CRM', 'ERP', 'DNS', 'POS',
   // formats, keys and the language switch
-  'PDF', 'CSV', 'JSON', 'Excel', 'Enter', 'Ctrl', 'Shift', 'R', 'EN', 'localStorage',
+  'PDF', 'CSV', 'JSON', 'json', 'Excel', 'Enter', 'Ctrl', 'Shift', 'R', 'Z', 'EN', 'localStorage',
   // formula symbols and data-field names quoted in import messages
   'peak', 'bucket', 'b', 'schemaVersion', 'ownerValidation', 'ratings', 'id', 'true', 'false', 'null'
 ]);
@@ -31,6 +31,6 @@ test('Arabic strings contain no untranslated English words', () => {
 test('keyboard shortcuts in Arabic sentences are isolated as left-to-right text', () => {
   for (const [key, value] of Object.entries(ar)) {
     if (!/Ctrl/.test(value)) continue;
-    assert.match(value, /⁦Ctrl\+Shift\+R⁩/, `${key} isolates the shortcut so the punctuation stays in place`);
+    assert.match(value, /⁦Ctrl\+(Shift\+R|Z)⁩/, `${key} isolates the shortcut so the punctuation stays in place`);
   }
 });
