@@ -924,3 +924,18 @@ html[dir="rtl"] .undo-icon { transform: scaleX(-1); }
 .home-prev { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding-block: 0.75rem; }
 .home-prev p { margin: 0; flex: 1 1 16rem; }
 .tpl-note { margin-top: 0.5rem; }
+
+/* ------------------------------------------------ Round 5: Try mode / return banners */
+.label-short { display: none; }
+.banner-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+@media (max-width: 599px) {
+  .banner-info { flex-wrap: nowrap; gap: 0.4rem; padding: 0.3rem 0.4rem 0.3rem 0.75rem; margin-top: 0.5rem; max-height: 56px; }
+  html[dir="rtl"] .banner-info { padding: 0.3rem 0.75rem 0.3rem 0.4rem; }
+  .banner-info p { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.875rem; }
+  .banner-info .banner-more { display: none; }
+  .banner-info .banner-actions { flex-wrap: nowrap; gap: 0.3rem; flex: none; }
+  .banner-info .btn-small { padding: 0 0.55rem; min-height: var(--touch); white-space: nowrap; }
+  .banner-info .label-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .banner-info .label-short { display: inline; }
+  .banner-info [data-action$="-dismiss"] { min-width: var(--touch); font-size: 1.2rem; }
+}

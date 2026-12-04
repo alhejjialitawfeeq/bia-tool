@@ -453,8 +453,6 @@ export default {
   'hero.hide': 'إخفاء المقدمة',
   'hero.show': 'عرض المقدمة',
   'hero.tour': 'ابدأ الجولة',
-  'sample.text': 'أنت تشاهد شركة تجريبية (خيالية).',
-  'sample.clear': 'ابدأ تحليلك الخاص ←',
   'start.button': 'ابدأ تحليلك الخاص',
   'start.done': "بدأ تحليل جديد. الخطوة 1: عرّفنا بمنظمتك.",
   'start.hint': 'الخطوة 1: أدخل بيانات منظمتك، ثم أضف أول عملية.',
@@ -851,5 +849,13 @@ export default {
   'demo.loaded': "تم تحميل المثال: {org} (خيالية).",
   'home.prevWork': "عمل سابق: {org}، {n} عمليات، حُفظ في {date}.",
   'home.prevRestore': "استعادة",
-  'wiz.tplReplaced': "استُبدلت إجاباتك بالإجابات المعتادة لنموذج «{name}»."
+  'wiz.tplReplaced': "استُبدلت إجاباتك بالإجابات المعتادة لنموذج «{name}».",
+  'sample.try': "شركة تجريبية (خيالية).",
+  'sample.tryMore': "جرّب ما تشاء: عدّل أو أضف أو احذف، لن يتلف شيء.",
+  'sample.startOwn': "ابدأ تحليلي الخاص",
+  'sample.startShort': "تحليلي الخاص",
+  'sample.reset': "إعادة ضبط المثال",
+  'sample.resetShort': "إعادة ضبط",
+  'sample.resetDone': "أُعيد المثال إلى حالته الأصلية.",
+  'undo.l.resetSample': "إعادة ضبط المثال"
 };

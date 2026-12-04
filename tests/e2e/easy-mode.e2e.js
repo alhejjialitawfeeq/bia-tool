@@ -227,3 +227,45 @@ test('A/B: Undo after "Start my own BIA" brings the sample back and the return b
   assert.deepEqual(problems, []);
   await ctx.close();
 });
+
+test('C: Try mode: edit the sample, Reset sample brings the original back, Undo brings the edit back', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/organization');
+  await page.waitForSelector('#banner-sample');
+  const original = await stored(page);
+  assert.equal(await page.locator('#banner-sample [data-action="sample-reset"]').count(), 0);
+  await page.fill('#org-assessor', 'Trying things');
+  await page.waitForSelector('#banner-sample [data-action="sample-reset"]');
+  await page.waitForTimeout(400);
+  const edited = await stored(page);
+  await page.click('#banner-sample [data-action="sample-reset"]');
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  await page.waitForFunction((v) => document.getElementById('org-assessor')?.value === v, original.organization.assessor);
+  await page.waitForTimeout(400);
+  assert.deepEqual(await stored(page), original);
+  assert.equal(await page.locator('#banner-sample [data-action="sample-reset"]').count(), 0);
+  const toastEl = page.locator('#toast-region .toast').last();
+  assert.match(await toastEl.innerText(), /Sample reset to the original\./);
+  await toastEl.locator('.toast-action').click();
+  await page.waitForFunction(() => document.getElementById('org-assessor')?.value === 'Trying things');
+  await page.waitForTimeout(400);
+  assert.deepEqual(await stored(page), edited);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('C: on a phone the Try mode banner is one row, at most 56 px tall (English and Arabic)', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { ctx, page, problems } = await freshPage({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, locale: lang === 'ar' ? 'ar-SA' : 'en-US' });
+    await go(page, '#/organization');
+    await page.waitForSelector('#banner-sample');
+    await page.fill('#org-assessor', 'x');
+    await page.waitForSelector('#banner-sample [data-action="sample-reset"]');
+    const box = await page.locator('#banner-sample').boundingBox();
+    assert.ok(box.height <= 56, `${lang}: ${box.height}px`);
+    assert.ok(box.x >= 0 && box.x + box.width <= 360, `${lang}: inside the screen`);
+    assert.equal(await page.locator('#banner-sample [data-action="sample-start"]').getAttribute('data-action'), 'sample-start');
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  }
+});

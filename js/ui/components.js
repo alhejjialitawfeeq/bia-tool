@@ -205,7 +205,7 @@ export function showBanner(id, { kind = 'error', text, actions = [] }) {
     'div',
     { class: `banner banner-${kind}`, id: `banner-${id}`, role: kind === 'error' ? 'alert' : 'status' },
     kind === 'info' ? null : icon(kind === 'error' ? 'error' : 'warning'),
-    h('p', {}, text),
+    h('p', { class: 'banner-text', title: typeof text === 'string' ? text : null }, text),
     h(
       'div',
       { class: 'banner-actions' },

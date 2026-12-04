@@ -1,7 +1,7 @@
 // User-level data actions shared by several views.
 
 import { getState, replaceState, flushSave, isSaveBlocked, unblockSave } from './store.js';
-import { buildDemoData, unchangedDemo, DEMO_ORG_NAMES } from './demo.js';
+import { buildDemoData, unchangedDemo, DEMO_ORG_NAMES, DEMO_IDS } from './demo.js';
 import { exportJSON, parseImportText, readFileText, todayISO, downloadBlob, exportFileName, readBackupText, cleanState, createInitialState } from './storage.js';
 import { h, confirmDialog, messageDialog, toast, menuButton, hideBanner, showBanner } from './ui/components.js';
 import { t, tIssue, getLang, translator } from './i18n/index.js';
@@ -36,7 +36,7 @@ export const RETURN_KEY = 'bia-tool-return';
 /** The return banner goes away after this many further changes. */
 export const RETURN_MAX_CHANGES = 5;
 
-const REASON_LABEL = { start: 'undo.l.start', demo: 'undo.l.demo', resetSample: 'undo.l.demo', import: 'undo.l.import', reset: 'undo.l.reset' };
+const REASON_LABEL = { start: 'undo.l.start', demo: 'undo.l.demo', resetSample: 'undo.l.resetSample', import: 'undo.l.import', reset: 'undo.l.reset' };
 
 /** The previous-work slot: { state, wasSample, orgName, count, savedAt }, or null. */
 export function readPrevious() {
@@ -105,6 +105,13 @@ export function replaceData(newState, { reason, sample = false }) {
   const cur = getState();
   const had = hasData(cur);
   const wasSample = isDemoData(cur);
+  // Reset sample keeps the slot (it may hold the user's own work); its Undo covers the edited sample
+  if (reason === 'resetSample') {
+    window.dispatchEvent(new CustomEvent('bia:data-replaced'));
+    replaceState(newState, { label: { key: REASON_LABEL[reason] }, flags: { sample, exported: false } });
+    flushSave();
+    return;
+  }
   const kept = had && writePrevious(cur);
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
   // flags are set after the undo snapshot and before the re-render (the sample banner shows)
@@ -165,10 +172,24 @@ export function showReturnBanner() {
     kind: 'info',
     text: t(`ret.${r.reason}`, { org, n: prev.count }),
     actions: [
-      { id: 'return-restore', label: t(`ret.${r.reason}Btn`), primary: true, arrow: RETURN_ARROW[r.reason] ? 'start' : null, onClick: restorePrevious },
-      { id: 'return-dismiss', label: t('common.dismiss'), onClick: dismissReturn }
+      { id: 'return-restore', label: t(`ret.${r.reason}Btn`), short: t('home.prevRestore'), primary: true, arrow: RETURN_ARROW[r.reason] ? 'start' : null, onClick: restorePrevious },
+      { id: 'return-dismiss', label: t('common.dismiss'), short: '×', onClick: dismissReturn }
     ]
   });
+}
+
+/** Which demo the loaded sample is (by its organization name; edited or not). */
+export function sampleDemoId(state = getState()) {
+  const found = unchangedDemo(state);
+  if (found) return found.demo;
+  const name = state.organization.name;
+  return DEMO_IDS.find((id) => ['en', 'ar'].some((lang) => buildDemoData(todayISO(), { demo: id, lang }).organization.name === name)) || 'logistics';
+}
+
+/** Try mode "Reset sample": the original sample again (same demo, UI language). Undoable. */
+export function resetSample() {
+  replaceData(buildDemoData(todayISO(), { demo: sampleDemoId(), lang: getLang() }), { reason: 'resetSample', sample: true });
+  toastUndo(t('sample.resetDone'));
 }
 
 /** Load one of the fictional demos (logistics or retail bank) in the UI language. No question: Undo and the return banner bring the earlier data back. */

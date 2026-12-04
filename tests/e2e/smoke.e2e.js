@@ -68,9 +68,10 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
   await page.waitForSelector('.findings-list li');
 
   // Sample company on the first visit
-  assert.match(await page.locator('#banner-sample').innerText(), /sample company/);
+  assert.match(await page.locator('#banner-sample').innerText(), /Sample company \(fictional\)\. Try anything/);
   // One compact sample banner carries "Start your own BIA" (no second button in the page header)
-  assert.equal(await page.locator('#banner-sample button.btn-primary').innerText(), 'Start your own BIA →');
+  assert.equal(await page.locator('#banner-sample button.btn-primary').innerText(), 'Start my own BIA');
+  assert.equal(await page.locator('#banner-sample [data-action="sample-reset"]').count(), 0, 'Reset sample only once the sample was changed');
   assert.equal(await page.locator('.page-header #start-own-bia').count(), 0);
   // Key findings come before the KPI tiles
   assert.ok(await page.evaluate(() => document.querySelector('.card.findings').compareDocumentPosition(document.querySelector('.kpis')) & Node.DOCUMENT_POSITION_FOLLOWING));
@@ -462,7 +463,7 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
   const findings = await page.locator('.findings-list').innerText();
   assert.match(findings, /Single points of failure: .*Core banking system/);
   assert.match(findings, /Recovery capability gap/);
-  assert.match(await page.locator('#banner-sample').innerText(), /sample/);
+  assert.match(await page.locator('#banner-sample').innerText(), /Sample company/);
   // Switch to Arabic: the unedited demo is shown in Arabic
   await page.click('.lang-btn[lang="ar"]');
   await page.waitForFunction(() => /مصرف الوادي/.test(document.querySelector('main')?.textContent || ''));

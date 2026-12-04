@@ -457,8 +457,6 @@ export default {
   'hero.hide': 'Hide introduction',
   'hero.show': 'Show introduction',
   'hero.tour': 'Take the tour',
-  'sample.text': "You're viewing a sample company (fictional).",
-  'sample.clear': 'Start your own BIA →',
   'start.button': 'Start your own BIA',
   'start.done': "New BIA started. Step 1: tell us about your organization.",
   'start.hint': 'Step 1: enter your organization details, then add your first process.',
@@ -855,5 +853,13 @@ export default {
   'demo.loaded': "Sample loaded: {org} (fictional).",
   'home.prevWork': "Previous work: {org}, {n} processes, saved {date}.",
   'home.prevRestore': "Restore",
-  'wiz.tplReplaced': "Your answers were replaced with the typical answers for \"{name}\"."
+  'wiz.tplReplaced': "Your answers were replaced with the typical answers for \"{name}\".",
+  'sample.try': "Sample company (fictional).",
+  'sample.tryMore': "Try anything: edit, add or delete. You can't break it.",
+  'sample.startOwn': "Start my own BIA",
+  'sample.startShort': "My own BIA",
+  'sample.reset': "Reset sample",
+  'sample.resetShort': "Reset",
+  'sample.resetDone': "Sample reset to the original.",
+  'undo.l.resetSample': "reset the sample"
 };

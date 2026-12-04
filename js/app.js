@@ -5,12 +5,12 @@ import { normalizeDigits } from './i18n/format.js';
 import { setUnsavedCheck } from './safe-import.js';
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus, isSaveBlocked } from './store.js';
 import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
-import { exportJson, downloadBackup, sampleActive, setSample, startOwnBia, navigate, translateDemoIfUnchanged, showReturnBanner, countReturnChange, checkReturnAfterRestore } from './actions.js';
+import { exportJson, downloadBackup, sampleActive, setSample, startOwnBia, resetSample, navigate, translateDemoIfUnchanged, showReturnBanner, countReturnChange, checkReturnAfterRestore } from './actions.js';
 import { renderHome } from './ui/home.js';
 import { nextStepBar } from './ui/nextstep.js';
 import { stepNumber } from './workflow.js';
 import { CONTACTS } from './constants.js';
-import { buildDemoData, DEMO_ORG_NAMES } from './demo.js';
+import { buildDemoData, DEMO_ORG_NAMES, unchangedDemo } from './demo.js';
 import { todayISO } from './storage.js';
 import { replaceState, flushSave, getState } from './store.js';
 import { HERO_KEY } from './ui/dashboard.js';
@@ -211,25 +211,37 @@ function buildShell() {
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(setH).observe(header);
 }
 
+let sampleBannerKey = null;
+
+/** Try mode: while the sample is loaded, a sandbox banner (Reset sample once it was changed). */
 function sampleBanner() {
-  const org = getState().organization;
-  if (!sampleActive() || !DEMO_ORG_NAMES.includes(org.name)) {
+  const state = getState();
+  if (!sampleActive() || !DEMO_ORG_NAMES.includes(state.organization.name)) {
+    sampleBannerKey = null;
     hideBanner('sample');
     return;
   }
+  const changed = !unchangedDemo(state);
+  const key = `${getLang()}:${changed}`;
+  if (key === sampleBannerKey && document.getElementById('banner-sample')) return;
+  sampleBannerKey = key;
   showBanner('sample', {
     kind: 'info',
-    text: t('sample.text'),
+    text: [h('strong', {}, t('sample.try')), h('span', { class: 'banner-more' }, ' ', t('sample.tryMore'))],
     actions: [
-      { label: t('sample.clear'), onClick: startOwnBia, primary: true },
+      { id: 'sample-start', label: t('sample.startOwn'), short: t('sample.startShort'), onClick: startOwnBia, primary: true },
+      changed ? { id: 'sample-reset', label: t('sample.reset'), short: t('sample.resetShort'), onClick: resetSample } : null,
       {
+        id: 'sample-dismiss',
         label: t('common.dismiss'),
+        short: '×',
         onClick: () => {
           setSample(false);
+          sampleBannerKey = null;
           if (current.key === 'dashboard') renderRoute(currentRoute(), { focus: false });
         }
       }
-    ]
+    ].filter(Boolean)
   });
 }
 
@@ -413,7 +425,7 @@ async function start() {
     approvalBanner();
     if (meta.recorded && !meta.replaced) countReturnChange();
     if (meta.source === 'history') checkReturnAfterRestore();
-    if (meta.replaced) sampleBanner();
+    sampleBanner();
     if (meta.storageOnly) {
       if (current.view && current.view.onSaved) current.view.onSaved();
       return;
