@@ -9,7 +9,6 @@ import { exportJson, downloadBackup, sampleActive, setSample, startOrResumeOwn, 
 import { renderHome } from './ui/home.js';
 import { stepper, stepFooter } from './ui/stepper.js';
 import { renderReport } from './ui/report.js';
-import { stepNumber } from './workflow.js';
 import { CONTACTS } from './constants.js';
 import { buildDemoData, DEMO_ORG_NAMES, unchangedDemo } from './demo.js';
 import { todayISO } from './storage.js';
@@ -28,12 +27,6 @@ import { undoButton, onUndoKey } from './ui/undo.js';
 
 // The header: three step links (the Report step is reached through the stepper
 // and the step footer). Phones: the menu lists the four steps, then the Help items.
-const NAV = [
-  { hash: '#/organization', key: 'organization', step: 1 },
-  { hash: '#/processes', key: 'processes', step: 2 },
-  { hash: '#/dashboard', key: 'dashboard', step: 3 },
-  { hash: '#/report', key: 'report', step: 4, phoneOnly: true }
-];
 const DEFAULT_HASH = '#/home';
 
 const UI_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -58,8 +51,12 @@ function outsideNav(e) {
   if (navList && !navList.contains(e.target) && !navToggle.contains(e.target)) closeNav();
 }
 
+/** "Saved" only appears once something was edited in this visit (nothing to report before). */
+let edited = false;
 function renderStatus(st) {
   if (!statusEl) return;
+  // errors always show; "Saving…/Saved" only after a change by the user
+  statusEl.hidden = !edited && (st.kind === 'saved' || st.kind === 'saving');
   const text =
     st.kind === 'saving' ? t('status.saving') : st.kind === 'draft' ? t('status.notSaved', { n: st.n }) : st.kind === 'storage' ? t('status.storage') : t('status.saved');
   // Phones show a coloured dot; the words stay for screen readers and as a tooltip.
@@ -92,19 +89,12 @@ function langSwitch() {
   );
 }
 
-/** "Show introduction": the introduction lives on Home. */
-function showIntro() {
-  if (current.key === 'home') document.getElementById('page-title')?.focus();
-  else navigate('#/home');
-}
-
-/** Help ▾: tour, methodology, advanced settings, introduction. */
+/** Help ▾: tour, methodology, advanced settings (the logo goes Home). */
 function helpItems() {
   return [
     { label: t('help.tour'), action: 'help-tour', onClick: () => startTour() },
     { label: t('help.method'), action: 'help-method', onClick: () => navigate('#/about') },
-    { label: t('help.settings'), action: 'help-settings', onClick: () => navigate('#/settings') },
-    { label: t('hero.show'), action: 'help-intro', onClick: showIntro }
+    { label: t('help.settings'), action: 'help-settings', onClick: () => navigate('#/settings') }
   ];
 }
 
@@ -113,10 +103,7 @@ function buildShell() {
   navList = h(
     'ul',
     { id: 'nav-list', class: 'nav-list' },
-    NAV.map((n) =>
-      h('li', { class: n.phoneOnly ? 'nav-phone-only' : null }, h('a', { href: n.hash, 'data-key': n.key }, h('span', { class: 'nav-num', 'aria-hidden': 'true' }, stepNumber(n.step, getLang())), h('span', { class: 'visually-hidden' }, `${n.step}. `), t(`nav.${n.key}`)))
-    ),
-    h('li', { class: 'nav-sep nav-phone-only', 'aria-hidden': 'true' }),
+    // only the Help items: the stepper (its dropdown on phones) already lists the four steps
     helpItems().map((it) =>
       h('li', { class: 'nav-phone-only' }, h('button', { type: 'button', class: 'nav-help-btn', 'data-action': it.action, onclick: () => { closeNav(); it.onClick(); } }, it.label))
     )
@@ -302,13 +289,8 @@ function storageBanner() {
 }
 
 function setActiveNav(key) {
-  const navKey = key === 'editor' || key === 'wizard' ? 'processes' : key;
   // the header's Help ▾ shows which help page is open
   document.querySelector('.help-menu-btn')?.toggleAttribute('data-current', key === 'settings' || key === 'about');
-  for (const a of navList.querySelectorAll('a')) {
-    if (a.dataset.key === navKey) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  }
 }
 
 const VIEWS = {
@@ -355,8 +337,8 @@ function renderRoute(route, { focus = true } = {}) {
 }
 
 /**
- * Toasts sit 12 px above the step footer whenever the footer is on screen
- * (it is sticky on phones), so the two never overlap.
+ * Phones (≤767 px, where the step footer is sticky): toasts sit 12 px above
+ * it. Wider screens keep them in the corner, clear of the page.
  */
 let footerObserver = null;
 function placeToasts() {
@@ -364,7 +346,8 @@ function placeToasts() {
   if (!region) return;
   const f = document.getElementById('step-footer');
   let off = 0;
-  if (f && f.getClientRects().length) {
+  const sticky = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+  if (sticky && f && f.getClientRects().length) {
     const r = f.getBoundingClientRect();
     if (r.top < window.innerHeight && r.bottom > 0) off = window.innerHeight - r.top;
   }
@@ -470,6 +453,7 @@ async function start() {
 
   subscribe((state, meta) => {
     approvalBanner();
+    if (meta.recorded) edited = true;
     if (meta.recorded && !meta.replaced) countReturnChange();
     if (!meta.storageOnly) showReturnBanner(); // e.g. "You started a new, empty BIA" → "This is your own BIA"
     if (meta.source === 'history') {

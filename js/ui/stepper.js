@@ -23,6 +23,8 @@ export function stepper(routeKey) {
   const cur = stepForRoute(routeKey);
   if (cur === null) return null;
   const status = workflowStatus(getState(), { exported: wasExported() });
+  // Results is something to look at, never "done" just because data exists (Report is done once downloaded)
+  status.steps = status.steps.map((s) => (s.id === 'results' ? { ...s, done: false } : s));
   const listId = nextId('steps');
   const list = h(
     'ol',

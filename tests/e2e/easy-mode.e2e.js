@@ -293,7 +293,7 @@ test('D: the stepper shows the current step on each route (English and Arabic, d
         await go(page, hash);
         if (hash.includes('quick')) {
           // Quick add shows only its own question bar (Round 6: at every width), so its first card is on the first screen
-          await page.waitForSelector('#wiz-step-title');
+          await page.waitForSelector('.wiz-card');
           assert.equal(await page.locator('.stepper-nav').isVisible(), false);
           const top = await page.locator('.wiz-card, #wiz-step-title').first().evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
           if (phone) assert.ok(top <= 300, `${lang}: the Quick add card starts at ${top}px`);
@@ -446,7 +446,7 @@ test('E: the header holds at most 9 controls at 1366 px; Help holds the tour, me
   assert.ok(n <= 9, `${n} interactive elements in the header`);
   await page.click('.help-menu-btn');
   const items = await page.locator('.site-header .menu:not([hidden]) [role="menuitem"], .site-header .menu:not([hidden]) button').allInnerTexts();
-  assert.deepEqual(items.map((s) => s.trim()), ['Take the 1-minute tour', 'How BIA works (Methodology)', 'Advanced settings', 'Show introduction']);
+  assert.deepEqual(items.map((s) => s.trim()), ['Take the 1-minute tour', 'How BIA works (Methodology)', 'Advanced settings']); // Round 7: no "Show introduction" (the logo goes Home)
   await page.keyboard.press('Escape');
   assert.deepEqual(problems, []);
   await ctx.close();
@@ -581,7 +581,9 @@ test('G: on a phone, menus and dialogs close with Escape and with a tap outside,
   // the phone menu
   await page.click('.nav-toggle');
   assert.ok(await page.locator('#nav-list').isVisible());
-  assert.deepEqual((await page.locator('#nav-list a[data-key]').evaluateAll((as) => as.map((a) => a.dataset.key))), ['organization', 'processes', 'dashboard', 'report']);
+  // Round 7: only the Help items (the stepper dropdown lists the steps)
+  assert.equal(await page.locator('#nav-list a[data-key]').count(), 0);
+  assert.deepEqual(await page.locator('#nav-list .nav-help-btn').evaluateAll((bs) => bs.map((b) => b.dataset.action)), ['help-tour', 'help-method', 'help-settings']);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#nav-list').isVisible(), false);
   assert.ok(await page.locator('.nav-toggle').evaluate((el) => el === document.activeElement));

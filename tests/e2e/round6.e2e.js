@@ -114,7 +114,7 @@ test('B: one stepper (no step links in the desktop header, no "Step n of 4" kick
   await ctx.close();
 });
 
-test('B3: Quick add – no page stepper, "Question n of 4", Back on question 1 leaves, three buttons on the Summary', async () => {
+test('B3: Quick add – no page stepper, "Step n of 4", Back on question 1 leaves, three buttons on the Summary', async () => {
   for (const opts of [{}, PHONE]) {
     const { ctx, page, problems } = await freshPage(opts);
     await go(page, '#/processes');
@@ -122,7 +122,7 @@ test('B3: Quick add – no page stepper, "Question n of 4", Back on question 1 l
     await page.click('#add-process');
     await page.waitForSelector('#wiz-name');
     assert.equal(await page.locator('.stepper-nav').isVisible(), false);
-    assert.match(await page.locator('.wiz-progress').innerText(), /^Question 1 of 4: Basics$/);
+    assert.match(await page.locator('.wiz-progress').innerText(), /^Step 1 of 4: Basics$/);
     assert.equal(await page.locator('#wiz-leave').count(), 0, 'no top Back button');
     assert.equal(await page.locator('#wiz-advanced').count(), 0, 'detailed form link only on the Summary');
     // templates come before the name field
@@ -190,8 +190,8 @@ test('B8/B9: Home "How it works" has plain numbers and no buttons; the banner hi
   assert.equal(await page.locator('#home-steps-title').innerText(), 'How it works');
   assert.deepEqual((await page.locator('.home-steps .step-num').allInnerTexts()).map((x) => x.trim()), ['1', '2', '3', '4']);
   assert.equal(await page.locator('.home-steps button, .home-steps .icon').count(), 0);
-  assert.equal(await page.locator('#banner-sample [data-action="sample-start"]').isVisible(), false);
-  assert.match(await page.locator('#banner-sample strong').innerText(), /^Sample company$/);
+  // Round 7: on Home the whole bare banner is hidden on a phone
+  assert.equal(await page.locator('#banner-sample').isVisible(), false);
   await go(page, '#/processes');
   await page.waitForSelector('.row-more');
   assert.ok(await page.locator('#banner-sample [data-action="sample-start"]').isVisible());
@@ -208,6 +208,8 @@ test('C1: Results has no KPI tiles, no threshold line; the dependency tables fit
   assert.equal(await page.locator('.kpi').count(), 0);
   assert.doesNotMatch(await page.locator('main').innerText(), /Unacceptable level = 4/);
   assert.equal(await page.locator('#d-deps').innerText(), 'Dependencies – check workarounds (optional)');
+  // Round 7: the tables start folded; open them to measure
+  await page.evaluate(() => document.querySelectorAll('details.dep-type').forEach((d) => { d.open = true; }));
   const over = await page.locator('.dep-table').evaluateAll((ts) => ts.filter((tb) => tb.offsetWidth > tb.parentElement.clientWidth + 1).length);
   assert.equal(over, 0, 'no dependency table scrolls sideways');
   // Own data with no dependencies: the section is hidden

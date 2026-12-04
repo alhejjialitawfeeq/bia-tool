@@ -83,12 +83,12 @@ h1:focus-visible { outline: 2px solid var(--c-focus); }
 }
 
 .skip-link {
-  position: absolute; inset-inline-start: 0.5rem; top: -3rem;
+  position: absolute; inset-inline-start: 0.5rem; top: 0.5rem; transform: translateY(-150%);
   background: var(--c-surface); color: var(--c-primary);
   padding: 0.6rem 1rem; border-radius: var(--radius); z-index: 100;
   border: 2px solid var(--c-focus);
 }
-.skip-link:focus { top: 0.5rem; }
+.skip-link:focus { transform: none; }
 
 .muted, .hint { color: var(--c-muted); }
 .hint { font-size: 0.875rem; margin: 0.25rem 0 0; }
@@ -758,22 +758,23 @@ html[dir="rtl"] .heat-scroll.more-end { box-shadow: inset 14px 0 10px -10px var(
 .wiz-scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem; margin-top: 0.5rem; }
 .wiz-q-chosen, .wiz-q-short { display: none; }
 .wiz-scale-key { display: none; }
-/* phones: one compact row of 1–5 buttons per question (D6), with a key once above */
+/* Round 7: every width uses the compact row of 1–5 buttons per question, with one key above
+   (no repeated descriptors) */
+.wiz-scale-key { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin: 0; font-size: 0.8rem; color: var(--c-muted); }
+.wiz-questions { gap: 0.5rem; }
+.wiz-q legend { font-size: 0.95rem; padding: 0; }
+.wiz-q-chosen { display: inline; font-weight: 400; color: var(--c-primary); }
+.wiz-scale { gap: 0.3rem; margin-top: 0.25rem; max-width: 24rem; }
+.wiz-opt { grid-template-columns: 1fr; justify-items: center; padding: 0.2rem; }
+.wiz-opt-num { grid-row: auto; }
+.wiz-opt-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.wiz-opt-desc { display: none; }
+.wiz-card .wiz-q { border: 0; border-block-start: 1px solid var(--c-border); border-radius: 0; padding: 0.4rem 0 0; }
+.wiz-q-short { display: inline; }
+/* long question stays the accessible name; the short one is what sighted users see */
+.wiz-q-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 599px) {
-  .wiz-scale-key { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin: 0; font-size: 0.8rem; color: var(--c-muted); }
-  .wiz-questions { gap: 0.5rem; }
-  .wiz-q legend { font-size: 0.95rem; }
-  .wiz-q-chosen { display: inline; font-weight: 400; color: var(--c-primary); }
-  .wiz-scale { gap: 0.3rem; margin-top: 0.25rem; }
-  .wiz-opt { grid-template-columns: 1fr; justify-items: center; padding: 0.2rem; }
-  .wiz-opt-num { grid-row: auto; }
-  .wiz-opt-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .wiz-opt-desc { display: none; }
-  .wiz-card .wiz-q { border: 0; border-block-start: 1px solid var(--c-border); border-radius: 0; padding: 0.4rem 0 0; }
-  .wiz-q-short { display: inline; }
-  /* long question stays the accessible name; the short one is what sighted users see */
-  .wiz-q-long, .wiz-min-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .wiz-q legend { padding: 0; }
+  .wiz-min-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .wiz-card { padding: 0.75rem; }
   .wiz-card h2 { font-size: 1.15rem; margin-bottom: 0.4rem; }
   .wiz-body > .muted:first-child { font-size: 0.85rem; line-height: 1.4; }
@@ -1140,7 +1141,8 @@ html[dir="rtl"] .ap-details[open] > summary::before { transform: rotate(-90deg);
   .site-nav { display: none; }
 }
 /* Headings focused by code: no box for mouse or touch; keyboard users keep the focus ring */
-h1[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
+/* a page title focused by the app (route change, deep link, reload) gets no blue box */
+h1[tabindex="-1"]:focus { outline: none; }
 /* Quick add has its own question bar: no page stepper at any width */
 main[data-route="wizard"] .stepper-nav { display: none; }
 /* Quick add: templates first, then the three fields; room under the owner hint */
@@ -1176,3 +1178,19 @@ html[data-route="home"] #banner-sample [data-action="sample-start"] { display: n
   .brand-wrap .brand-name { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: 0.95rem; }
   .brand { gap: 0.4rem; }
 }
+
+/* Round 7 / Part B: wider screens keep toasts in the corner (phones: above the sticky step footer) */
+@media (min-width: 768px) {
+  .toast-region { left: auto; right: 1.5rem; bottom: 1.5rem; transform: none; width: min(24rem, calc(100vw - 3rem)); }
+  [dir="rtl"] .toast-region { right: auto; left: 1.5rem; }
+}
+.save-status[hidden] { display: none !important; }
+/* Round 7 / Part C: Quick add – Back at the start, the forward buttons at the end (mirrored in RTL) */
+.wiz-nav > :nth-child(2) { margin-inline-start: auto; }
+.wiz-progress:focus { outline: none; }
+/* Round 7 / Part C: on a phone, Home in Try mode needs no bare "Sample company" banner (the hero says it) */
+@media (max-width: 599px) {
+  html[data-route="home"] #banner-sample { display: none; }
+}
+/* Round 7 / Part C: collapsed Advanced settings cards – the title row is centred, so the space above and below is even */
+.settings-section > summary { align-items: center; }

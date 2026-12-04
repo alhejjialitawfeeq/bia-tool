@@ -130,7 +130,7 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
   await page.waitForSelector('.page-header');
   await page.click('main .page-header #add-process');
   await page.waitForFunction(() => location.hash === '#/processes/quick');
-  assert.match(await page.locator('.wiz-progress').innerText(), /Question 1 of 4/);
+  assert.match(await page.locator('.wiz-progress').innerText(), /Step 1 of 4/);
 
   // Step 1: required fields are checked before moving on
   await page.click('#wiz-next');
@@ -142,7 +142,7 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
   await page.click('#wiz-next');
 
   // Step 2: template answers are pre-filled; questions use plain durations
-  assert.match(await page.locator('.wiz-progress').innerText(), /Question 2 of 4/);
+  assert.match(await page.locator('.wiz-progress').innerText(), /Step 2 of 4/);
   assert.match(await page.locator('.wiz-q legend').nth(1).innerText(), /If this process stopped for 4 hours, how bad would it be overall\?/);
   assert.equal(await page.locator('input[name="wiz-q-1"]:checked').inputValue(), '4');
   // Raise the first answer to 5: later answers follow, lower choices are disabled
@@ -157,7 +157,7 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
   await page.click('#wiz-next');
 
   // Step 3: template dependencies are selected; remove one, add one
-  assert.match(await page.locator('.wiz-progress').innerText(), /Question 3 of 4/);
+  assert.match(await page.locator('.wiz-progress').innerText(), /Step 3 of 4/);
   await page.click('.chip-toggle:has-text("Point of sale (POS)")');
   await page.selectOption('.wiz-dep-add select', 'facilities');
   await page.fill('.wiz-dep-add input', 'Head office');
@@ -165,7 +165,7 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
   await page.click('#wiz-next');
 
   // Step 4: result and RPO
-  assert.match(await page.locator('.wiz-progress').innerText(), /Question 4 of 4: Summary/);
+  assert.match(await page.locator('.wiz-progress').innerText(), /Step 4 of 4: Summary/);
   assert.deepEqual(await page.locator('#wiz-summary .summary-value').allInnerTexts(), ['4h', '1h', 'T1 Critical']);
   assert.equal(
     await page.locator('.wiz-card .why-tier').innerText(),
@@ -207,7 +207,7 @@ test('Quick add in Arabic on a phone: Save & add another and Open the detailed f
   await page.waitForFunction(() => /النتائج/.test(document.getElementById('page-title')?.textContent || ''));
   await page.goto(`${base}#/processes/quick`);
   await page.waitForSelector('#wiz-name');
-  assert.match(await page.locator('.wiz-progress').innerText(), /السؤال 1 من 4/);
+  assert.match(await page.locator('.wiz-progress').innerText(), /الخطوة 1 من 4/);
   const fill = async (name) => {
     await page.fill('#wiz-name', name);
     await page.fill('#wiz-department', 'الموارد البشرية');
@@ -295,11 +295,8 @@ test('Home is the landing page: hero, stepper from the data, numbered nav and Ne
     await page.goto(base);
     await page.waitForSelector('.home-steps .step');
     assert.match(await page.locator('#page-title').innerText(), lang === 'en' ? /^Business Impact Analysis Tool$/ : /^أداة تحليل أثر الأعمال$/);
-    // Round 5: the header lists the steps only (Home is the brand link)
-    assert.equal(await page.locator('.nav-list a').first().getAttribute('data-key'), 'organization');
-    const nums = (await page.locator('.nav-list .nav-num').allTextContents()).map((x) => x.trim());
-    assert.deepEqual(nums, ['1', '2', '3', '4'], 'Western digits in both languages (Round 4 B8)');
-    assert.match(await page.locator('.nav-list a[data-key="dashboard"]').textContent(), lang === 'en' ? /Results/ : /النتائج/);
+    // Round 7: the header menu holds no step links (the stepper is the one step navigation)
+    assert.equal(await page.locator('.nav-list a').count(), 0);
     // Round 6: "How it works" explains the four steps with plain numbers (no ticks, no buttons)
     assert.deepEqual((await page.locator('.home-steps .step-num').allTextContents()).map((x) => x.trim()), ['1', '2', '3', '4']);
     assert.equal(await page.locator('.home-steps .step.done, .home-steps button').count(), 0);
@@ -552,7 +549,7 @@ test('Round 3 / Part D: sample PDF from Data ▾, one-line footer, intro collaps
   assert.equal(await page.locator('.card.hero').count(), 0, 'no introduction card in Try mode');
   await page.goto(`${base}#/settings`);
   await page.goto(`${base}#/dashboard`);
-  await page.waitForSelector('.intro-line');
+  await page.waitForSelector('.jump-more a[href="#/home"]');
   assert.equal(await page.locator('.card.hero').count(), 0, 'one line after the first visit');
   // Footer: one line with a link to the full disclaimer
   assert.equal(await page.locator('.site-footer p').count(), 1);
@@ -725,8 +722,6 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   // B5: dialog buttons follow the language
   await page.click('.lang-btn[lang="ar"]');
   await page.waitForFunction(() => document.documentElement.lang === 'ar');
-  // B8: Western digits in the numbered nav
-  assert.deepEqual((await page.locator('.nav-num').allTextContents()).map((x) => x.trim()), ['1', '2', '3', '4']);
   // Round 5: delete asks nothing; the toast's Undo follows the language
   await page.goto(`${base}#/processes`);
   await page.click('.row-more >> nth=0');
@@ -782,7 +777,8 @@ test('Round 4 / Part C: depends-on, owner validation, IT RPO, CSV export, financ
   await page.goto(`${base}#/dashboard`);
   await page.waitForSelector('.findings-list li');
   assert.match(await page.locator('.findings-list').innerText(), /5 of 6 processes validated by owners\./);
-  // C2: IT systems show the required data recovery point
+  // C2: IT systems show the required data recovery point (Round 7: the tables start folded)
+  await page.evaluate(() => document.querySelectorAll('details.dep-type').forEach((d) => { d.open = true; }));
   await page.waitForSelector('.dep-table');
   assert.ok((await page.locator('.dep-table th').allInnerTexts()).includes('Required data recovery point'));
   // C4 / C6

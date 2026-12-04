@@ -41,8 +41,6 @@ function saveResource(typeKey, tagKey, patch, focusId) {
   });
 }
 
-const isMobile = () => typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
-
 /** Watch-outs: shared critical dependencies and recovery gaps, above the detailed tables. */
 export function watchOutsView(state) {
   const summary = dependencySummary(state.processes, state.settings, state.resources);
@@ -88,13 +86,13 @@ export function dependencySummaryView(state) {
   // nothing recorded: the Results page leaves the section out
   if (summary.every((type) => !type.rows.length)) return null;
   const wrap = h('div', { class: 'dep-summary' });
-  const open = !isMobile();
   for (const type of summary) {
     const label = t(`dep.${type.key}`);
     const flagged = type.rows.filter((r) => r.shared || r.spof || r.gap).length;
     const section = h(
       'details',
-      { class: 'dep-type', open },
+      // folded at every width: Watch-outs above already lists the flagged items (and opens a table from its links)
+      { class: 'dep-type' },
       h(
         'summary',
         { class: 'dep-summary-head' },

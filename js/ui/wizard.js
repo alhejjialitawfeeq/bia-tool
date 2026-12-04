@@ -120,7 +120,7 @@ export function renderWizard(container) {
   let s = fromStorage || (pending && pending.overall.length === settings().buckets.length ? pending : freshState());
   pending = s;
 
-  const progressText = h('p', { class: 'wiz-progress', 'aria-live': 'polite' });
+  const progressText = h('p', { class: 'wiz-progress', 'aria-live': 'polite', tabindex: '-1' });
   const stepList = h('ol', { class: 'wiz-steps', 'aria-hidden': 'true' });
   const card = h('section', { class: 'card wiz-card', 'aria-labelledby': 'wiz-step-title' });
 
@@ -216,8 +216,10 @@ export function renderWizard(container) {
     STEPS.forEach((id, i) => stepList.append(h('li', { class: i === s.step ? 'current' : i < s.step ? 'done' : null }, h('span', { class: 'wiz-dot' }, String(i + 1)), h('span', { class: 'wiz-step-name' }, t(`wiz.step.${id}`)))));
     clear(card);
     clear(errorBox);
-    const title = h('h2', { id: 'wiz-step-title', tabindex: '-1' }, t(`wiz.${STEPS[s.step]}.title`));
-    card.append(title);
+    // Basics and Summary need no card heading: the step bar already names them
+    const titled = s.step === 1 || s.step === 2;
+    const title = titled ? h('h2', { id: 'wiz-step-title', tabindex: '-1' }, t(`wiz.${STEPS[s.step]}.title`)) : progressText;
+    if (titled) card.append(title);
     const body = [renderBasics, renderImpact, renderDeps, renderResult][s.step]();
     card.append(body, errorBox, navRow());
     // "Open the detailed form" only on the Summary: it saves the answers and opens the full editor

@@ -5,7 +5,7 @@ import { getState } from '../store.js';
 import { HEAT_COLORS } from '../constants.js';
 import { rankProcesses, contrastText } from '../engine.js';
 import { t, fmtHours } from '../i18n/index.js';
-import { h, clear, emptyState, pageHeader, tierBadge, nextId, infoTip, termNote } from './components.js';
+import { h, clear, emptyState, pageHeader, nextId, infoTip, termNote } from './components.js';
 import { keyFindings, findingText } from '../findings.js';
 import { todayISO } from '../storage.js';
 import { translator, getLang } from '../i18n/index.js';
@@ -222,21 +222,6 @@ export function renderDashboard(container) {
       )
     );
     drawChart();
-
-    // Compact prioritized overview
-    container.append(
-      h(
-        'section',
-        { class: 'card', 'aria-labelledby': 'd-prio' },
-        h('h2', { id: 'd-prio' }, t('dash.priority')),
-        h(
-          'ol',
-          { class: 'priority-list' },
-          ranked.map((e) => h('li', {}, h('a', { href: `#/processes/${encodeURIComponent(e.process.id)}`, dir: 'auto' }, e.process.name), ' ', tierBadge(e.metrics.tier)))
-        ),
-        h('p', {}, h('a', { href: '#/processes' }, t('dash.fullTable')))
-      )
-    );
   }
 
   container.append(watchOutsView(state));
@@ -280,10 +265,13 @@ export function renderDashboard(container) {
                   }
                 }, t(key))
               )
-            )
+            ),
+            // "How this tool works" sits with the other links instead of on a line of its own
+            h('li', { class: 'jump-more' }, h('a', { href: '#/home' }, t('hero.more')))
           )
         )
       );
+      container.querySelector('.intro-line')?.remove();
     }
   }
 

@@ -141,3 +141,37 @@ test('A6/A7: the "download backup" banner survives a language switch; the phone 
   assert.deepEqual(problems, []);
   await ctx.close();
 });
+
+// ------------------------------------------------------------------ Parts B and C
+
+test('B/C: Saved pill only after an edit; Quick add "Step n of 4" with Back/Next at the ends; Results has no Priority order card and folded tables', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/dashboard');
+  await page.waitForSelector('.findings-list li');
+  assert.equal(await page.locator('#save-status').isVisible(), false, 'nothing to report before an edit');
+  assert.equal(await page.locator('#d-prio').count(), 0);
+  assert.equal(await page.locator('details.dep-type[open]').count(), 0);
+  // the stepper never ticks Results
+  assert.equal(await page.locator('.stepper-item.done .stepper-link[data-step="results"]').count(), 0);
+  // the jump list carries "How this tool works"
+  assert.equal(await page.locator('.intro-line').count(), 0);
+  assert.equal(await page.locator('.jump-list a[href="#/home"]').count(), 1);
+  await go(page, '#/processes/quick');
+  await page.waitForSelector('.wiz-progress');
+  assert.equal(await page.locator('.wiz-progress').innerText(), 'Step 1 of 4: Basics');
+  assert.equal(await page.locator('.wiz-card h2').count(), 0, 'no heading repeating "Basics"');
+  const [back, nextBtn] = await Promise.all([page.locator('#wiz-back').boundingBox(), page.locator('#wiz-next').boundingBox()]);
+  const card = await page.locator('.wiz-card').boundingBox();
+  assert.ok(nextBtn.x + nextBtn.width > card.x + card.width - 40, 'Next at the end');
+  assert.ok(back.x < card.x + 40, 'Back at the start');
+  // a real edit: the pill appears
+  await go(page, '#/processes');
+  await page.click('.row-more >> nth=0');
+  await page.click('.menu:not([hidden]) [data-action="duplicate"]');
+  await page.waitForSelector('#save-status', { state: 'visible' });
+  // Help menu: no "Show introduction"
+  await page.click('.help-menu-btn');
+  assert.equal(await page.locator('.site-header [data-action="help-intro"]').count(), 0);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
