@@ -610,16 +610,7 @@ dialog.tour-spot.no-target { background: rgba(17, 24, 39, 0.5); }
 @media (max-width: 420px) {
   .tour-actions .btn { flex: 1 1 auto; }
 }
-.tour-chip {
-  display: flex; align-items: center; width: fit-content; margin: 0.5rem auto 1rem;
-  background: var(--c-primary); border-radius: 999px;
-  max-width: calc(100vw - 2rem);
-}
-.tour-chip button { background: none; border: 0; color: #fff; min-height: var(--touch); font: inherit; cursor: pointer; }
-.tour-chip-btn { padding: 0 0.5rem 0 1rem; font-weight: 600; }
-[dir="rtl"] .tour-chip-btn { padding: 0 1rem 0 0.5rem; }
-.tour-chip-x { width: var(--touch); font-size: 1.25rem; }
-@media (max-width: 420px) {
+[dir="rtl"] @media (max-width: 420px) {
   .nav-toggle { padding: 0 0.6rem; }
   .nav-toggle span:not(.icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .brand-name { font-size: 0.95rem; }
@@ -1169,4 +1160,7 @@ html[data-route="home"] #banner-sample [data-action="sample-start"] { display: n
   /* the return banner wraps to two lines instead of cutting the sentence */
   #banner-return { max-height: none; }
   #banner-return p { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+}
+@media (max-width: 599px) {
+  .banner-info strong .label-long { display: none; }
 }

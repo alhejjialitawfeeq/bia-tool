@@ -562,7 +562,6 @@ export default {
   "tour.findingsText": "The Results dashboard opens with plain-language findings: what to recover first, single points of failure and gaps.",
   "tour.startTitle": "Your turn",
   'tour.startText': "\"Start my own BIA\" gives you an empty BIA; the sample stays one click away. Quick add then rates each process with a few plain questions.",
-  'tour.chip': "New here? Take the 1-minute tour",
   'pdf.note': "Opens the print dialog: choose \"Save as PDF\". English PDF: under Other formats.",
   "act.printAr": "Print / Save as PDF (Arabic)",
   "act.exportPdfEn": "Export PDF (English)",
