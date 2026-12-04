@@ -283,8 +283,9 @@ test('E: author line on Home; phone header shows the app name and no save dot', 
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.click('.lang-btn[lang="ar"]');
   await page.waitForFunction(() => document.documentElement.lang === 'ar');
-  assert.equal(await page.locator('.brand-name').innerText(), 'أداة BIA');
-  assert.match(await page.locator('.home-by a').innerText(), /جامعة الإمام عبدالرحمن بن فيصل/);
+  // the header re-renders after the language switch: wait for it rather than read it at once
+  await page.waitForFunction(() => document.querySelector('.brand-name')?.textContent === 'أداة BIA');
+  await page.waitForFunction(() => /جامعة الإمام عبدالرحمن بن فيصل/.test(document.querySelector('.home-by a')?.textContent || ''));
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   assert.deepEqual(problems, []);
   await ctx.close();
