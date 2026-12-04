@@ -527,7 +527,11 @@ export function renderEditor(container, route) {
       tip: 'rpo',
       inputmode: 'decimal',
       hint: t('f.rpoHint'),
-      onInput: (v) => (draft.rpoHours = parseHoursInput(v))
+      onInput: (v) => {
+        draft.rpoHours = parseHoursInput(v);
+        // typing a value replaces a Quick add "Not sure"; clearing it again is a plain missing RPO
+        delete draft.rpoUnsure;
+      }
     }),
     h(
       'div',
@@ -617,6 +621,7 @@ export function renderEditor(container, route) {
       const warns = v.warnings.filter((w) => w.field === field || (field === 'ratings' && w.field.startsWith('ratings')));
       for (const e of errs) el.append(h('p', { class: 'field-error' }, icon('error'), tIssue(e)));
       for (const w of warns) el.append(h('p', { class: 'field-warning' }, icon('warning'), tIssue(w)));
+      for (const n of (v.infos || []).filter((x) => x.field === field)) el.append(h('p', { class: 'field-info' }, icon('info'), tIssue(n)));
       const input = inputs[field];
       if (input && input.setAttribute) {
         if (errs.length) input.setAttribute('aria-invalid', 'true');

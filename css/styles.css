@@ -244,7 +244,7 @@ legend { font-weight: 600; padding: 0 0.25rem; }
 .radio input { width: 1.2rem; height: 1.2rem; }
 
 .field-msgs:empty { display: none; }
-.field-error, .field-warning { display: flex; gap: 0.35rem; align-items: flex-start; margin: 0.2rem 0 0; font-size: 0.9rem; }
+.field-error, .field-warning, .field-info { display: flex; gap: 0.35rem; align-items: flex-start; margin: 0.2rem 0 0; font-size: 0.9rem; }
 .field-error { color: var(--c-error); }
 .field-warning { color: var(--c-warning); }
 .field-error .icon, .field-warning .icon { margin-top: 2px; }
@@ -611,8 +611,8 @@ dialog.tour-spot.no-target { background: rgba(17, 24, 39, 0.5); }
   .tour-actions .btn { flex: 1 1 auto; }
 }
 .tour-chip {
-  position: fixed; inset-inline-end: 1rem; bottom: 1rem; z-index: 50; display: flex; align-items: center;
-  background: var(--c-primary); border-radius: 999px; box-shadow: 0 6px 18px rgba(16, 24, 40, 0.3);
+  display: flex; align-items: center; width: fit-content; margin: 0.5rem auto 1rem;
+  background: var(--c-primary); border-radius: 999px;
   max-width: calc(100vw - 2rem);
 }
 .tour-chip button { background: none; border: 0; color: #fff; min-height: var(--touch); font: inherit; cursor: pointer; }
@@ -882,3 +882,8 @@ html[dir="rtl"] .heat-scroll.more-end { box-shadow: inset 14px 0 10px -10px var(
 .footer-links .contact-link { min-height: 40px; padding: 0.2rem 0.6rem; font-size: 0.85rem; }
 .footer-links .contact-link svg { width: 16px; height: 16px; }
 .ai-disclosure { padding: 0.6rem 0.8rem; border-inline-start: 4px solid var(--c-primary); background: var(--c-subtle); border-radius: var(--radius); }
+
+.field-info { color: var(--c-primary); }
+.filter-details > summary { cursor: pointer; font-weight: 600; min-height: var(--touch); display: flex; align-items: center; gap: 0.25rem; }
+.filter-details[open] > summary { margin-bottom: 0.75rem; }
+.filter-count { color: var(--c-primary); }

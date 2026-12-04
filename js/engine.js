@@ -492,6 +492,7 @@ export function addMonths(iso, months = 12) {
 export function validateProcess(process, state) {
   const errors = [];
   const warnings = [];
+  const infos = []; // gentle notes: not counted as warnings anywhere
   const settings = state.settings;
   const buckets = settings.buckets;
 
@@ -533,7 +534,11 @@ export function validateProcess(process, state) {
     }
   }
 
-  if (!rpoSet) warnings.push(issue('RPO_MISSING', 'rpoHours', 'v.rpoMissing'));
+  // "Not sure" is an answer (an info note to follow up), an RPO never asked about is a warning
+  if (!rpoSet) {
+    if (process.rpoUnsure === true) infos.push(issue('RPO_UNSURE', 'rpoHours', 'v.rpoUnsure'));
+    else warnings.push(issue('RPO_MISSING', 'rpoHours', 'v.rpoMissing'));
+  }
 
   if (metrics.complete && rpoValid) {
     if (process.rpoHours > metrics.effectiveRto) {
@@ -545,7 +550,7 @@ export function validateProcess(process, state) {
   }
 
   if (metrics.complete && (metrics.tier === 1 || metrics.tier === 2) && !String(process.mbco || '').trim()) {
-    warnings.push(issue('MBCO_MISSING', 'mbco', 'v.mbcoMissing'));
+    infos.push(issue('MBCO_MISSING', 'mbco', 'v.mbcoMissing'));
   }
 
   if (metrics.complete && metrics.beyondHorizon) {
@@ -557,7 +562,7 @@ export function validateProcess(process, state) {
     warnings.push(issue('NO_DEPENDENCIES', 'dependencies', 'v.noDependencies'));
   }
 
-  return { errors, warnings };
+  return { errors, warnings, infos };
 }
 
 // ---------------------------------------------------------------------------
@@ -791,6 +796,7 @@ export function validateImport(json) {
     for (const f of ['rationale', 'rtoReason']) {
       if (f in p && typeof p[f] !== 'string') add(label, 'imp.notText', { path: f });
     }
+    if ('rpoUnsure' in p && typeof p.rpoUnsure !== 'boolean') add(label, 'imp.notBoolean', { path: 'rpoUnsure' });
     if (!isPlainObject(p.ratings)) {
       add(label, 'imp.missingObject', { path: 'ratings' });
     } else {

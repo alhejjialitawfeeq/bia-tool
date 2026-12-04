@@ -61,13 +61,21 @@ function showChip() {
     h('button', { type: 'button', class: 'tour-chip-btn', onclick: () => { removeChip(); startTour(); } }, t('tour.chip')),
     h('button', { type: 'button', class: 'tour-chip-x', 'aria-label': t('tour.chipDismiss'), title: t('tour.chipDismiss'), onclick: () => { markSeen(); removeChip(); } }, '×')
   );
-  document.body.append(chip);
+  // In the page flow below the content (never floating over Key findings)
+  const footer = document.querySelector('.site-footer');
+  if (footer) footer.before(chip);
+  else document.body.append(chip);
 }
 
 export function maybeAutoStartTour() {
   if (wasSeen()) return;
   if (isPhone()) showChip();
   else startTour();
+}
+
+/** After the shell is rebuilt (language switch): show the chip again, in the new language. */
+export function refreshTourChip() {
+  if (!wasSeen() && isPhone()) showChip();
 }
 
 /** Wait (up to ~3 s) for a selector to appear after a route change. */

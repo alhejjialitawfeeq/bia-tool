@@ -99,6 +99,8 @@ export function renderWizard(container) {
       if (d.on && !p.dependencies[d.type].some((x) => normalizeTag(x) === normalizeTag(label))) p.dependencies[d.type].push(label);
     }
     p.rpoHours = s.rpo === undefined ? null : s.rpo;
+    // "Not sure" (also the default) is a deliberate answer: an info note, not an "RPO is not set" warning
+    if (p.rpoHours === null) p.rpoUnsure = true;
     if (overallComplete(s.overall)) {
       const b = settings().buckets;
       p.rationale = t('wiz.rationale', {
@@ -461,6 +463,11 @@ export function renderWizard(container) {
     const m = computeMetrics(p, st);
     const item = (label, value, tip) => h('div', { class: 'summary-item' }, h('span', { class: 'summary-label' }, label, infoTip(tip)), h('span', { class: 'summary-value' }, value));
     const why = tierExplanation(p, st, translator(getLang()));
+    // gentle notes (not warnings): RPO "Not sure" and, for Tier 1/2, the MBCO to add later
+    const infoNote = (id, key) => h('p', { class: 'field-info', id }, icon('info'), t(key));
+    const rpoNote = infoNote('wiz-rpo-note', 'v.rpoUnsure');
+    rpoNote.hidden = s.rpo != null;
+    const mbcoNote = m.complete && m.tier <= 2 ? infoNote('wiz-mbco-note', 'v.mbcoMissing') : null;
     const rpoGroup = h(
       'fieldset',
       { class: 'wiz-rpo' },
@@ -480,6 +487,7 @@ export function renderWizard(container) {
               checked: s.rpo === v || (v === null && s.rpo === undefined),
               onchange: () => {
                 s.rpo = v;
+                rpoNote.hidden = v !== null;
                 touch();
               }
             }),
@@ -500,7 +508,9 @@ export function renderWizard(container) {
         item(t('col.tier'), m.complete ? tierBadge(m.tier) : t('common.incomplete'), 'tier')
       ),
       why ? h('p', { class: 'why-tier' }, h('strong', {}, t('why.title')), ' ', h('span', { dir: 'auto' }, why)) : null,
-      rpoGroup
+      rpoGroup,
+      rpoNote,
+      mbcoNote
     );
   }
 
@@ -517,7 +527,8 @@ export function renderWizard(container) {
     }
     update((st) => ({ ...st, processes: [...st.processes.filter((x) => x.id !== p.id), p] }), { source: 'wizard' });
     flushSave();
-    toast(t('wiz.saved', { name: p.name }));
+    const m = computeMetrics(p, settings());
+    toast(m.complete ? t('wiz.savedTier', { tier: m.tier, rtoHours: m.effectiveRto }) : t('wiz.savedIncomplete'), 'success');
     pending = null;
     if (then === 'another') {
       s = freshState();

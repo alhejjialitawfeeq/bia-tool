@@ -123,7 +123,7 @@ test('template values on the default buckets', () => {
 });
 
 test('the six requested templates exist, with translated names and dependencies', () => {
-  assert.deepEqual(TEMPLATES.map((x) => x.id), ['customerService', 'payroll', 'itWebsite', 'salesPayments', 'warehouse', 'finance']);
+  assert.deepEqual(TEMPLATES.map((x) => x.id), ['customerService', 'payroll', 'itWebsite', 'salesPayments', 'warehouse', 'finance', 'healthcare']);
   for (const tpl of TEMPLATES) {
     assert.ok(en[`tpl.${tpl.id}`] && ar[`tpl.${tpl.id}`]);
     const deps = templateDependencies(tpl.id);

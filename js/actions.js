@@ -1,7 +1,7 @@
 // User-level data actions shared by several views.
 
 import { getState, replaceState, resetState, flushSave } from './store.js';
-import { buildDemoData, unchangedDemo } from './demo.js';
+import { buildDemoData, unchangedDemo, DEMO_ORG_NAMES } from './demo.js';
 import { exportJSON, parseImportText, readFileText, todayISO, clearStorage } from './storage.js';
 import { h, confirmDialog, messageDialog, openDialog, toast, menuButton, hideBanner } from './ui/components.js';
 import { t, tIssue, getLang } from './i18n/index.js';
@@ -9,6 +9,16 @@ import { t, tIssue, getLang } from './i18n/index.js';
 function hasData(state) {
   const o = state.organization;
   return state.processes.length > 0 || Boolean(o.name || o.assessor || o.scope || o.location);
+}
+
+/** The loaded data is one of the demos (edited or not): its organisation keeps a demo name. */
+export function isDemoData(state = getState()) {
+  return Boolean(unchangedDemo(state)) || DEMO_ORG_NAMES.includes(state.organization.name);
+}
+
+/** The user is working on their own data (not empty, not a demo): sample-only actions are hidden. */
+export function ownData(state = getState()) {
+  return hasData(state) && !isDemoData(state);
 }
 
 export function navigate(hash) {
@@ -195,6 +205,7 @@ export function dataActions({ includeDemo = true } = {}) {
     menuButton(t('menu.data'), [
       includeDemo ? { label: t('act.loadDemoLogistics'), onClick: () => loadDemo('logistics') } : null,
       includeDemo ? { label: t('act.loadDemoBank'), onClick: () => loadDemo('bank') } : null,
+      { label: t('act.newAnalysis'), onClick: startOwnBia },
       { label: t('act.importJson'), onClick: importJson },
       { label: t('act.exportJson'), onClick: exportJson },
       { label: t('act.exportPdfEn'), onClick: exportPdf },
@@ -244,25 +255,33 @@ export function consumeStartHint() {
   return v;
 }
 
-/** Confirmation with "Export backup first" (stays open), "Clear and start" and "Cancel". */
+/**
+ * Clear everything and start a new BIA. An untouched demo (or nothing at all)
+ * is cleared straight away; edited demo data or the user's own data first gets
+ * a confirmation with "Export backup first" (stays open), "Clear and start" and "Cancel".
+ */
 export async function startOwnBia() {
-  const choice = await openDialog({
-    title: t('start.title'),
-    body: t('start.text'),
-    actions: [
-      { id: 'start-export', label: t('start.export'), keepOpen: true, onClick: exportJson },
-      { id: 'start-clear', label: t('start.clear'), value: true, kind: 'danger' },
-      { id: 'start-cancel', label: t('common.cancel'), value: null }
-    ]
-  });
-  if (choice !== true) return;
+  const state = getState();
+  const needsWarning = hasData(state) && !unchangedDemo(state);
+  if (needsWarning) {
+    const choice = await openDialog({
+      title: t('start.title'),
+      body: t('start.text'),
+      actions: [
+        { id: 'start-export', label: t('start.export'), keepOpen: true, onClick: exportJson },
+        { id: 'start-clear', label: t('start.clear'), value: true, kind: 'danger' },
+        { id: 'start-cancel', label: t('common.cancel'), value: null }
+      ]
+    });
+    if (choice !== true) return;
+  }
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
   clearStorage();
   resetState();
   flushSave();
   setSample(false);
   startHintPending = true;
-  toast(t('start.done'));
+  toast(t(needsWarning ? 'start.done' : 'start.doneDemo'));
   navigate('#/organization');
 }
 

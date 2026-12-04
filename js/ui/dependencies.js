@@ -3,7 +3,7 @@
 import { parseNumberInput } from '../i18n/format.js';
 import { dependencySummary, ALTERNATIVES, isValidHours } from '../engine.js';
 import { t, fmtHours } from '../i18n/index.js';
-import { h, tierBadge, incompleteBadge, icon } from './components.js';
+import { h, tierBadge, incompleteBadge, icon, emptyState } from './components.js';
 import { update } from '../store.js';
 
 /**
@@ -78,6 +78,13 @@ export function watchOutsView(state) {
 /** One collapsible section per dependency type (collapsed by default on small screens). */
 export function dependencySummaryView(state) {
   const summary = dependencySummary(state.processes, state.settings, state.resources);
+  if (summary.every((type) => !type.rows.length)) {
+    return emptyState({
+      title: t('deps.emptyTitle'),
+      text: t('deps.emptyText'),
+      actions: state.processes.length ? [h('a', { class: 'btn', href: '#/processes' }, t('dash.goProcesses'))] : []
+    });
+  }
   const wrap = h('div', { class: 'dep-summary' });
   const open = !isMobile();
   for (const type of summary) {

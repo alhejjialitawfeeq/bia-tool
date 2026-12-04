@@ -22,7 +22,7 @@ import { renderWizard } from './ui/wizard.js';
 import { renderOrganization } from './ui/organization.js';
 import { renderSettings } from './ui/settings.js';
 import { renderAbout } from './ui/about.js';
-import { startTour, maybeAutoStartTour } from './ui/tour.js';
+import { startTour, maybeAutoStartTour, refreshTourChip } from './ui/tour.js';
 
 // Home first, then the workflow in order (numbered), then the reference pages.
 const NAV = [
@@ -356,6 +356,7 @@ async function switchLanguage(code) {
   if (current.view && current.view.destroy) current.view.destroy();
   current.view = null;
   buildShell();
+  refreshTourChip();
   renderRoute(currentRoute(), { focus: false });
   sampleBanner();
   hideBanner('approval');

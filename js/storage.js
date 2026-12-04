@@ -119,6 +119,7 @@ export function cleanState(state) {
       rtoOverride: p.rtoOverride,
       rtoReason: typeof p.rtoReason === 'string' ? p.rtoReason : '',
       rpoHours: p.rpoHours,
+      ...(p.rpoUnsure === true && p.rpoHours === null ? { rpoUnsure: true } : {}),
       mbco: p.mbco,
       rationale: typeof p.rationale === 'string' ? p.rationale : '',
       notes: p.notes,

@@ -73,6 +73,10 @@ describe('Process warnings', () => {
   test('RPO missing', () => {
     const p = proc('a', '1145555', '1111111', { rpoHours: null });
     assert.ok(codes(validateProcess(p, stateWith([p])).warnings).includes('RPO_MISSING'));
+    // "Not sure" (Quick add) is an info note instead
+    const unsure = { ...p, rpoUnsure: true };
+    assert.ok(!codes(validateProcess(unsure, stateWith([unsure])).warnings).includes('RPO_MISSING'));
+    assert.ok(codes(validateProcess(unsure, stateWith([unsure])).infos).includes('RPO_UNSURE'));
   });
 
   test('RPO greater than effective RTO', () => {
@@ -94,9 +98,10 @@ describe('Process warnings', () => {
 
   test('MBCO empty on Tier 1/2 only', () => {
     const t2 = proc('a', '1145555', '1111111', { mbco: '  ' });
-    assert.ok(codes(validateProcess(t2, stateWith([t2])).warnings).includes('MBCO_MISSING'));
+    assert.ok(codes(validateProcess(t2, stateWith([t2])).infos).includes('MBCO_MISSING'));
+    assert.ok(!codes(validateProcess(t2, stateWith([t2])).warnings).includes('MBCO_MISSING'), 'an empty MBCO is an info note, not a warning');
     const t3 = proc('a', '1114555', '1111111', { mbco: '' });
-    assert.ok(!codes(validateProcess(t3, stateWith([t3])).warnings).includes('MBCO_MISSING'));
+    assert.ok(!codes(validateProcess(t3, stateWith([t3])).infos).includes('MBCO_MISSING'));
   });
 
   test('beyond horizon', () => {
@@ -113,7 +118,7 @@ describe('Process warnings', () => {
 
   test('clean process has no warnings', () => {
     const p = proc('a', '1145555', '1111111');
-    assert.deepEqual(validateProcess(p, stateWith([p])), { errors: [], warnings: [] });
+    assert.deepEqual(validateProcess(p, stateWith([p])), { errors: [], warnings: [], infos: [] });
   });
 });
 
