@@ -88,3 +88,142 @@ test('A: Ctrl+Z outside a field undoes a name edit; inside a field it is the bro
   assert.deepEqual(problems, []);
   await ctx.close();
 });
+
+const startOwn = async (page) => {
+  await page.click('#banner-sample button.btn-primary');
+  await page.waitForFunction(() => location.hash === '#/organization');
+  await page.waitForSelector('#banner-return');
+};
+
+test('B: Start my own BIA asks nothing; "Back to the sample" returns the exact sample (also after editing it); browser Back only changes the page', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/dashboard');
+  await page.waitForSelector('.findings-list li');
+  const sample = await stored(page);
+  await startOwn(page);
+  assert.equal(await page.locator('dialog[open]').count(), 0, 'no dialog');
+  assert.equal(await page.inputValue('#org-name'), '');
+  assert.match(await page.locator('#banner-return').innerText(), /You started a new, empty BIA\. The sample is still one click away\./);
+  assert.match(await page.locator('#banner-return [data-action="return-restore"]').innerText(), /Back to the sample/);
+  assert.equal(await page.locator('#banner-return .arrow-start').count(), 1, 'arrow flips with the direction');
+  // the browser's Back goes to the previous page; the data and the banner stay
+  await page.goBack();
+  await page.waitForFunction(() => location.hash === '#/dashboard');
+  await page.waitForSelector('#banner-return');
+  assert.equal((await stored(page)).processes.length, 0);
+  // survives a reload
+  await page.reload();
+  await page.waitForSelector('#banner-return');
+  await page.click('#banner-return [data-action="return-restore"]');
+  await page.waitForFunction(() => !document.getElementById('banner-return'));
+  await page.waitForTimeout(400);
+  assert.deepEqual(await stored(page), sample, 'the exact sample is back');
+  assert.match(await page.locator('#toast-region .toast-text').last().innerText(), /Your previous work is back\./);
+  assert.equal(await page.locator('#banner-sample').count(), 1, 'Try mode again');
+
+  // edit the sample, start new, come back: the edit is still there
+  await go(page, '#/organization');
+  await page.fill('#org-assessor', 'Edited by me');
+  await page.waitForTimeout(400);
+  const edited = await stored(page);
+  await go(page, '#/dashboard');
+  await page.waitForSelector('#banner-sample');
+  await startOwn(page);
+  await page.click('#banner-return [data-action="return-restore"]');
+  await page.waitForFunction(() => document.getElementById('org-assessor')?.value === 'Edited by me');
+  await page.waitForTimeout(400);
+  assert.deepEqual(await stored(page), edited);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('B: own work -> Load sample -> "Back to my work" restores it exactly; the Home card offers it too', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/dashboard');
+  await page.waitForSelector('.findings-list li');
+  await startOwn(page);
+  await page.fill('#org-name', 'Gulf Dental Clinics');
+  await page.fill('#org-assessor', 'Ali');
+  await page.waitForTimeout(400);
+  const own = await stored(page);
+  await go(page, '#/processes');
+  await page.click('main .empty-state button:has-text("Load demo")');
+  await page.waitForSelector('.findings-list li');
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  assert.match(await page.locator('#banner-return').innerText(), /You're looking at the sample\. Your own work \(Gulf Dental Clinics, 0 processes\) is kept safe\./);
+  assert.match(await page.locator('#toast-region .toast-text').last().innerText(), /^Sample loaded: Najd Horizon Logistics Co\. \(fictional\)\.$/);
+  await go(page, '#/home');
+  assert.match(await page.locator('#home-prev').innerText(), /Previous work: Gulf Dental Clinics, 0 processes, saved \d{4}-\d{2}-\d{2}\./);
+  await page.click('#banner-return [data-action="return-restore"]');
+  await page.waitForTimeout(400);
+  assert.deepEqual(await stored(page), own);
+  // pressing Restore again swaps back to the sample
+  await page.waitForSelector('#home-prev-restore');
+  await page.click('#home-prev-restore');
+  await page.waitForTimeout(400);
+  assert.equal((await stored(page)).processes.length, 6);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('B: Erase all data asks once, then "Restore it"; a valid backup file opens at once, then "Restore earlier data"', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/settings');
+  await page.waitForSelector('#t-4');
+  const sample = await stored(page);
+  await page.click('main button:has-text("Reset all data"), main button:has-text("Erase all data")');
+  await page.waitForSelector('dialog[open]');
+  assert.equal(await page.locator('dialog[open] input').count(), 0, 'no "type RESET" step');
+  await page.click('dialog[open] .btn-danger');
+  await page.waitForSelector('#banner-return');
+  assert.equal(await page.locator('dialog[open]').count(), 0, 'one dialog only');
+  assert.match(await page.locator('#banner-return').innerText(), /All data erased\./);
+  assert.equal((await stored(page)).processes.length, 0);
+  await page.click('#banner-return [data-action="return-restore"]');
+  await page.waitForTimeout(400);
+  assert.deepEqual(await stored(page), sample);
+
+  // open a valid backup file (an empty BIA with a name)
+  const file = JSON.parse(JSON.stringify(sample));
+  file.organization.name = 'From a file';
+  file.processes = [];
+  file.resources = {};
+  await go(page, '#/settings');
+  await page.waitForSelector('#t-4');
+  await page.click('main .menu-wrap > button');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.menu-item:has-text("Import JSON"), .menu-item:has-text("Open a backup file")')]);
+  await chooser.setFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await page.waitForSelector('#banner-return');
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  assert.equal((await stored(page)).organization.name, 'From a file');
+  assert.match(await page.locator('#banner-return').innerText(), /Backup opened\. Your earlier data is kept\./);
+  await page.click('#banner-return [data-action="return-restore"]');
+  await page.waitForTimeout(400);
+  assert.deepEqual(await stored(page), sample);
+  // an invalid file still gets its error dialog
+  await go(page, '#/settings');
+  await page.waitForSelector('#t-4');
+  await page.click('main .menu-wrap > button');
+  const [bad] = await Promise.all([page.waitForEvent('filechooser'), page.click('.menu-item:has-text("Import JSON"), .menu-item:has-text("Open a backup file")')]);
+  await bad.setFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{nope') });
+  await page.waitForSelector('dialog[open]');
+  await page.click('dialog[open] .btn-primary');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('A/B: Undo after "Start my own BIA" brings the sample back and the return banner goes away', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/dashboard');
+  await page.waitForSelector('.findings-list li');
+  const sample = await stored(page);
+  await startOwn(page);
+  assert.equal(await page.getAttribute('#undo-btn', 'title'), 'Undo: start a new BIA');
+  await page.click('#undo-btn');
+  await page.waitForFunction(() => !document.getElementById('banner-return'));
+  await page.waitForTimeout(400);
+  assert.deepEqual(await stored(page), sample);
+  assert.equal(await page.locator('#banner-sample').count(), 1, 'the sample flag came back too');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});

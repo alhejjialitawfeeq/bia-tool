@@ -125,69 +125,6 @@ test('a new process keeps its id after the first save (Duplicate does not reopen
   await ctx.close();
 });
 
-test('"Start your own BIA" offers a backup, clears everything and opens the Organization page', async () => {
-  for (const lang of ['en', 'ar']) {
-    const { ctx, page, problems } = await freshPage();
-    await page.goto(`${base}#/dashboard`);
-    await page.waitForSelector('.findings-list li');
-    if (lang === 'ar') {
-      await page.click('.lang-btn[lang="ar"]');
-      // dir flips first; the view re-renders after the Arabic font loads (up to 1.5 s)
-      await page.waitForFunction(() => /لوحة النتائج/.test(document.getElementById('page-title')?.textContent || ''));
-    }
-    // With the sample shown, the action is in the sample banner
-    const button = page.locator('#banner-sample button.btn-primary');
-    assert.equal(await button.innerText(), lang === 'ar' ? 'ابدأ تحليلك الخاص ←' : 'Start your own BIA →');
-
-    // An untouched demo is cleared straight away (B1) — checked once, in English
-    if (lang === 'en') {
-      await button.click();
-      await page.waitForFunction(() => location.hash === '#/organization');
-      assert.equal(await page.locator('dialog[open]').count(), 0, 'no warning for an untouched demo');
-      await page.goto(`${base}#/dashboard`);
-      await page.click('main .menu-wrap > button >> nth=0');
-      await page.click('.menu-item:has-text("Load demo: Logistics")');
-      await page.waitForSelector('.findings-list li');
-    }
-    // Edited demo data: the warning comes back
-    await page.goto(`${base}#/organization`);
-    await page.fill('#org-assessor', 'Edited by me');
-    await page.goto(`${base}#/dashboard`);
-    await page.waitForSelector('.findings-list li');
-
-    // Cancel keeps the data
-    await button.click();
-    await page.click('dialog[open] [data-action="start-cancel"]');
-    assert.equal(await page.locator('dialog[open]').count(), 0);
-    assert.ok(await page.locator('.findings-list li').count() > 0);
-
-    // Export backup first: downloads JSON and the dialog stays open
-    await button.click();
-    if (lang === 'en') assert.match(await page.locator('dialog[open] .dialog-body').innerText(), /This will clear all current data \(including the demo\) from this browser\. Export a JSON backup first if you need it\./);
-    const [download] = await Promise.all([page.waitForEvent('download'), page.click('dialog[open] [data-action="start-export"]')]);
-    assert.match(download.suggestedFilename(), /\.json$/);
-    const backup = JSON.parse(await readFile(await download.path(), 'utf8'));
-    assert.equal(backup.processes.length, 6);
-    assert.equal(await page.locator('dialog[open]').count(), 1, 'dialog stays open after the backup');
-
-    // Clear and start: everything gone, Organization page with the Step 1 hint
-    await page.click('dialog[open] [data-action="start-clear"]');
-    await page.waitForFunction(() => location.hash === '#/organization');
-    await page.waitForSelector('#start-hint');
-    if (lang === 'en') assert.equal(await page.locator('#start-hint').innerText(), 'Step 1: enter your organization details, then add your first process.');
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('bia-tool-v1') || 'null'));
-    assert.ok(!stored || (stored.processes.length === 0 && !stored.organization.name), 'all data cleared');
-    assert.equal(await page.locator('#banner-sample').count(), 0, 'sample banner is gone');
-    assert.equal(await page.inputValue('#org-name'), '');
-
-    // The button stays on the Dashboard when there is no data
-    await page.goto(`${base}#/dashboard`);
-    await page.waitForSelector('.page-header #start-own-bia');
-    assert.deepEqual(problems, []);
-    await ctx.close();
-  }
-});
-
 test('Quick add: Add process opens the wizard; answers fill the matrix and save', async () => {
   const { ctx, page, problems } = await freshPage();
   await page.goto(`${base}#/processes`);
@@ -520,7 +457,7 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
   // Data ▾ → Load demo: Retail bank
   await page.click('main .menu-wrap > button >> nth=0');
   await page.click('.menu-item:has-text("Load demo: Retail bank")');
-  await page.click('dialog[open] .btn-danger');
+  assert.equal(await page.locator('dialog[open]').count(), 0, 'Round 5: no question');
   await page.waitForFunction(() => /Card payments \(mada\) authorisation/.test(document.querySelector('.findings-list')?.textContent || ''));
   const findings = await page.locator('.findings-list').innerText();
   assert.match(findings, /Single points of failure: .*Core banking system/);
@@ -626,10 +563,20 @@ test('Round 3 / Part E: Quick add with every template; switching template and Ba
   const edited = await answers();
   await page.click('#wiz-back');
   await page.check('input[name="wiz-template"][value="warehouse"]');
-  await page.waitForSelector('dialog.dialog[open]');
-  await page.click('dialog.dialog[open] .dialog-actions .btn:not(.btn-primary)');
+  // Round 5: no dialog; the answers are replaced and the inline Undo puts them back
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  await page.waitForSelector('#wiz-tpl-note');
+  await page.click('#wiz-tpl-undo');
+  await page.check('input[name="wiz-template"][value="warehouse"]');
+  await page.click('#wiz-tpl-undo');
+  assert.ok(await page.locator('input[name="wiz-template"][value="payroll"]').isChecked());
   await page.click('#wiz-next');
-  assert.equal(await answers(), edited, 'Cancel keeps the edited answers');
+  assert.equal(await answers(), edited, 'Undo keeps the edited answers');
+  await page.click('#wiz-back');
+  await page.check('input[name="wiz-template"][value="warehouse"]');
+  await page.click('#wiz-next');
+  assert.notEqual(await answers(), edited, 'the template answers replace them');
+  await page.locator('.wiz-q').nth(0).locator('.wiz-opt-3').click();
   await page.click('#wiz-next');
   await page.waitForSelector('#wiz-dep-add');
   assert.match(await page.locator('.wiz-dep-group').first().innerText(), /Warehouse staff/);

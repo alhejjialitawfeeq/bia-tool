@@ -1,16 +1,16 @@
 // User-level data actions shared by several views.
 
-import { getState, replaceState, resetState, flushSave, isSaveBlocked, unblockSave } from './store.js';
+import { getState, replaceState, flushSave, isSaveBlocked, unblockSave } from './store.js';
 import { buildDemoData, unchangedDemo, DEMO_ORG_NAMES } from './demo.js';
-import { exportJSON, parseImportText, readFileText, todayISO, downloadBlob, exportFileName, readBackupText } from './storage.js';
-import { h, confirmDialog, messageDialog, openDialog, toast, menuButton, hideBanner } from './ui/components.js';
+import { exportJSON, parseImportText, readFileText, todayISO, downloadBlob, exportFileName, readBackupText, cleanState, createInitialState } from './storage.js';
+import { h, confirmDialog, messageDialog, toast, menuButton, hideBanner, showBanner } from './ui/components.js';
 import { t, tIssue, getLang, translator } from './i18n/index.js';
 import { loadFeature } from './safe-import.js';
 import { navigate } from './router.js';
 import { SAMPLE_KEY, EXPORTED_KEY, sampleFlag, setSampleFlag, exportedFlag, setExportedFlag } from './flags.js';
 import { toastUndo } from './ui/undo.js';
 
-function hasData(state) {
+export function hasData(state) {
   const o = state.organization;
   return state.processes.length > 0 || Boolean(o.name || o.assessor || o.scope || o.location);
 }
@@ -27,21 +27,156 @@ export function ownData(state = getState()) {
 
 export { navigate };
 
-/** Load one of the fictional demos (logistics or retail bank) in the UI language. */
-export async function loadDemo(demo = 'logistics') {
-  if (typeof demo !== 'string') demo = 'logistics';
-  if (hasData(getState())) {
-    const ok = await confirmDialog(t('act.demoTitle'), t('act.demoText'), {
-      confirmLabel: t('act.demoBtn'),
-      danger: true
-    });
-    if (!ok) return;
+// ---------------------------------------------------------------------------
+// Replacing all data: one previous-work slot, an undo step and a return banner
+// ---------------------------------------------------------------------------
+
+export const PREVIOUS_KEY = 'bia-tool-previous';
+export const RETURN_KEY = 'bia-tool-return';
+/** The return banner goes away after this many further changes. */
+export const RETURN_MAX_CHANGES = 5;
+
+const REASON_LABEL = { start: 'undo.l.start', demo: 'undo.l.demo', resetSample: 'undo.l.demo', import: 'undo.l.import', reset: 'undo.l.reset' };
+
+/** The previous-work slot: { state, wasSample, orgName, count, savedAt }, or null. */
+export function readPrevious() {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(PREVIOUS_KEY) || 'null');
+    if (!raw || typeof raw !== 'object') return null;
+    const parsed = parseImportText(JSON.stringify(raw.state));
+    if (!parsed.ok) return null;
+    return {
+      state: parsed.state,
+      wasSample: raw.wasSample === true,
+      orgName: parsed.state.organization.name,
+      count: parsed.state.processes.length,
+      savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : ''
+    };
+  } catch (e) {
+    return null;
   }
+}
+
+function writePrevious(state) {
+  if (isSaveBlocked()) return false; // never write while unreadable data waits to be downloaded
+  const slot = { state: cleanState(state), wasSample: isDemoData(state), orgName: state.organization.name, count: state.processes.length, savedAt: new Date().toISOString() };
+  try {
+    window.localStorage.setItem(PREVIOUS_KEY, JSON.stringify(slot));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function readReturn() {
+  try {
+    const r = JSON.parse(window.localStorage.getItem(RETURN_KEY) || 'null');
+    return r && typeof r.reason === 'string' ? { reason: r.reason, dismissed: r.dismissed === true, changes: Number(r.changes) || 0 } : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeReturn(r) {
+  try {
+    if (r) window.localStorage.setItem(RETURN_KEY, JSON.stringify(r));
+    else window.localStorage.removeItem(RETURN_KEY);
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+/** Which return banner a replacement shows (null: none, e.g. one sample over another). */
+function returnReason(reason, wasSample, nowSample) {
+  if (reason === 'start') return wasSample ? 'startSample' : 'startOwn';
+  if (reason === 'demo') return wasSample ? null : 'sampleOverOwn';
+  if (reason === 'import') return 'import';
+  if (reason === 'reset') return 'reset';
+  return null; // reset sample: the toast's Undo is enough
+}
+
+/**
+ * Every wholesale replacement goes through here (start new, load sample,
+ * reset sample, open a backup file, erase all data): the current data, when
+ * not empty, is kept in the previous-work slot; the change is one undo step;
+ * the flags are set; a return banner offers the way back.
+ */
+export function replaceData(newState, { reason, sample = false }) {
+  const cur = getState();
+  const had = hasData(cur);
+  const wasSample = isDemoData(cur);
+  const kept = had && writePrevious(cur);
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
   // flags are set after the undo snapshot and before the re-render (the sample banner shows)
-  replaceState(buildDemoData(todayISO(), { demo, lang: getLang() }), { label: { key: 'undo.l.demo' }, flags: { sample: true, exported: false } });
+  replaceState(newState, { label: { key: REASON_LABEL[reason] || 'undo.l.change' }, flags: { sample, exported: false } });
   flushSave();
-  toastUndo(t('act.demoLoaded'));
+  const r = kept ? returnReason(reason, wasSample, sample) : null;
+  writeReturn(r ? { reason: r, dismissed: false, changes: 0 } : null);
+  showReturnBanner();
+}
+
+/** Swap the current data and the previous-work slot (pressing it twice goes back and forth). Undoable. */
+export function restorePrevious() {
+  const prev = readPrevious();
+  if (!prev) return false;
+  const cur = getState();
+  writePrevious(cur);
+  window.dispatchEvent(new CustomEvent('bia:data-replaced'));
+  replaceState(prev.state, { label: { key: 'undo.l.restore' }, flags: { sample: prev.wasSample, exported: false } });
+  flushSave();
+  dismissReturn();
+  toastUndo(t('restore.done'));
+  return true;
+}
+
+/** After undo/redo: a banner that would only swap back to the same data goes away. */
+export function checkReturnAfterRestore() {
+  const prev = readPrevious();
+  if (!prev || JSON.stringify(prev.state) === JSON.stringify(cleanState(getState()))) dismissReturn();
+}
+
+export function dismissReturn() {
+  const r = readReturn();
+  if (r) writeReturn({ ...r, dismissed: true });
+  hideBanner('return');
+}
+
+/** A recorded change by the user: after 5 the return banner goes away. */
+export function countReturnChange() {
+  const r = readReturn();
+  if (!r || r.dismissed) return;
+  const changes = r.changes + 1;
+  if (changes >= RETURN_MAX_CHANGES) dismissReturn();
+  else writeReturn({ ...r, changes });
+}
+
+const RETURN_ARROW = { startSample: true, sampleOverOwn: true };
+
+/** "You started a new, empty BIA. … [← Back to the sample] [Dismiss]" (persists across pages and reloads). */
+export function showReturnBanner() {
+  const r = readReturn();
+  const prev = r && !r.dismissed ? readPrevious() : null;
+  if (!prev) {
+    hideBanner('return');
+    return;
+  }
+  const org = prev.orgName || t('ret.unnamed');
+  showBanner('return', {
+    kind: 'info',
+    text: t(`ret.${r.reason}`, { org, n: prev.count }),
+    actions: [
+      { id: 'return-restore', label: t(`ret.${r.reason}Btn`), primary: true, arrow: RETURN_ARROW[r.reason] ? 'start' : null, onClick: restorePrevious },
+      { id: 'return-dismiss', label: t('common.dismiss'), onClick: dismissReturn }
+    ]
+  });
+}
+
+/** Load one of the fictional demos (logistics or retail bank) in the UI language. No question: Undo and the return banner bring the earlier data back. */
+export function loadDemo(demo = 'logistics') {
+  if (typeof demo !== 'string') demo = 'logistics';
+  const data = buildDemoData(todayISO(), { demo, lang: getLang() });
+  replaceData(data, { reason: 'demo', sample: true });
+  toastUndo(t('demo.loaded', { org: data.organization.name }));
   navigate('#/dashboard');
 }
 
@@ -92,15 +227,8 @@ export function importJson() {
       );
       return;
     }
-    const ok = await confirmDialog(
-      t('act.importTitle'),
-      t('act.importText', { file: file.name, n: result.state.processes.length }),
-      { confirmLabel: t('act.importBtn'), danger: true }
-    );
-    if (!ok) return;
-    window.dispatchEvent(new CustomEvent('bia:data-replaced'));
-    replaceState(result.state, { label: { key: 'undo.l.import' }, flags: { sample: false, exported: false } });
-    flushSave();
+    // a valid file opens straight away: Undo and the return banner bring the earlier data back
+    replaceData(result.state, { reason: 'import', sample: false });
     toastUndo(t('act.imported'));
     navigate('#/dashboard');
   });
@@ -196,21 +324,14 @@ export async function exportCsv() {
   }
 }
 
+/** "Erase all data": the one confirmation left in the app (one step). Undoable; the data goes to the previous-work slot. */
 export async function resetAll() {
-  const first = await confirmDialog(t('act.reset1Title'), t('act.reset1Text'), {
-    confirmLabel: t('common.continue'),
+  const ok = await confirmDialog(t('act.reset1Title'), t('act.reset1Text'), {
+    confirmLabel: t('act.reset2Btn'),
     danger: true
   });
-  if (!first) return;
-  const second = await confirmDialog(t('act.reset2Title'), t('act.reset2Text'), {
-    confirmLabel: t('act.reset2Btn'),
-    danger: true,
-    requireText: 'RESET'
-  });
-  if (!second) return;
-  window.dispatchEvent(new CustomEvent('bia:data-replaced'));
-  resetState({ label: { key: 'undo.l.reset' }, flags: { sample: false, exported: false } });
-  flushSave();
+  if (!ok) return;
+  replaceData(createInitialState(todayISO()), { reason: 'reset', sample: false });
   toastUndo(t('act.resetDone'));
   navigate('#/dashboard');
 }
@@ -270,30 +391,14 @@ export function consumeStartHint() {
 }
 
 /**
- * Clear everything and start a new BIA. An untouched demo (or nothing at all)
- * is cleared straight away; edited demo data or the user's own data first gets
- * a confirmation with "Export backup first" (stays open), "Clear and start" and "Cancel".
+ * Start a new, empty BIA. No question, in every case: the earlier data (the
+ * sample or the user's own work) is kept in the previous-work slot, the
+ * return banner offers the way back, and Undo works too.
  */
-export async function startOwnBia() {
-  const state = getState();
-  const needsWarning = hasData(state) && !unchangedDemo(state);
-  if (needsWarning) {
-    const choice = await openDialog({
-      title: t('start.title'),
-      body: t('start.text'),
-      actions: [
-        { id: 'start-export', label: t('start.export'), keepOpen: true, onClick: exportJson },
-        { id: 'start-clear', label: t('start.clear'), value: true, kind: 'danger' },
-        { id: 'start-cancel', label: t('common.cancel'), value: null }
-      ]
-    });
-    if (choice !== true) return;
-  }
-  window.dispatchEvent(new CustomEvent('bia:data-replaced'));
-  resetState({ label: { key: 'undo.l.start' }, flags: { sample: false, exported: false } });
-  flushSave();
+export function startOwnBia() {
+  replaceData(createInitialState(todayISO()), { reason: 'start', sample: false });
   startHintPending = true;
-  toastUndo(t(needsWarning ? 'start.done' : 'start.doneDemo'));
+  toastUndo(t('start.done'));
   navigate('#/organization');
 }
 

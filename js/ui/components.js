@@ -206,7 +206,22 @@ export function showBanner(id, { kind = 'error', text, actions = [] }) {
     { class: `banner banner-${kind}`, id: `banner-${id}`, role: kind === 'error' ? 'alert' : 'status' },
     kind === 'info' ? null : icon(kind === 'error' ? 'error' : 'warning'),
     h('p', {}, text),
-    h('div', { class: 'banner-actions' }, actions.map((a) => h('button', { type: 'button', class: `btn btn-small${a.primary ? ' btn-primary' : ''}`, onclick: a.onClick }, a.label)))
+    h(
+      'div',
+      { class: 'banner-actions' },
+      actions.map((a) =>
+        h(
+          'button',
+          { type: 'button', class: `btn btn-small${a.primary ? ' btn-primary' : ''}${a.cls ? ` ${a.cls}` : ''}`, 'data-action': a.id || null, onclick: a.onClick },
+          // arrows flip in RTL (.arrow-start / .arrow-end), never hard-coded
+          a.arrow === 'start' ? h('span', { class: 'arrow-start', 'aria-hidden': 'true' }) : null,
+          a.arrow === 'start' ? ' ' : null,
+          a.short ? [h('span', { class: 'label-long' }, a.label), h('span', { class: 'label-short', 'aria-hidden': 'true' }, a.short)] : a.label,
+          a.arrow === 'end' ? ' ' : null,
+          a.arrow === 'end' ? h('span', { class: 'arrow-end', 'aria-hidden': 'true' }) : null
+        )
+      )
+    )
   );
   host.append(b);
 }

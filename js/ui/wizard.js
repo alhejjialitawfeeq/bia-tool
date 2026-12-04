@@ -7,7 +7,7 @@ import { CATEGORY_KEYS, DEPENDENCY_TYPES, SCALE } from '../constants.js';
 import { computeMetrics, validateProcess, compareNames, knownTags, normalizeTag } from '../engine.js';
 import { t, fmtHours, tMtpd, tIssue, translator, getLang } from '../i18n/index.js';
 import { tierExplanation } from '../findings.js';
-import { h, clear, icon, tierBadge, confirmDialog, toast, nextId, infoTip } from './components.js';
+import { h, clear, icon, tierBadge, nextId, infoTip, confirmDialog } from './components.js';
 import { blankProcess } from './editor.js';
 import { navigate } from '../actions.js';
 import { toastUndo } from './undo.js';
@@ -202,15 +202,42 @@ export function renderWizard(container) {
   // Step 1: basics and template
   // -------------------------------------------------------------------------
 
-  async function applyTemplate(id) {
-    let keepAnswers = false;
-    if (id && s.impactEdited) {
-      // the user already changed the answers: ask before replacing them
-      keepAnswers = !(await confirmDialog(t('wiz.tplReplaceTitle'), t('wiz.tplReplaceText', { name: t(`tpl.${id}`) }), { confirmLabel: t('wiz.tplReplace') }));
-    }
-    Object.assign(s, switchTemplate(s, id, settings().buckets, { keepAnswers }));
-    if (id && !keepAnswers) s.impactEdited = false;
+  // Switching template never asks: answers the user changed are replaced, and an
+  // inline note offers Undo (it puts the earlier answers back).
+  let tplNote = null;
+  function applyTemplate(id) {
+    const replacing = Boolean(id && s.impactEdited);
+    const before = replacing ? JSON.parse(JSON.stringify({ template: s.template, overall: s.overall, areas: s.areas, deps: s.deps, impactEdited: s.impactEdited })) : null;
+    Object.assign(s, switchTemplate(s, id, settings().buckets));
+    if (id) s.impactEdited = false;
     touch();
+    if (tplNote) tplNote.remove();
+    tplNote = null;
+    if (!before) return;
+    tplNote = h(
+      'p',
+      { class: 'field-info tpl-note', id: 'wiz-tpl-note', role: 'status' },
+      icon('info'),
+      ' ',
+      t('wiz.tplReplaced', { name: t(`tpl.${id}`) }),
+      ' ',
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'link-btn',
+          id: 'wiz-tpl-undo',
+          onclick: () => {
+            Object.assign(s, before);
+            touch();
+            render(false);
+            card.querySelector(`input[name="wiz-template"][value="${before.template}"]`)?.focus();
+          }
+        },
+        t('undo.button')
+      )
+    );
+    card.querySelector('.wiz-templates')?.after(tplNote);
   }
 
   function renderBasics() {

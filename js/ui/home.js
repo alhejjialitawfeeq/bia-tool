@@ -6,11 +6,25 @@ import { CONTACTS } from '../constants.js';
 import { t, getLang } from '../i18n/index.js';
 import { h, icon } from './components.js';
 import { workflowStatus, stepNumber } from '../workflow.js';
-import { startOwnBia, showSample, wasExported, exportReport, navigate, ownData } from '../actions.js';
+import { startOwnBia, showSample, wasExported, exportReport, navigate, ownData, readPrevious, restorePrevious, hasData } from '../actions.js';
+import { todayISO } from '../storage.js';
 import { startTour } from './tour.js';
 
 function featureCard(iconName, titleKey, textKey) {
   return h('li', { class: 'home-feature' }, h('span', { class: 'home-feature-icon' }, icon(iconName)), h('h3', {}, t(titleKey)), h('p', {}, t(textKey)));
+}
+
+/** "Previous work: …, saved …. [Restore]" while the previous-work slot holds data. */
+function previousCard() {
+  const prev = readPrevious();
+  if (!prev || !hasData(prev.state)) return null;
+  const date = prev.savedAt ? todayISO(new Date(prev.savedAt)) : '';
+  return h(
+    'section',
+    { class: 'card home-prev', id: 'home-prev', 'aria-label': t('home.prevRestore') },
+    h('p', {}, t('home.prevWork', { org: prev.orgName || t('ret.unnamed'), n: prev.count, date })),
+    h('button', { type: 'button', class: 'btn', id: 'home-prev-restore', onclick: restorePrevious }, t('home.prevRestore'))
+  );
 }
 
 export function renderHome(container) {
@@ -48,6 +62,7 @@ export function renderHome(container) {
       )
     ),
 
+    previousCard(),
     h(
       'section',
       { class: 'card home-what', 'aria-labelledby': 'home-what-title' },

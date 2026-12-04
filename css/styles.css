@@ -921,3 +921,6 @@ html[dir="rtl"] .undo-icon { transform: scaleX(-1); }
 }
 .toast-action:hover { background: rgba(255, 255, 255, 0.15); }
 .toast-action:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.home-prev { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding-block: 0.75rem; }
+.home-prev p { margin: 0; flex: 1 1 16rem; }
+.tpl-note { margin-top: 0.5rem; }

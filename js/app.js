@@ -5,7 +5,7 @@ import { normalizeDigits } from './i18n/format.js';
 import { setUnsavedCheck } from './safe-import.js';
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus, isSaveBlocked } from './store.js';
 import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
-import { exportJson, downloadBackup, sampleActive, setSample, startOwnBia, navigate, markExported, translateDemoIfUnchanged } from './actions.js';
+import { exportJson, downloadBackup, sampleActive, setSample, startOwnBia, navigate, translateDemoIfUnchanged, showReturnBanner, countReturnChange, checkReturnAfterRestore } from './actions.js';
 import { renderHome } from './ui/home.js';
 import { nextStepBar } from './ui/nextstep.js';
 import { stepNumber } from './workflow.js';
@@ -365,6 +365,7 @@ async function switchLanguage(code) {
   refreshTourChip();
   renderRoute(currentRoute(), { focus: false });
   sampleBanner();
+  showReturnBanner();
   hideBanner('approval');
   approvalBanner();
   const pressed = root.querySelector(`.lang-btn[lang="${code}"]`);
@@ -410,6 +411,8 @@ async function start() {
 
   subscribe((state, meta) => {
     approvalBanner();
+    if (meta.recorded && !meta.replaced) countReturnChange();
+    if (meta.source === 'history') checkReturnAfterRestore();
     if (meta.replaced) sampleBanner();
     if (meta.storageOnly) {
       if (current.view && current.view.onSaved) current.view.onSaved();
@@ -449,6 +452,7 @@ async function start() {
   routerState.hash = location.hash || DEFAULT_HASH;
   renderRoute(parseRoute(routerState.hash), { focus: false });
   sampleBanner();
+  showReturnBanner();
   approvalBanner();
   maybeAutoStartTour();
   setUnsavedCheck(() => Boolean(current.view && current.view.isDirty && current.view.isDirty()));
