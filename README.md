@@ -18,11 +18,14 @@ It is a static site with no backend. All data stays in your browser.
 - **Quick add wizard** (default for *Add process*): name, department, owner and an optional template (Customer service, Payroll, Online sales & website operations, Sales & payments, Warehouse / Logistics, Finance, Healthcare / clinic services), then one plain question per time bucket (1–5), the areas hit hardest, optional dependencies, and the result with MTPD, suggested RTO, tier and RPO. Selected areas get the overall rating; the others get 1, except where the template's profile says a category is typically affected (for example Payroll: Reputational = overall − 1); answers never decrease over time. On phones each question is one compact row of 1–5 buttons. *Advanced mode* opens the full editor.
 - **Ratings grid** (6 categories × time buckets), coloured with a heat palette, with descriptor tooltips and accessible labels, tap-to-cycle on mobile, a select on desktop, and a **Fill forward** button.
 - **Dependencies** (people, IT systems, suppliers, facilities, vital records) as tags with autocomplete. Tags match case-insensitively.
+- **Process-to-process dependencies**: *Depends on* (editor and Quick add) records which other processes a process needs. If an upstream process has a longer RTO than the process that needs it, a warning appears in the editor, in Key findings ("Recovery order conflict") and in the report.
+- **Required data recovery point**: for each IT system, the strictest RPO of the processes that use it.
+- **Owner validation**: per process, a checkbox with the owner's name and date; Key findings and the report show how many processes owners have validated.
 - **Prioritized table**: sortable, filterable by department and tier, shown as cards on mobile. Incomplete processes are listed separately.
 - **Dashboard**: KPI tiles, tier doughnut, heat map with the MTPD cell outlined, per-process impact-over-time chart with the T line and MTPD marker, and the dependency summary with single point of failure candidates.
 - **Validation**: blocking errors and non-blocking warnings, shown inline, in a summary and in the process list.
 - **Settings**: threshold T (3/4/5), time buckets (5 to 8; changing them clears ratings after a confirmation) and editable rating descriptors with "Restore defaults".
-- **Data**: autosave to localStorage, JSON export/import with full schema validation, and a reset that requires typing `RESET`.
+- **Data**: autosave to localStorage, JSON export/import with full schema validation and versioned migrations (older files still import), **Export to Excel (CSV)** (UTF-8 with BOM, so Arabic opens correctly: prioritised table, dependency summary and full ratings matrix), and a reset that requires typing `RESET`. If saved data ever fails to load, it is kept as a backup and a banner offers to download it; it is never overwritten silently.
 - **Report** (A4): in English, a PDF (jsPDF) with a cover, scope and context, methodology, results (prioritized table, heat map, tier chart, dependency summary), one sheet per process with its chart, the validation appendix and the disclaimer, with page footers.
 - **English and Arabic**: an `EN | عربي` switch in the header translates the whole interface (navigation, buttons, headings, validation messages, the methodology page and the disclaimer). Arabic uses a full right-to-left layout, including tables, lists and charts, and a bundled Arabic font (IBM Plex Sans Arabic, no CDN). The choice is remembered in localStorage. In Arabic, **Print / Save as PDF** opens a print-ready Arabic report with the same sections (charts as images, A4 page header and footer) and the browser's *Save as PDF* produces real Arabic text; the English PDF is still available from **Data ▾**.
 - **Sample on first visit**: the very first visit opens a fictional sample company so you can explore a finished BIA; a banner lets you clear it and start your own.
@@ -42,10 +45,12 @@ Each process is rated 1 (Negligible) to 5 (Severe) in six categories (Financial,
 | Complete | Every cell is rated 1 to 5. Otherwise the process is Incomplete and is not ranked or charted. |
 | Peak | `peak[b]` = highest rating across categories at bucket `b` |
 | MTPD | First bucket where `peak[b] >= T` (T defaults to 4). If none, `> 30d` (beyond the assessment horizon). |
-| Suggested RTO | The bucket before the MTPD; 50% of the first bucket if the MTPD is the first bucket; the last bucket if beyond the horizon. |
+| Suggested RTO | The bucket before the MTPD; 50% of the first bucket if the MTPD is the first bucket; the last bucket if beyond the horizon. Suggested RTO is the previous time step; refine it with the process owner. |
 | Effective RTO | The override if set (it must be below the MTPD), otherwise the suggestion. Tagged O or S. |
 | Tier | T1 Critical ≤ 4h · T2 High ≤ 24h · T3 Medium ≤ 1 week · T4 Low > 1 week (defaults; editable in Settings) |
 | Ranking | MTPD (shortest first) → peak at the MTPD bucket → number of categories ≥ T at the MTPD bucket → cumulative score → name |
+| Recovery order conflict | A process depends on another process whose effective RTO is longer than its own (warning). |
+| Required data recovery point | Per IT system: the lowest RPO among the processes that use it. |
 | SPOF candidate | A resource with no alternative or workaround that supports at least one Tier 1 or Tier 2 process; a resource supporting two or more is a *shared critical dependency* |
 
 The full explanation is on the in-app **Methodology/About** page.
@@ -119,7 +124,7 @@ GitHub Pages caches files, so `index.html` gives every asset a version (`?v=…`
 npm run stamp
 ```
 
-`tests/version.test.js` fails if a module is missing from the import map.
+`tests/version.test.js` fails if a module is missing from the import map or the CSP hash of the import map is out of date.
 
 `npm install` is only needed to refresh the vendored libraries:
 
@@ -145,20 +150,23 @@ All paths are relative and routing is hash-based (`#/dashboard`, `#/processes/{i
 ## Tech stack
 
 - Vanilla JavaScript ES modules, HTML and CSS, with no framework and no build step
-- [Chart.js](https://www.chartjs.org/) 4, [jsPDF](https://github.com/parallax/jsPDF) 2 and [jsPDF-AutoTable](https://github.com/simonbengtsson/jsPDF-AutoTable) 3, vendored in `lib/` (MIT, see `lib/VERSIONS.md`)
+- [Chart.js](https://www.chartjs.org/) 4, [jsPDF](https://github.com/parallax/jsPDF) 4 and [jsPDF-AutoTable](https://github.com/simonbengtsson/jsPDF-AutoTable) 5, vendored in `lib/` (MIT, see `lib/VERSIONS.md`) and loaded only when needed (Chart.js on pages with charts, jsPDF on PDF export)
 - [IBM Plex Sans Arabic](https://github.com/IBM/plex) font for the Arabic interface, vendored in `fonts/` (SIL Open Font License 1.1)
 - Node's built-in `node:test` for unit tests
 
 The project is laid out as follows:
 
 ```
-index.html            app entry (loads lib/*.js, then js/app.js)
+index.html            app entry (CSP, import map, js/app.js)
 css/styles.css        styles
 js/engine.js          pure calculations, ranking, validation, dependency summary
 js/constants.js       categories, buckets, descriptors, tiers, colours, disclaimer
 js/demo.js            demo datasets (fictional logistics company and retail bank, English and Arabic)
 js/store.js           state, subscribe/notify, debounced autosave
-js/storage.js         localStorage, JSON import/export, schema handling
+js/storage.js         localStorage, JSON import/export, schema handling, backup of unreadable data
+js/migrate.js         versioned schema migrations (pure, tested)
+js/csv.js             Excel-compatible CSV export (pure, tested)
+js/lib-loader.js      loads lib/*.js on demand
 js/pdf.js             English PDF report (jsPDF is loaded only on export)
 js/report-html.js     print-ready HTML report (used for Arabic)
 js/print.js           prints the HTML report from a hidden frame
@@ -189,6 +197,7 @@ tests/*.test.js       unit tests
 - There is no server: the app is static files.
 - Data is stored only in your browser's localStorage (key `bia-tool-v1`).
 - There are no analytics, cookies, CDNs or other external requests. The only web font is bundled with the site.
+- A Content Security Policy (`<meta>` in `index.html`) only allows the site's own files; the one inline script, the generated import map, is allowed by its exact hash. The print report runs in a sandboxed frame.
 - Contact links (author section, footer, tour) only open when you click them.
 - Export a JSON file to back up your data or move it to another browser.
 

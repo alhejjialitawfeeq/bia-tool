@@ -23,7 +23,7 @@ export function csvRow(values) {
 /** The whole export as text (BOM included). tr is a translator from i18n/index.js. */
 export function buildCsv(state, tr) {
   const s = state.settings;
-  const h = (key) => `${tr(key)} (${tr('units.h')})`;
+  const h = (key) => `${tr(key)} (${tr('units.h').trim()})`;
   const rows = [];
   const { ranked, incomplete } = rankProcesses(state.processes, s);
   const nameOf = (id) => (state.processes.find((p) => p.id === id) || {}).name || '';
