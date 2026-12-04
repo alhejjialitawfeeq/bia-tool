@@ -251,7 +251,7 @@ test('Round 3 / Part A regressions: no stray "null", error pill on a blank form,
   // A blank Advanced form has errors: the pill says so at once (not "Saved")
   await page.goto(`${base}#/processes/new`);
   await page.waitForSelector('#f-name');
-  assert.match(await page.locator('#save-status').innerText(), /Not saved: fix 3 error/);
+  assert.match(await page.locator('#save-status').innerText(), /Not saved – 3 to fix/);
 
   // Arabic-Indic digits in a numeric field become Western digits and are saved
   await page.fill('#f-name', 'Digits test');

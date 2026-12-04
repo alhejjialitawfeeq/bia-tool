@@ -63,7 +63,7 @@ function renderStatus(st) {
   const text =
     st.kind === 'saving' ? t('status.saving') : st.kind === 'draft' ? t('status.notSaved', { n: st.n }) : st.kind === 'storage' ? t('status.storage') : t('status.saved');
   // Phones show a coloured dot; the words stay for screen readers and as a tooltip.
-  statusEl.replaceChildren(h('span', { class: 'save-dot', 'aria-hidden': 'true' }), h('span', { class: 'save-text' }, text));
+  statusEl.replaceChildren(h('span', { class: 'save-text' }, text));
   statusEl.title = text;
   statusEl.className = `save-status status-${st.kind === 'draft' || st.kind === 'storage' ? 'error' : st.kind}`;
   if (st.kind === 'storage') storageBanner();

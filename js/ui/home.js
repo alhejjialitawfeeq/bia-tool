@@ -51,7 +51,7 @@ export function renderHome(container) {
       { class: 'home-hero', 'aria-labelledby': 'page-title' },
       h('h1', { id: 'page-title', tabindex: '-1' }, t('home.title')),
       h('p', { class: 'home-subtitle' }, t('home.subtitle')),
-      h('p', { class: 'home-by' }, h('a', { href: CONTACTS.portfolio, target: '_blank', rel: 'noopener' }, t('home.by'))),
+      h('p', { class: 'home-by' }, h('a', { href: CONTACTS.portfolio, target: '_blank', rel: 'noopener' }, t('home.byLong'))),
       h(
         'div',
         { class: 'home-ctas' },

@@ -154,7 +154,7 @@ test('B: own work -> Load sample -> "Back to my work" restores it exactly; the H
   await page.click('#set-demo-logistics');
   await page.waitForSelector('.findings-list li');
   assert.equal(await page.locator('dialog[open]').count(), 0);
-  assert.match(await page.locator('#banner-return').innerText(), /You're looking at the sample\. Your own work \(Gulf Dental Clinics, 0 processes\) is kept safe\./);
+  assert.match(await page.locator('#banner-return').innerText(), /You're looking at the sample\. Your own work \(Gulf Dental Clinics\) is kept safe\./);
   assert.match(await page.locator('#toast-region .toast-text').last().innerText(), /^Sample loaded: Najd Horizon Logistics Co\. \(fictional\)\.$/);
   await go(page, '#/home');
   // Round 6: one offer at a time – the Home card waits until the banner is gone

@@ -1081,18 +1081,14 @@ html[dir="rtl"] .step-eyebrow { text-transform: none; letter-spacing: 0; }
 .editor-summary + .term-note { border-top: 0; margin: 0.25rem 0 0.5rem; padding: 0; }
 
 /* ---------------------------------------------- Round 5 / Part G: phones */
-.save-dot { display: none; }
 @media (max-width: 767px) {
   /* One header row: brand mark, save dot, Undo, language, menu */
   .header-inner { flex-wrap: wrap; gap: 0.35rem; padding-inline: 0.6rem; }
   .brand-wrap { margin-inline-end: 0; }
   .brand-by, .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .brand { min-height: var(--touch); padding: 0; }
-  .save-status { order: 0; margin-inline-start: 0; margin-inline-end: auto; padding: 0; border: 0; background: none !important; display: inline-flex; align-items: center; min-width: 24px; min-height: 24px; justify-content: center; }
-  .save-dot { display: block; width: 10px; height: 10px; border-radius: 50%; background: #7DDC9A; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); }
-  .save-status.status-saving .save-dot { background: #F4D06F; }
-  .save-status.status-error .save-dot { background: #FF8A80; box-shadow: 0 0 0 2px #fff; }
-  .save-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* Round 6: no save dot on phones; the forms themselves say when changes can't be saved */
+  .save-status { display: none; }
   .lang-btn { padding: 0 0.55rem; }
   .nav-toggle { padding: 0 0.6rem; }
   .nav-toggle span:not(.icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -1173,4 +1169,10 @@ html[data-route="home"] #banner-sample [data-action="sample-start"] { display: n
   .dep-table td:nth-child(2), .dep-table td:nth-child(3), .dep-table td:nth-child(4) { white-space: nowrap; }
   .dep-table .dep-list { padding-inline-start: 1rem; }
   .dep-table .dep-list li + li { margin-top: 0.15rem; }
+}
+
+/* Round 6 / Part E: the app name sits next to the BIA badge on phones */
+@media (max-width: 767px) {
+  .brand-wrap .brand-name { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: 0.95rem; }
+  .brand { gap: 0.4rem; }
 }

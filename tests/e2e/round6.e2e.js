@@ -268,3 +268,24 @@ test('D: sample is "In review"; Arabic validation wording, priority sentence and
   assert.deepEqual(problems, []);
   await ctx.close();
 });
+
+// ------------------------------------------------------------------ Part E
+
+test('E: author line on Home; phone header shows the app name and no save dot', async () => {
+  const { ctx, page, problems } = await freshPage(PHONE);
+  await go(page, '#/home');
+  await page.waitForSelector('.home-by a');
+  assert.equal(await page.locator('.home-by a').innerText(), 'by Ali Alhejji · Risk Management & Business Continuity student, IAU');
+  assert.ok(await page.locator('.brand-name').isVisible());
+  assert.equal(await page.locator('.brand-name').innerText(), 'BIA Tool');
+  assert.equal(await page.locator('.save-dot').count(), 0);
+  assert.equal(await page.locator('#save-status').isVisible(), false);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.click('.lang-btn[lang="ar"]');
+  await page.waitForFunction(() => document.documentElement.lang === 'ar');
+  assert.equal(await page.locator('.brand-name').innerText(), 'أداة BIA');
+  assert.match(await page.locator('.home-by a').innerText(), /جامعة الإمام عبدالرحمن بن فيصل/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});

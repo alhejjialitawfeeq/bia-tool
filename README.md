@@ -105,10 +105,10 @@ The unit tests use Node's built-in test runner (Node 18+) and import the pure mo
 npm test
 ```
 
-A browser smoke test (Playwright) loads the sample, opens a process, exports the PDF (must be under 2 MB), runs Quick add with every template, the tour in both languages, *Start your own BIA* and the Arabic print report, checks 360/390 px layouts and runs a basic offline accessibility check (axe-core):
+A browser smoke test (Playwright) loads the sample, opens a process, exports the PDF (must be under 2 MB), runs Quick add with every template, the tour in both languages, *Start your own BIA* and the Arabic print report, checks 360/390 px layouts and runs a basic offline accessibility check (axe-core). Install the exact locked dependencies with `npm ci` first; `npm run test:e2e` needs them:
 
 ```bash
-npm install
+npm ci
 ```
 
 ```bash
