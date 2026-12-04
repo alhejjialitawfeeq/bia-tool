@@ -750,6 +750,7 @@ export default {
   "act.backupDone": "Backup downloaded. Send it to the tool owner or fix it and use Data ▾ → Import.",
   "act.backupMissing": "No backup was found in this browser.",
   "imp.newerVersion": "This file was made by a newer version of the tool (schemaVersion {found}; this version reads up to {expected}).",
+  "chart.loadFailed": "The chart could not be loaded. The table below shows the same ratings.",
   'menu.data': 'Data',
   'info.what': 'What is {term}?',
   'term.mbcoShort': 'MBCO',

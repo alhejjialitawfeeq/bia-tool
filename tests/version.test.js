@@ -10,7 +10,7 @@ test('index.html versions every asset and maps every ES module (run npm run stam
   const version = /<html[^>]*data-version="([^"]+)"/.exec(html)?.[1];
   assert.ok(version, 'data-version missing');
   assert.ok(html.includes(`css/styles.css?v=${version}`));
-  assert.ok(html.includes(`lib/chart.umd.min.js?v=${version}`));
+  assert.ok(!html.includes('chart.umd.min.js'), 'Chart.js is lazy-loaded (D4), not in index.html');
   assert.ok(html.includes(`js/app.js?v=${version}`));
   const map = JSON.parse(/<script type="importmap">([\s\S]*?)<\/script>/.exec(html)[1]);
   const modules = walk('js').map((p) => `./${p.split('\\').join('/')}`).sort();

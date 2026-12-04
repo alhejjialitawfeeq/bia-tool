@@ -3,7 +3,8 @@
 import { CATEGORIES, SCALE, TIERS, HEAT_COLORS, DEPENDENCY_TYPES, DISCLAIMER, CITATIONS, CURRENCY } from './constants.js';
 import { depFlags } from './findings.js';
 import { rankProcesses, computeMetrics, validateProcess, validateOrganization, dependencySummary, formatHours, formatMtpd, contrastText, tierInfo, slugify, tierParams, upstreamIds, ownerValidated } from './engine.js';
-import { impactChartConfig, doughnutConfig, renderOffscreen, tierCounts } from './ui/charts.js';
+import { impactChartConfig, doughnutConfig, renderOffscreen, tierCounts, loadChartJs } from './ui/charts.js';
+import { loadScript, libUrl } from './lib-loader.js';
 import { downloadBlob, todayISO } from './storage.js';
 import { translator } from './i18n/index.js';
 import { keyFindings, findingText } from './findings.js';
@@ -47,35 +48,11 @@ function hexToRgb(hex) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-const loaded = new Map();
-
-/** Injects a classic <script> once and resolves when it has loaded. */
-function loadScript(src) {
-  if (!loaded.has(src)) {
-    loaded.set(
-      src,
-      new Promise((resolve, reject) => {
-        const el = document.createElement('script');
-        el.src = src;
-        el.async = false;
-        el.onload = () => resolve();
-        el.onerror = () => {
-          loaded.delete(src);
-          reject(new Error(`Could not load ${src}`));
-        };
-        document.head.append(el);
-      })
-    );
-  }
-  return loaded.get(src);
-}
-
 /** jsPDF and AutoTable are only downloaded when a report is exported. */
 export async function loadPdfLibraries() {
-  const v = document.documentElement.dataset.version;
-  const q = v ? `?v=${v}` : '';
-  if (!(window.jspdf && window.jspdf.jsPDF)) await loadScript(`lib/jspdf.umd.min.js${q}`);
-  await loadScript(`lib/jspdf.plugin.autotable.min.js${q}`);
+  await loadChartJs(); // the report's charts are drawn offscreen
+  if (!(window.jspdf && window.jspdf.jsPDF)) await loadScript(libUrl('jspdf.umd.min.js'));
+  await loadScript(libUrl('jspdf.plugin.autotable.min.js'));
 }
 
 export async function generatePdf(state) {

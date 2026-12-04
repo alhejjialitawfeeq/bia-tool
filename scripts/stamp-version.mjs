@@ -1,5 +1,5 @@
 // Cache-busting for GitHub Pages: stamps a version on every asset URL in index.html.
-// - css/styles.css, lib/chart.umd.min.js and js/app.js get ?v=<version>
+// - css/styles.css and js/app.js get ?v=<version> (lib/*.js are lazy-loaded by js/lib-loader.js with the same version)
 // - an import map gives every ES module (js/**/*.js) the same ?v=<version>, so the
 //   browser never mixes old and new modules after a deploy
 // - <html data-version> lets pdf.js version the lazily loaded jsPDF scripts

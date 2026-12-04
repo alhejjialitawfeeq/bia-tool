@@ -746,6 +746,7 @@ export default {
   "act.backupDone": "تم تنزيل النسخة الاحتياطية. أرسلها إلى مسؤول الأداة أو أصلحها ثم استخدم «البيانات ▾ ← استيراد».",
   "act.backupMissing": "لم يُعثر على نسخة احتياطية في هذا المتصفح.",
   "imp.newerVersion": "أُنشئ هذا الملف بإصدار أحدث من الأداة (schemaVersion {found}؛ يقرأ هذا الإصدار حتى {expected}).",
+  "chart.loadFailed": "تعذّر تحميل المخطط، ويعرض الجدول أدناه التقييمات نفسها.",
   'menu.data': 'البيانات',
   'info.what': 'ما معنى {term}؟',
   'term.mbcoShort': 'MBCO',

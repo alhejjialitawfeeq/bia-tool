@@ -833,3 +833,19 @@ test('Round 4 / Part D1: unreadable saved data is kept as a backup and can be do
   assert.deepEqual(problems, []);
   await ctx.close();
 });
+
+test('Round 4 / Part D4: Chart.js is only downloaded on pages with charts', async () => {
+  const { ctx, page, problems, requests } = await freshPage();
+  for (const route of ['#/home', '#/organization', '#/processes', '#/settings', '#/about']) {
+    await page.goto(`${base}${route}`);
+    await page.waitForSelector('#page-title');
+  }
+  assert.ok(!requests.some((u) => u.includes('chart.umd')), 'no Chart.js on pages without charts');
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.chart-doughnut canvas');
+  await page.waitForFunction(() => !!window.Chart && document.querySelectorAll('.chart-box canvas').length > 0);
+  assert.equal(requests.filter((u) => u.includes('chart.umd')).length, 1, 'loaded once, versioned');
+  assert.ok(requests.some((u) => /lib\/chart\.umd\.min\.js\?v=/.test(u)));
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
