@@ -8,8 +8,8 @@ licensed under the SIL Open Font License 1.1 (`fonts/OFL-IBM-Plex-Sans-Arabic.tx
 | Library | npm package | Version | Licence | File |
 |---|---|---|---|---|
 | Chart.js | `chart.js` | 4.6.2 | MIT | `lib/chart.umd.min.js` (from `dist/chart.umd.min.js`) |
-| jsPDF | `jspdf` | 2.5.2 | MIT | `lib/jspdf.umd.min.js` (from `dist/jspdf.umd.min.js`) |
-| jsPDF-AutoTable | `jspdf-autotable` | 3.8.4 | MIT | `lib/jspdf.plugin.autotable.min.js` (from `dist/jspdf.plugin.autotable.min.js`) |
+| jsPDF | `jspdf` | 4.2.1 | MIT | `lib/jspdf.umd.min.js` (from `dist/jspdf.umd.min.js`) |
+| jsPDF-AutoTable | `jspdf-autotable` | 5.0.9 | MIT | `lib/jspdf.plugin.autotable.min.js` (from `dist/jspdf.plugin.autotable.min.js`) |
 | IBM Plex Sans Arabic (font) | `@fontsource/ibm-plex-sans-arabic` | 5.3.0 | OFL-1.1 | `fonts/*.woff2` (Arabic subset, 400/600/700) |
 
 Licence texts: see each project's repository
