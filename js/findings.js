@@ -91,8 +91,8 @@ export function findingText(f, tr) {
 }
 
 /**
- * Why a process got its tier, e.g. "Tier 1 because Operational impact reaches 4 (Major)
- * at 4h → MTPD 4h; suggested RTO is the previous step (1h)."
+ * Why a process got its priority, e.g. "Priority T1: Operational impact becomes Major
+ * at 4h, so recover within 1h."
  */
 export function tierExplanation(process, settings, tr) {
   const m = computeMetrics(process, settings);
@@ -103,16 +103,9 @@ export function tierExplanation(process, settings, tr) {
   }
   const b = m.mtpdIndex;
   const cats = CATEGORY_KEYS.filter((k) => process.ratings[k][b] >= settings.threshold);
-  const parts = cats.map((k) => tr('why.cat', { cat: tr(`cat.${k}`), v: process.ratings[k][b], label: tr(`scale.${process.ratings[k][b]}`) }));
-  const rtoKey = b === 0 ? 'why.rtoHalf' : 'why.rtoPrev';
-  const base = tr('why.main', {
-    tier: m.tier,
-    cats: joinList(parts, tr),
-    at: tr.hours(m.mtpdHours),
-    mtpd: tr.hours(m.mtpdHours),
-    rto: tr(rtoKey, { rto: tr.hours(m.suggestedRto) })
-  });
-  return m.rtoSource === 'O' ? `${base} ${tr('why.override', { rto: tr.hours(m.effectiveRto) })}` : base;
+  const parts = cats.map((k) => tr('why.cat', { cat: tr(`why.c.${k}`), label: tr(`why.v.${process.ratings[k][b]}`) }));
+  const base = tr('why.main', { tier: m.tier, cats: joinList(parts, tr), at: tr.hours(m.mtpdHours), rto: tr.hours(m.effectiveRto) });
+  return m.rtoSource === 'O' ? `${base} ${tr('why.override', { rto: tr.hours(m.suggestedRto) })}` : base;
 }
 
 /**

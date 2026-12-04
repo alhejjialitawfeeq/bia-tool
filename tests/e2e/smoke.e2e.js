@@ -85,7 +85,7 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
   // Open a process
   await page.click('.heatmap a >> nth=0');
   await page.waitForSelector('.why-tier');
-  assert.match(await page.locator('.why-tier').innerText(), /Tier 1 because Operational impact reaches 4 \(Major\) at 4h/);
+  assert.match(await page.locator('.why-tier').innerText(), /Priority T1: Operational impact becomes Major at 4h, so recover within 1h\./);
 
   // Export PDF (< 2 MB) from the Report page (Round 5)
   await page.goto(`${base}#/report`);
@@ -169,7 +169,7 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
   assert.deepEqual(await page.locator('#wiz-summary .summary-value').allInnerTexts(), ['4h', '1h', 'T1 Critical']);
   assert.equal(
     await page.locator('.wiz-card .why-tier').innerText(),
-    'Why this tier? Tier 1 because Financial impact reaches 4 (Major) and Customer impact reaches 4 (Major) at 4h → MTPD 4h; suggested RTO is the previous step (1h).'
+    'Why this priority? Priority T1: Financial impact becomes Major and Customer impact becomes Major at 4h, so recover within 1h.'
   );
   await page.check('input[name="wiz-rpo"][value="1"]');
   await page.click('#wiz-save');
@@ -509,6 +509,9 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
   // Round 5: the approval fields are folded away until opened
   assert.equal(await page.evaluate(() => document.getElementById('ap-details').open), false);
   await page.click('#ap-details > summary');
+  // Round 6: the sample is "In review"; mark it approved to check the approval rules
+  assert.equal(await page.inputValue('#ap-status'), 'review');
+  await page.selectOption('#ap-status', 'approved');
   await page.fill('#ap-approverRole', '');
   await page.waitForSelector('#ap-approverRole-msg .field-error');
   await page.fill('#ap-approverRole', 'Chief Risk Officer');
@@ -702,7 +705,7 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   assert.ok(await page.locator('#wiz-mbco-note').isVisible(), 'MBCO info note on a Tier 1/2 result');
   await page.click('#wiz-save');
   await page.waitForFunction(() => location.hash === '#/processes');
-  assert.match(await page.locator('.toast .toast-text').last().innerText(), /^Process saved — Tier [12], recover within \d+h\.$/);
+  assert.match(await page.locator('.toast .toast-text').last().innerText(), /^Process saved — priority T[12], recover within \d+h\.$/);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bia-tool-v1')).processes[0]);
   assert.equal(saved.rpoUnsure, true);
   await page.click('a:has-text("Patient appointments")');

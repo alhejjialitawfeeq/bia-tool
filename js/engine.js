@@ -366,8 +366,7 @@ function issue(code, field, key, params = {}) {
 }
 
 export const MESSAGES = {
-  ratingDecrease: en['v.ratingDecreaseShort'],
-  rpoGtRto: en['v.rpoGtRto']
+  ratingDecrease: en['v.ratingDecreaseShort']
 };
 
 /** Settings validation: threshold, buckets (5 to 8, positive, strictly ascending), descriptors. */
@@ -541,9 +540,6 @@ export function validateProcess(process, state) {
   }
 
   if (metrics.complete && rpoValid) {
-    if (process.rpoHours > metrics.effectiveRto) {
-      warnings.push(issue('RPO_GT_RTO', 'rpoHours', 'v.rpoGtRto'));
-    }
     if (metrics.tier === 1 && process.rpoHours > 4) {
       warnings.push(issue('RPO_TIER1', 'rpoHours', 'v.rpoTier1'));
     }

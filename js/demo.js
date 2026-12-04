@@ -264,7 +264,7 @@ const DEMOS = {
         name: L('Card payments (mada) authorisation', 'تفويض مدفوعات البطاقات (مدى)'),
         department: L('Cards & Payments', 'البطاقات والمدفوعات'),
         owner: L('Head of Cards', 'رئيس البطاقات'),
-        description: L('Authorises mada debit and credit card transactions at merchants, ATMs and online.', 'تفويض عمليات بطاقات مدى والبطاقات الائتمانية لدى التجار وأجهزة الصراف وعبر الإنترنت.'),
+        description: L('Authorises mada and credit card transactions at merchants, ATMs and online.', 'تفويض عمليات بطاقات مدى والبطاقات الائتمانية لدى التجار وأجهزة الصراف وعبر الإنترنت.'),
         r: { F: '3455555', O: '4555555', R: '3455555', L: '2345555', C: '4555555', H: '1111111' },
         rpo: 0,
         mbco: L(
@@ -287,7 +287,7 @@ const DEMOS = {
         name: L('SARIE / instant payments', 'سريع / المدفوعات الفورية'),
         department: L('Cards & Payments', 'البطاقات والمدفوعات'),
         owner: L('Head of Payments', 'رئيس المدفوعات'),
-        description: L('Sends and receives SARIE and instant (sarie) payments for customers and the bank.', 'إرسال واستقبال المدفوعات عبر نظام سريع والمدفوعات الفورية للعملاء وللمصرف.'),
+        description: L('Sends and receives SARIE high-value and sarie instant payments.', 'إرسال واستقبال المدفوعات عبر نظام سريع والمدفوعات الفورية للعملاء وللمصرف.'),
         r: { F: '2455555', O: '2455555', R: '2345555', L: '2455555', C: '2345555', H: '1111111' },
         rpo: 0,
         mbco: L(
@@ -413,7 +413,7 @@ export function buildDemoData(todayISO, { demo = 'logistics', lang = 'en' } = {}
       currency: CURRENCY,
       approval: {
         version: '1.0',
-        status: 'approved',
+        status: 'review',
         preparedBy: assessor,
         approvedBy: pick(L('Demo Approver', 'مُعتمِد تجريبي')),
         approverRole: pick(d.org.approverRole),

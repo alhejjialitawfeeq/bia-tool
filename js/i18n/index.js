@@ -71,6 +71,14 @@ export function translator(l) {
   t.lang = l;
   t.hours = hours;
   t.rtl = l === 'ar';
+  /** Time-axis label (charts, heat maps). Arabic weeks and days read as words («أسبوعين», «30 يوماً»), not «2 أسبوع». */
+  t.axis = (h) => {
+    if (l !== 'ar' || !(h > 0)) return hours(h);
+    const unit = h % 168 === 0 ? 'w' : h >= 720 && h % 24 === 0 ? 'd' : 'h';
+    if (unit === 'h') return hours(h);
+    const n = unit === 'w' ? h / 168 : h / 24;
+    return t(`dur.${unit}.${pluralForm(n)}`, { n: String(n) });
+  };
   /** Counted noun, e.g. cnt.proc + 2 -> "2 processes" / «عمليتان». */
   t.count = (base, n) => t(`${base}.${pluralForm(n)}`, { n });
   t.raw = (key, params) => interpolate(dict[key] !== undefined ? dict[key] : en[key] !== undefined ? en[key] : key, params);

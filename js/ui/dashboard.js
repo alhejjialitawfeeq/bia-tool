@@ -43,7 +43,7 @@ export function heatMap(ranked, buckets) {
       'table',
       { class: 'heatmap' },
       h('caption', { class: 'visually-hidden' }, t('dash.heatCaption')),
-      h('thead', {}, h('tr', {}, h('th', { scope: 'col', class: 'sticky-col' }, t('col.process')), buckets.map((b) => h('th', { scope: 'col' }, fmtHours(b))))),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col', class: 'sticky-col' }, t('col.process')), buckets.map((b) => h('th', { scope: 'col' }, translator(getLang()).axis(b))))),
       h(
         'tbody',
         {},

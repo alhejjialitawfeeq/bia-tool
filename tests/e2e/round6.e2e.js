@@ -245,3 +245,26 @@ test('C3: Report page: no "Open a backup file", no sample PDF on the sample, the
   assert.deepEqual(problems, []);
   await ctx.close();
 });
+
+// ------------------------------------------------------------------ Part D
+
+test('D: sample is "In review"; Arabic validation wording, priority sentence and week/day axis words', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/dashboard');
+  await page.waitForSelector('.findings-list li');
+  assert.equal((await stored(page)).organization.approval.status, 'review');
+  assert.match(await page.locator('.findings-list li').first().innerText(), /becomes intolerable by 4h \(target recovery 1h\)\./);
+  await page.click('.lang-btn[lang="ar"]');
+  await page.waitForFunction(() => document.documentElement.lang === 'ar');
+  const heads = await page.locator('.heatmap thead th').allInnerTexts();
+  assert.ok(heads.includes('أسبوعين') && heads.includes('30 يوماً'), heads.join('|'));
+  assert.ok(!heads.some((x) => /\d+ أسبوع/.test(x)), heads.join('|'));
+  const main = await page.locator('main').innerText();
+  assert.match(main, /تحقّق منها مالكوها/);
+  assert.doesNotMatch(main, /المعتمدة من مالكيها/);
+  await page.click('.findings-list a.process-link, .heatmap .hm-name a >> nth=0');
+  await page.waitForSelector('.why-tier:not([hidden])');
+  assert.match(await page.locator('.why-tier').innerText(), /الأولوية T1: يصبح .* عند 4 س، لذا استعِد خلال 1 س\./);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
