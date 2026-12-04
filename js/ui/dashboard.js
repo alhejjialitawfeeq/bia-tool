@@ -12,7 +12,8 @@ import { translator, getLang } from '../i18n/index.js';
 import { startTour } from './tour.js';
 import { doughnutChart, tierCounts, impactChart } from './charts.js';
 import { dependencySummaryView, watchOutsView } from './dependencies.js';
-import { dataActions, addProcess, loadDemo, startOwnButton, sampleActive, ownData } from '../actions.js';
+import { addProcess, loadDemo } from '../actions.js';
+import { stepHeader } from './stepper.js';
 
 let selectedProcessId = null;
 
@@ -160,7 +161,8 @@ export function renderDashboard(container) {
   const handles = [];
   const org = state.organization;
   // While the sample banner is shown it carries "Start your own BIA": no second button here.
-  container.append(pageHeader(t('title.dashboard'), sampleActive() || ownData() ? null : startOwnButton(), ...dataActions()));
+  // No toolbar: the step footer's "Next: Report" is the main action (downloads live on the Report page).
+  container.append(stepHeader(2, t('title.dashboard'), t('step.res.intro')));
   // First visit: a short introduction card; afterwards one line (the full introduction is on Home).
   // On phones the one line is used straight away, so Key findings fit on the first screen.
   const phone = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;

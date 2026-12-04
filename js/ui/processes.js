@@ -6,9 +6,12 @@ import { rankProcesses, validateProcess, copyName, compareNames } from '../engin
 import { t, fmtHours, tMtpd } from '../i18n/index.js';
 import { TIERS } from '../constants.js';
 import { infoTip } from './components.js';
+import { menuButton } from './components.js';
 import { h, clear, tierBadge, incompleteBadge, issueCounts, emptyState, pageHeader, visuallyHidden, nextId } from './components.js';
 import { toastUndo } from './undo.js';
-import { addProcess, loadDemo } from '../actions.js';
+import { stepHeader } from './stepper.js';
+import { addProcess, loadDemo, navigate } from '../actions.js';
+import { quickDraftNotice, discardQuickDraft } from './wizard.js';
 
 export function newId() {
   if (globalThis.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -115,8 +118,15 @@ function rowActions(p) {
     'div',
     { class: 'row-actions' },
     h('a', { class: 'btn btn-small', href: `#/processes/${encodeURIComponent(p.id)}` }, t('common.edit'), visuallyHidden(` ${p.name}`)),
-    h('button', { type: 'button', class: 'btn btn-small', onclick: () => duplicateProcess(p.id) }, t('common.duplicate'), visuallyHidden(` ${p.name}`)),
-    h('button', { type: 'button', class: 'btn btn-small btn-danger-outline', 'data-action': 'delete', onclick: () => deleteFromList(p.id) }, t('common.delete'), visuallyHidden(` ${p.name}`))
+    // Duplicate and Delete live in a "⋯" menu (a bottom sheet on phones)
+    menuButton(
+      h('span', { 'aria-hidden': 'true' }, '⋯'),
+      [
+        { label: t('common.duplicate'), action: 'duplicate', onClick: () => duplicateProcess(p.id) },
+        { label: t('common.delete'), action: 'delete', onClick: () => deleteFromList(p.id) }
+      ],
+      { cls: 'btn-small row-more', ariaLabel: t('proc.more', { name: p.name }), caret: false, sheet: true }
+    )
   );
 }
 
@@ -237,8 +247,11 @@ export function renderProcesses(container) {
     clear(container);
     const state = getState();
     container.append(
-      pageHeader(t('title.processes'), h('button', { type: 'button', class: 'btn btn-primary', onclick: addProcess }, t('act.addProcess')))
+      stepHeader(1, t('title.processes'), t('step.proc.intro'), h('button', { type: 'button', class: 'btn btn-primary', id: 'add-process', onclick: addProcess }, t('act.addProcess')))
     );
+
+    const draftNote = quickDraftNotice({ onContinue: () => navigate('#/processes/quick'), onDiscard: () => discardQuickDraft(draw) });
+    if (draftNote) container.append(draftNote);
 
     if (!state.processes.length) {
       container.append(

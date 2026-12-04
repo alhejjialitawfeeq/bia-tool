@@ -11,7 +11,7 @@ const ALLOWED = new Set([
   // methodology acronyms and the RTO source tags
   'MTPD', 'RTO', 'RPO', 'MBCO', 'T', 'O', 'S', 'WPS', 'CRM', 'ERP', 'DNS', 'POS',
   // formats, keys and the language switch
-  'PDF', 'CSV', 'JSON', 'Excel', 'Enter', 'Ctrl', 'Shift', 'R', 'EN', 'localStorage',
+  'PDF', 'CSV', 'JSON', 'json', 'Excel', 'Enter', 'Ctrl', 'Shift', 'R', 'EN', 'localStorage',
   // formula symbols and data-field names quoted in import messages
   'peak', 'bucket', 'b', 'schemaVersion', 'ownerValidation', 'ratings', 'id', 'true', 'false', 'null'
 ]);

@@ -89,8 +89,8 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
   await page.waitForSelector('.why-tier');
   assert.match(await page.locator('.why-tier').innerText(), /Tier 1 because Operational impact reaches 4 \(Major\) at 4h/);
 
-  // Export PDF (< 2 MB)
-  await page.goto(`${base}#/dashboard`);
+  // Export PDF (< 2 MB) from the Report page (Round 5)
+  await page.goto(`${base}#/report`);
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-report')]);
   const path = await download.path();
   const size = (await stat(path)).size;
@@ -101,9 +101,9 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
   await page.click('.lang-btn[lang="ar"]');
   await page.waitForFunction(() => document.documentElement.dir === 'rtl');
   await page.reload();
-  await page.waitForSelector('.findings-list li');
+  await page.waitForSelector('#export-report');
   assert.equal(await page.evaluate(() => document.documentElement.lang), 'ar');
-  assert.match(await page.locator('#page-title').innerText(), /لوحة النتائج/);
+  assert.match(await page.locator('#page-title').innerText(), /التقرير/);
 
   assert.deepEqual(problems, []);
   await ctx.close();
@@ -130,7 +130,7 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
   const { ctx, page, problems } = await freshPage();
   await page.goto(`${base}#/processes`);
   await page.waitForSelector('.page-header');
-  await page.click('main .page-header button:has-text("Add process")');
+  await page.click('main .page-header #add-process');
   await page.waitForFunction(() => location.hash === '#/processes/quick');
   assert.match(await page.locator('.wiz-progress').innerText(), /Step 1 of 4/);
 
@@ -301,15 +301,15 @@ test('Home is the landing page: hero, stepper from the data, numbered nav and Ne
     assert.match(await page.locator('.nav-list a[data-key="dashboard"]').innerText(), lang === 'en' ? /Results/ : /النتائج/);
     // The sample is complete, so steps 1-3 are done and Export is next
     assert.equal(await page.locator('.home-steps .step.done').count(), 3);
-    assert.equal(await page.locator('.home-steps .step.next').getAttribute('data-step'), 'export');
+    assert.equal(await page.locator('.home-steps .step.next').getAttribute('data-step'), 'report');
     assert.match(await page.locator('#header-author').innerText(), lang === 'en' ? /by Ali Alhejji/ : /علي آل حجي/);
-    // Next step bars follow the workflow
+    // Step footers follow the workflow (Round 5)
     await page.goto(`${base}#/organization`);
-    await page.waitForSelector('.next-step a[href="#/processes"]');
+    await page.waitForSelector('#step-footer #step-next[href="#/processes"]');
     await page.goto(`${base}#/processes`);
-    await page.waitForSelector('.next-step a[href="#/dashboard"]');
+    await page.waitForSelector('#step-footer #step-next[href="#/dashboard"]');
     await page.goto(`${base}#/dashboard`);
-    await page.waitForSelector('.next-step button.next-step-btn');
+    await page.waitForSelector('#step-footer #step-next[href="#/report"]');
     assert.match(await page.locator('#page-title').innerText(), lang === 'en' ? /Results dashboard/ : /لوحة النتائج/);
     // "See a sample analysis" goes to the Results dashboard
     await page.goto(`${base}#/home`);
@@ -388,9 +388,9 @@ test('Arabic UI: Export opens the Arabic print report (real Arabic text, A4, cha
       window.top.__printed = (window.top.__printed || 0) + 1;
     };
   });
-  await page.goto(`${base}#/dashboard`);
-  await page.waitForSelector('.findings-list li');
-  assert.match(await page.locator('#export-report').innerText(), /طباعة/);
+  await page.goto(`${base}#/report`);
+  await page.waitForSelector('#export-report');
+  assert.match(await page.locator('#export-report').innerText(), /تنزيل التقرير/);
   assert.match(await page.locator('#pdf-note').innerText(), /PDF/);
   assert.equal(await page.locator('.pdf-note').count(), 1, 'only the short note, no long jsPDF notice');
   await page.click('#export-report');
@@ -411,9 +411,9 @@ test('Arabic UI: Export opens the Arabic print report (real Arabic text, A4, cha
   await pdfPage.evaluate(() => document.fonts.ready);
   const pdf = await pdfPage.pdf({ preferCSSPageSize: true });
   assert.ok(pdf.includes('IBMPlexSansArabic'), 'Arabic font embedded in the printed PDF');
-  // The English PDF is still in Data ▾
-  await page.click('main .menu-wrap > button >> nth=0');
-  assert.ok(await page.locator('text=تصدير PDF (إنجليزي)').isVisible());
+  // The English PDF is under "Other formats" on the Report page (Round 5)
+  await page.click('#report-other > summary');
+  assert.ok(await page.locator('#report-pdf-en').isVisible());
   assert.deepEqual(problems, []);
   await ctx.close();
 });
@@ -455,7 +455,8 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
   const { ctx, page, problems } = await freshPage();
   await page.goto(`${base}#/dashboard`);
   await page.waitForSelector('.findings-list li');
-  // Data ▾ → Load demo: Retail bank
+  // Round 5: the demos are under Advanced settings → Your data
+  await page.goto(`${base}#/settings`);
   await page.click('main .menu-wrap > button >> nth=0');
   await page.click('.menu-item:has-text("Load demo: Retail bank")');
   assert.equal(await page.locator('dialog[open]').count(), 0, 'Round 5: no question');
@@ -517,10 +518,9 @@ test('Round 3 / Part D: sample PDF from Data ▾, one-line footer, intro collaps
   await page.click('#footer-disclaimer');
   await page.waitForFunction(() => location.hash === '#/about');
   await page.waitForSelector('#a-disc');
-  // Sample PDF from Data ▾ on a page with the user's own data
-  await page.goto(`${base}#/settings`);
-  await page.click('main .menu-wrap > button >> nth=0');
-  const [download] = await Promise.all([page.waitForEvent('download'), page.click('.menu-item:has-text("Download sample PDF report")')]);
+  // Sample PDF from the Report page (Round 5)
+  await page.goto(`${base}#/report`);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#report-sample-pdf')]);
   assert.match(download.suggestedFilename(), /^bia-report-najd-horizon-logistics-co-\d{4}-\d{2}-\d{2}\.pdf$/);
   assert.deepEqual(problems, []);
   await ctx.close();
@@ -670,13 +670,11 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   await page.waitForSelector('#page-title');
   assert.equal(await page.locator('#banner-sample').count(), 0);
   assert.equal(await page.locator('#start-own-bia').count(), 0);
-  await page.click('main .menu-wrap > button >> nth=0');
-  assert.equal(await page.locator('.menu-item:has-text("New analysis")').count(), 1);
-  await page.keyboard.press('Escape');
   // B8: helpful empty state for the dependency summary
   assert.match(await page.locator('section[aria-labelledby="d-deps"]').innerText(), /Add dependencies to see shared resources and single points of failure\./);
   await page.goto(`${base}#/home`);
   assert.equal(await page.locator('#home-start').count(), 0);
+  assert.equal(await page.locator('#home-continue').innerText(), 'Continue my BIA');
   // B5: dialog buttons follow the language
   await page.click('.lang-btn[lang="ar"]');
   await page.waitForFunction(() => document.documentElement.lang === 'ar');
@@ -684,7 +682,8 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   assert.deepEqual(await page.locator('.nav-num').allInnerTexts(), ['1', '2', '3']);
   // Round 5: delete asks nothing; the toast's Undo follows the language
   await page.goto(`${base}#/processes`);
-  await page.click('[data-action="delete"] >> nth=0');
+  await page.click('.row-more >> nth=0');
+  await page.click('.menu:not([hidden]) [data-action="delete"]');
   assert.equal(await page.locator('dialog[open]').count(), 0);
   assert.equal(await page.locator('#toast-region .toast-action').last().innerText(), 'تراجع');
   await page.locator('#toast-region .toast-action').last().click();
@@ -752,11 +751,12 @@ test('Round 4 / Part C: depends-on, owner validation, IT RPO, CSV export, financ
   for (const lang of ['en', 'ar']) {
     if (lang === 'ar') {
       await page.click('.lang-btn[lang="ar"]');
-      await page.waitForFunction(() => /لوحة النتائج/.test(document.getElementById('page-title')?.textContent || ''));
+      await page.waitForFunction(() => /التقرير/.test(document.getElementById('page-title')?.textContent || ''));
     }
-    await page.click('main .menu-wrap > button >> nth=0');
-    const label = lang === 'en' ? 'Export to Excel (CSV)' : 'تصدير إلى Excel';
-    const [download] = await Promise.all([page.waitForEvent('download'), page.click(`.menu-item:has-text("${label}")`)]);
+    // Round 5: CSV is on the Report page, under Other formats
+    await page.goto(`${base}#/report`);
+    await page.click('#report-other > summary');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#report-csv')]);
     assert.match(download.suggestedFilename(), /^bia-.*\.csv$/);
     const fs = await import('node:fs/promises');
     const buf = await fs.readFile(await download.path());

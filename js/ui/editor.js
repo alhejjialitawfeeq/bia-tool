@@ -19,10 +19,11 @@ import { infoTip } from './components.js';
 import { normalizeDigits, parseNumberInput } from '../i18n/format.js';
 import { tierExplanation } from '../findings.js';
 import { translator, getLang } from '../i18n/index.js';
-import { h, clear, tabs, tagInput, tierBadge, incompleteBadge, issueCounts, confirmDialog, icon, visuallyHidden, toast, nextId } from './components.js';
+import { h, clear, tabs, tagInput, tierBadge, incompleteBadge, issueCounts, icon, visuallyHidden, toast, nextId } from './components.js';
 import { impactChart } from './charts.js';
 import { newId, duplicateProcess, deleteProcess } from './processes.js';
-import { replaceHash } from '../router.js';
+import { replaceHash, goBack } from '../router.js';
+import { readDraft, writeDraft, clearDraft } from '../drafts.js';
 import { navigate } from '../actions.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -88,9 +89,16 @@ export function renderEditor(container, route) {
     return {};
   }
 
-  let draft = isNew ? blankProcess(state0) : clone(original);
-  let committed = !isNew;
-  let dirty = false;
+  // An unfinished (invalid) draft from an earlier visit reopens with its errors.
+  let draftKey = `ed-${route.id}`;
+  const stored = readDraft(draftKey);
+  const storedOk =
+    stored && typeof stored.name === 'string' && stored.ratings && CATEGORIES.every((c) => Array.isArray(stored.ratings[c.key]) && stored.ratings[c.key].length === state0.settings.buckets.length);
+  if (stored && !storedOk) clearDraft(draftKey);
+  let draft = storedOk ? stored : isNew ? blankProcess(state0) : clone(original);
+  if (storedOk && !Array.isArray(draft.dependencies?.people)) draft.dependencies = { ...emptyDependencies(), ...(draft.dependencies || {}) };
+  let committed = !isNew || (storedOk && state0.processes.some((p) => p.id === draft.id));
+  let dirty = Boolean(storedOk);
   let chartHandle = null;
   const cleanups = [];
   const fieldMsgs = {}; // field -> element for inline messages
@@ -120,6 +128,7 @@ export function renderEditor(container, route) {
       const wasCommitted = committed;
       committed = true;
       dirty = false;
+      clearDraft(draftKey);
       setDraftStatus(null);
       update(
         (s) => ({
@@ -133,18 +142,24 @@ export function renderEditor(container, route) {
         }
       );
       if (!wasCommitted) {
+        draftKey = `ed-${saved.id}`;
         replaceHash(`#/processes/${encodeURIComponent(saved.id)}`);
         renderHeaderActions();
       }
     } else {
       dirty = true;
+      writeDraft(draftKey, draft);
       setDraftStatus(v.errors.length);
     }
     refresh(v);
   }
 
-  function confirmDiscard() {
-    return confirmDialog(t('ed.discardTitle'), t('ed.discardText'), { confirmLabel: t('ed.discardBtn'), danger: true });
+  /** "Discard draft": back to the saved process (or an empty form). */
+  function discardDraft() {
+    clearDraft(draftKey);
+    dirty = false;
+    setDraftStatus(null);
+    navigate(location.hash);
   }
 
   // -------------------------------------------------------------------------
@@ -161,7 +176,23 @@ export function renderEditor(container, route) {
 
   function renderHeaderActions() {
     clear(headerActions);
-    headerActions.append(h('a', { class: 'btn', href: '#/processes' }, t('ed.back')));
+    headerActions.append(
+      h(
+        'a',
+        {
+          class: 'btn',
+          href: '#/processes',
+          id: 'ed-back',
+          onclick: (e) => {
+            e.preventDefault();
+            goBack('#/processes');
+          }
+        },
+        h('span', { class: 'chev-start', 'aria-hidden': 'true' }),
+        ' ',
+        t('ed.back')
+      )
+    );
     if (isNew && !committed) headerActions.append(h('a', { class: 'btn', href: '#/processes/quick', id: 'ed-quick' }, t('wiz.quickAdd')));
     if (committed) {
       headerActions.append(
@@ -170,11 +201,8 @@ export function renderEditor(container, route) {
           {
             type: 'button',
             class: 'btn',
-            onclick: async () => {
-              // Duplicating re-renders the editor from saved data, so unsaved edits would be lost.
-              if (dirty && !(await confirmDiscard())) return;
-              dirty = false;
-              setDraftStatus(null);
+            onclick: () => {
+              // an unfinished draft stays a draft; the copy is made from the saved process
               duplicateProcess(draft.id);
             }
           },
@@ -188,6 +216,7 @@ export function renderEditor(container, route) {
             onclick: async () => {
               if (await deleteProcess(draft.id)) {
                 dirty = false;
+                clearDraft(draftKey);
                 navigate('#/processes');
               }
             }
@@ -732,7 +761,18 @@ export function renderEditor(container, route) {
   renderTitle();
   renderHeaderActions();
   buildGrid();
-  container.append(header, summary, whyEl, validationBox, tabsApi.root);
+  const draftNote = dirty
+    ? h(
+        'p',
+        { class: 'field-info draft-note', id: 'ed-draft-note' },
+        icon('info'),
+        ' ',
+        t('draft.restored'),
+        ' ',
+        h('button', { type: 'button', class: 'link-btn', id: 'ed-discard-draft', onclick: discardDraft }, t('draft.discardDraft'))
+      )
+    : null;
+  container.append(header, draftNote, summary, whyEl, validationBox, tabsApi.root);
   // A stored process can have errors (e.g. after T changed): show it at once.
   const initial = validateProcess(draft, ctxState());
   if (initial.errors.length) setDraftStatus(initial.errors.length);
@@ -741,22 +781,23 @@ export function renderEditor(container, route) {
   const onReplaced = () => {
     dirty = false;
   };
+  // Undo/redo is about saved data: an unfinished draft of this form goes away with it.
+  const onRestore = () => {
+    if (!dirty) return;
+    dirty = false;
+    clearDraft(draftKey);
+    setDraftStatus(null);
+  };
   window.addEventListener('bia:data-replaced', onReplaced);
+  window.addEventListener('bia:before-restore', onRestore);
   cleanups.push(() => window.removeEventListener('bia:data-replaced', onReplaced));
+  cleanups.push(() => window.removeEventListener('bia:before-restore', onRestore));
 
   return {
     isDirty: () => dirty,
-    async canLeave() {
-      if (!dirty) return true;
-      const ok = await confirmDiscard();
-      if (ok) {
-        dirty = false;
-        setDraftStatus(null);
-      }
-      return ok;
-    },
     onExternal() {},
-    destroy() {
+    destroy({ leaving = false } = {}) {
+      if (leaving && dirty) toast(t('draft.kept', { name: draft.name.trim() || t('ed.untitled') }));
       clearTimeout(chartTimer);
       if (chartHandle) chartHandle.destroy();
       for (const fn of cleanups) fn();

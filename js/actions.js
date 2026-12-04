@@ -7,6 +7,7 @@ import { h, confirmDialog, messageDialog, toast, menuButton, hideBanner, showBan
 import { t, tIssue, getLang, translator } from './i18n/index.js';
 import { loadFeature } from './safe-import.js';
 import { navigate } from './router.js';
+import { clearDraft } from './drafts.js';
 import { SAMPLE_KEY, EXPORTED_KEY, sampleFlag, setSampleFlag, exportedFlag, setExportedFlag } from './flags.js';
 import { toastUndo } from './ui/undo.js';
 
@@ -107,12 +108,14 @@ export function replaceData(newState, { reason, sample = false }) {
   const wasSample = isDemoData(cur);
   // Reset sample keeps the slot (it may hold the user's own work); its Undo covers the edited sample
   if (reason === 'resetSample') {
-    window.dispatchEvent(new CustomEvent('bia:data-replaced'));
+    clearDraft('org'); // an unfinished Organization draft belongs to the data being replaced
+  window.dispatchEvent(new CustomEvent('bia:data-replaced'));
     replaceState(newState, { label: { key: REASON_LABEL[reason] }, flags: { sample, exported: false } });
     flushSave();
     return;
   }
   const kept = had && writePrevious(cur);
+  clearDraft('org'); // an unfinished Organization draft belongs to the data being replaced
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
   // flags are set after the undo snapshot and before the re-render (the sample banner shows)
   replaceState(newState, { label: { key: REASON_LABEL[reason] || 'undo.l.change' }, flags: { sample, exported: false } });
@@ -128,6 +131,7 @@ export function restorePrevious() {
   if (!prev) return false;
   const cur = getState();
   writePrevious(cur);
+  clearDraft('org'); // an unfinished Organization draft belongs to the data being replaced
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
   replaceState(prev.state, { label: { key: 'undo.l.restore' }, flags: { sample: prev.wasSample, exported: false } });
   flushSave();
@@ -289,7 +293,7 @@ export async function printArabic() {
 
 /** "See a sample analysis": shows the demo, loading it first if needed. */
 export function showSample() {
-  if (sampleActive() && getState().processes.length) navigate('#/dashboard');
+  if (isDemoData(getState()) && getState().processes.length) navigate('#/dashboard');
   else loadDemo();
 }
 
@@ -402,15 +406,6 @@ export function setSample(on) {
 // "Start your own BIA": clears everything (demo included) without typing RESET
 // ---------------------------------------------------------------------------
 
-let startHintPending = false;
-
-/** True once after "Clear and start": the Organization page shows its Step 1 hint. */
-export function consumeStartHint() {
-  const v = startHintPending;
-  startHintPending = false;
-  return v;
-}
-
 /**
  * Start a new, empty BIA. No question, in every case: the earlier data (the
  * sample or the user's own work) is kept in the previous-work slot, the
@@ -418,7 +413,6 @@ export function consumeStartHint() {
  */
 export function startOwnBia() {
   replaceData(createInitialState(todayISO()), { reason: 'start', sample: false });
-  startHintPending = true;
   toastUndo(t('start.done'));
   navigate('#/organization');
 }

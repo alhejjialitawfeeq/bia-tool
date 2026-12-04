@@ -558,10 +558,11 @@ export function infoTip(term) {
 // Menu button (e.g. "Data ▾"): arrow keys, Esc and outside click close it.
 // ---------------------------------------------------------------------------
 
-export function menuButton(label, items, { cls = '' } = {}) {
+export function menuButton(label, items, { cls = '', ariaLabel = null, caret = true, sheet = false, menuCls = '' } = {}) {
   const menuId = nextId('menu');
-  const btn = h('button', { type: 'button', class: `btn ${cls}`.trim(), 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': menuId }, label, h('span', { 'aria-hidden': 'true', class: 'caret' }, ' ▾'));
-  const menu = h('ul', { class: 'menu', id: menuId, role: 'menu', hidden: true });
+  const btn = h('button', { type: 'button', class: `btn ${cls}`.trim(), 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': menuId, 'aria-label': ariaLabel, title: ariaLabel }, label, caret ? h('span', { 'aria-hidden': 'true', class: 'caret' }, ' ▾') : null);
+  // sheet: shown as a bottom sheet on phones (CSS)
+  const menu = h('ul', { class: `menu${sheet ? ' menu-sheet' : ''}${menuCls ? ` ${menuCls}` : ''}`, id: menuId, role: 'menu', hidden: true });
   const entries = items.filter(Boolean).map((it) =>
     h(
       'li',
@@ -573,6 +574,7 @@ export function menuButton(label, items, { cls = '' } = {}) {
           role: 'menuitem',
           tabindex: '-1',
           class: 'menu-item',
+          'data-action': it.action || null,
           onclick: () => {
             close(false);
             it.onClick();
@@ -599,7 +601,8 @@ export function menuButton(label, items, { cls = '' } = {}) {
     if (focusBtn) btn.focus();
   }
   function outside(e) {
-    if (!wrap.contains(e.target)) close(false);
+    // a tap outside closes the menu and gives focus back to its button
+    if (!wrap.contains(e.target)) close(!(e.target.closest && e.target.closest('a, button, input, select, textarea, summary, [tabindex]')));
   }
   btn.addEventListener('click', () => (menu.hidden ? open(0) : close()));
   btn.addEventListener('keydown', (e) => {

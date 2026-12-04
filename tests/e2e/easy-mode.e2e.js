@@ -36,6 +36,7 @@ test('A: deleting a process asks nothing; Undo in the toast brings it back with 
   const row = page.locator('.prioritized-table tbody tr').nth(1);
   const name = (await row.locator('.process-link').innerText()).trim();
   const id = before.processes.find((p) => p.name === name).id;
+  await row.locator('.row-more').click();
   await row.locator('[data-action="delete"]').click();
   assert.equal(await page.locator('dialog[open]').count(), 0, 'no confirm dialog');
   await page.waitForTimeout(400);
@@ -268,4 +269,155 @@ test('C: on a phone the Try mode banner is one row, at most 56 px tall (English 
     assert.deepEqual(problems, []);
     await ctx.close();
   }
+});
+
+const STEP_ROUTES = [
+  ['#/organization', 'organization', 1],
+  ['#/processes', 'processes', 2],
+  ['#/processes/quick', 'processes', 2],
+  ['#/dashboard', 'results', 3],
+  ['#/report', 'report', 4]
+];
+
+test('D: the stepper shows the current step on each route (English and Arabic, desktop and phone); none on Home, Settings, Methodology', async () => {
+  for (const lang of ['en', 'ar']) {
+    for (const phone of [false, true]) {
+      const opts = phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : {};
+      const { ctx, page, problems } = await freshPage(opts);
+      await page.addInitScript((l) => localStorage.setItem('bia-tool-lang', l), lang);
+      for (const [hash, id, n] of STEP_ROUTES) {
+        await go(page, hash);
+        await page.waitForSelector('.stepper-nav');
+        assert.equal(await page.locator('.stepper-link[aria-current="step"]').getAttribute('data-step'), id, `${lang} ${hash}`);
+        assert.equal(await page.locator('.step-eyebrow').count() > 0 || hash.includes('quick'), true);
+        if (phone) {
+          const text = await page.locator('.stepper-toggle-text').innerText();
+          assert.match(text, lang === 'en' ? new RegExp(`^Step ${n} of 4 · `) : new RegExp(`^الخطوة ${n} من 4 · `));
+          assert.ok(await page.locator('.stepper-toggle').isVisible());
+          assert.ok(!(await page.locator('.stepper-list').isVisible()), 'the list opens on tap');
+        } else {
+          assert.ok(await page.locator('.stepper-list').isVisible());
+        }
+      }
+      if (phone) {
+        await page.click('.stepper-toggle');
+        assert.ok(await page.locator('.stepper-list').isVisible());
+        await page.keyboard.press('Escape');
+        assert.ok(!(await page.locator('.stepper-list').isVisible()));
+        assert.equal(await page.evaluate(() => document.activeElement.className), 'stepper-toggle', 'focus back on the trigger');
+      }
+      for (const hash of ['#/home', '#/settings', '#/about']) {
+        await go(page, hash);
+        await page.waitForSelector('#page-title');
+        assert.equal(await page.locator('.stepper-nav').count(), 0, hash);
+      }
+      assert.deepEqual(problems, []);
+      await ctx.close();
+    }
+  }
+});
+
+test('D: Next goes 1 -> 4, Back goes 4 -> 3; Next is never blocked', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/dashboard');
+  await page.waitForSelector('.findings-list li');
+  await startOwn(page);
+  await page.waitForSelector('#step-footer');
+  assert.equal(await page.locator('#step-footer .step-back').count(), 0, 'step 1 has no Back');
+  assert.match(await page.locator('#step-footer').innerText(), /You can come back to this later\./);
+  assert.match(await page.locator('#step-next').innerText(), /Next: Your processes/);
+  for (const [hash, title] of [['#/processes', /Processes/], ['#/dashboard', /Results/], ['#/report', /Report/]]) {
+    await page.click('#step-next');
+    await page.waitForFunction(([h, re]) => location.hash === h && new RegExp(re).test(document.getElementById('page-title')?.textContent || ''), [hash, title.source]);
+  }
+  assert.equal(await page.locator('#step-next').count(), 0);
+  assert.match(await page.locator('#step-finish').innerText(), /Finish – go to Home/);
+  assert.match(await page.locator('#step-footer .step-back').innerText(), /Back: Results/);
+  await page.click('#step-footer .step-back');
+  await page.waitForFunction(() => location.hash === '#/dashboard');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('D: on a phone the step footer is visible without scrolling and never covers the last field', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { ctx, page, problems } = await freshPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await page.addInitScript((l) => localStorage.setItem('bia-tool-lang', l), lang);
+    await go(page, '#/organization');
+    await page.waitForSelector('#step-footer');
+    const f = await page.locator('#step-footer').boundingBox();
+    assert.ok(f.y >= 0 && f.y + f.height <= 844 + 1, `${lang}: footer in view (${f.y}, ${f.height})`);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(150);
+    const f2 = await page.locator('#step-footer').boundingBox();
+    const last = await page.locator('main .view > section.card, main .view > details').last().boundingBox();
+    assert.ok(last.y + last.height <= f2.y + 1, `${lang}: last section ends above the footer`);
+    assert.deepEqual(problems, []);
+    await ctx.close();
+  }
+});
+
+test('D: Quick add keeps its answers when leaving (no dialog), after a reload, and offers Continue / Discard', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/processes');
+  await page.waitForSelector('#add-process');
+  await page.click('#add-process');
+  await page.waitForSelector('#wiz-name');
+  await page.fill('#wiz-name', 'Draft process');
+  await page.fill('#wiz-department', 'Ops');
+  await page.click('.nav-list a[data-key="dashboard"]');
+  await page.waitForFunction(() => location.hash === '#/dashboard');
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  await go(page, '#/processes');
+  await page.waitForSelector('#quick-draft');
+  assert.match(await page.locator('#quick-draft').innerText(), /You have an unfinished process: "Draft process"\./);
+  await page.reload();
+  await page.waitForSelector('#quick-draft');
+  await page.click('#quick-draft-continue');
+  await page.waitForSelector('#wiz-name');
+  assert.equal(await page.inputValue('#wiz-name'), 'Draft process');
+  assert.equal(await page.inputValue('#wiz-department'), 'Ops');
+  // Back on step 1 leaves Quick add (to the previous page) and keeps the draft
+  await page.click('#wiz-back');
+  await page.waitForFunction(() => location.hash === '#/processes');
+  await page.waitForSelector('#quick-draft');
+  // Discard is instant; Undo in the toast brings it back
+  await page.click('#quick-draft-discard');
+  await page.waitForFunction(() => !document.getElementById('quick-draft'));
+  await page.locator('#toast-region .toast:has-text("discarded") .toast-action').click();
+  await page.waitForSelector('#quick-draft');
+  // a reload inside Quick add shows the draft too
+  await page.click('#quick-draft-continue');
+  await page.waitForSelector('#wiz-name');
+  await page.reload();
+  await page.waitForSelector('#wiz-name');
+  assert.equal(await page.inputValue('#wiz-name'), 'Draft process');
+  assert.equal(await page.locator('#quick-draft').count(), 1);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('D: an editor draft with errors is kept when leaving and shown again on return', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/processes');
+  await page.waitForSelector('.process-link');
+  const href = await page.locator('.process-link').first().getAttribute('href');
+  const before = await stored(page);
+  await page.click('.process-link >> nth=0');
+  await page.waitForSelector('#f-name');
+  await page.fill('#f-name', '');
+  await page.click('.nav-list a[data-key="organization"]');
+  await page.waitForFunction(() => location.hash === '#/organization');
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  assert.match(await page.locator('#toast-region .toast-text').last().innerText(), /are kept as a draft\./);
+  assert.deepEqual(await stored(page), before, 'the invalid draft was not saved over the data');
+  await go(page, href);
+  await page.waitForSelector('#ed-draft-note');
+  assert.equal(await page.inputValue('#f-name'), '');
+  assert.equal(await page.getAttribute('#f-name', 'aria-invalid'), 'true');
+  await page.click('#ed-discard-draft');
+  await page.waitForFunction(() => document.getElementById('f-name')?.value !== '');
+  assert.equal(await page.locator('#ed-draft-note').count(), 0);
+  assert.deepEqual(problems, []);
+  await ctx.close();
 });

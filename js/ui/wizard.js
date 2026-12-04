@@ -7,7 +7,9 @@ import { CATEGORY_KEYS, DEPENDENCY_TYPES, SCALE } from '../constants.js';
 import { computeMetrics, validateProcess, compareNames, knownTags, normalizeTag } from '../engine.js';
 import { t, fmtHours, tMtpd, tIssue, translator, getLang } from '../i18n/index.js';
 import { tierExplanation } from '../findings.js';
-import { h, clear, icon, tierBadge, nextId, infoTip, confirmDialog } from './components.js';
+import { h, clear, icon, tierBadge, nextId, infoTip, toast } from './components.js';
+import { readDraft, writeDraft, clearDraft } from '../drafts.js';
+import { goBack } from '../router.js';
 import { blankProcess } from './editor.js';
 import { navigate } from '../actions.js';
 import { toastUndo } from './undo.js';
@@ -26,9 +28,59 @@ import {
 
 const STEPS = ['basics', 'impact', 'deps', 'result'];
 
-// Wizard answers survive a re-render of the same view (language switch, a save
-// status change); they are cleared on save, on discard and when data is replaced.
+// Wizard answers survive a re-render, leaving the page and a reload: every
+// change is kept in localStorage (bia-tool-draft-quick) until the process is
+// saved or the draft is discarded. Leaving never asks.
 let pending = null;
+const QUICK = 'quick';
+
+/** The unfinished Quick add answers, if any (touched and matching the time periods). */
+export function quickDraft() {
+  if (pending && pending.touched) return pending;
+  const d = readDraft(QUICK);
+  if (!d || !d.touched || !Array.isArray(d.overall) || d.overall.length !== getState().settings.buckets.length) return null;
+  return { ...freshState(), ...d };
+}
+
+function persist(s) {
+  if (s.touched) writeDraft(QUICK, s);
+}
+
+/** Discard the unfinished process at once; the toast's Undo brings it back. */
+export function discardQuickDraft(after = () => {}) {
+  const d = quickDraft();
+  pending = null;
+  clearDraft(QUICK);
+  after();
+  if (!d) return;
+  toast(t('draft.discarded'), 'info', {
+    action: {
+      label: t('undo.button'),
+      onClick: () => {
+        writeDraft(QUICK, d);
+        pending = null;
+        after();
+      }
+    }
+  });
+}
+
+/** "You have an unfinished process: "…". [Continue] [Discard]" (Processes page and Quick add). */
+export function quickDraftNotice({ onContinue, onDiscard }) {
+  const d = quickDraft();
+  if (!d) return null;
+  return h(
+    'div',
+    { class: 'card draft-card', id: 'quick-draft', role: 'status' },
+    h('p', {}, icon('info'), ' ', t('draft.quick', { name: d.name.trim() || t('ret.unnamed') })),
+    h(
+      'div',
+      { class: 'button-row' },
+      h('button', { type: 'button', class: 'btn btn-small btn-primary', id: 'quick-draft-continue', onclick: onContinue }, t('draft.continue')),
+      h('button', { type: 'button', class: 'btn btn-small', id: 'quick-draft-discard', onclick: onDiscard }, t('draft.discard'))
+    )
+  );
+}
 
 /** Shown text of a Quick add dependency: template keys are translated at render time (E1). */
 function depLabel(d) {
@@ -60,28 +112,63 @@ export function durationWords(hours) {
 
 export function renderWizard(container) {
   const settings = () => getState().settings;
-  let s = pending && pending.overall.length === settings().buckets.length ? pending : freshState();
+  const fromStorage = !(pending && pending.overall.length === settings().buckets.length) && quickDraft();
+  let s = fromStorage || (pending && pending.overall.length === settings().buckets.length ? pending : freshState());
   pending = s;
 
   const progressText = h('p', { class: 'wiz-progress', 'aria-live': 'polite' });
   const stepList = h('ol', { class: 'wiz-steps', 'aria-hidden': 'true' });
   const card = h('section', { class: 'card wiz-card', 'aria-labelledby': 'wiz-step-title' });
 
+  const leave = () => goBack('#/processes', { any: true });
+  const notice = fromStorage
+    ? quickDraftNotice({
+        onContinue: () => {
+          notice.remove();
+          card.querySelector('h2')?.focus();
+        },
+        onDiscard: () =>
+          discardQuickDraft(() => {
+            if (document.getElementById('wiz-step-title')) navigate(location.hash);
+          })
+      })
+    : null;
   container.append(
     h(
       'div',
       { class: 'page-header' },
       h('h1', { tabindex: '-1', id: 'page-title' }, t('wiz.title')),
-      h('div', { class: 'button-row' }, h('a', { class: 'btn', href: '#/processes' }, t('ed.back')), h('a', { class: 'btn', href: '#/processes/new', id: 'wiz-advanced' }, t('wiz.advanced')))
+      h(
+        'div',
+        { class: 'button-row' },
+        h(
+          'a',
+          {
+            class: 'btn',
+            href: '#/processes',
+            id: 'wiz-leave',
+            onclick: (e) => {
+              e.preventDefault();
+              leave();
+            }
+          },
+          h('span', { class: 'chev-start', 'aria-hidden': 'true' }),
+          ' ',
+          t('wiz.back1')
+        )
+      )
     ),
-    h('p', { class: 'muted' }, t('wiz.intro')),
+    notice,
+    h('p', { class: 'muted wiz-intro' }, t('wiz.intro')),
     progressText,
     stepList,
-    card
+    card,
+    h('p', { class: 'muted wiz-advanced-line' }, t('wiz.advancedQ'), ' ', h('a', { href: '#/processes/new', id: 'wiz-advanced' }, t('wiz.advancedLink')))
   );
 
   function touch() {
     s.touched = true;
+    persist(s);
   }
 
   // -------------------------------------------------------------------------
@@ -100,7 +187,10 @@ export function renderWizard(container) {
       const label = depLabel(d);
       if (d.on && !p.dependencies[d.type].some((x) => normalizeTag(x) === normalizeTag(label))) p.dependencies[d.type].push(label);
     }
-    if (s.dependsOn.length) p.dependsOn = [...s.dependsOn];
+    // a kept draft may name processes that are gone since
+    const ids = new Set(getState().processes.map((x) => x.id));
+    const deps = s.dependsOn.filter((id) => ids.has(id));
+    if (deps.length) p.dependsOn = deps;
     p.rpoHours = s.rpo === undefined ? null : s.rpo;
     // "Not sure" (also the default) is a deliberate answer: an info note, not an "RPO is not set" warning
     if (p.rpoHours === null) p.rpoUnsure = true;
@@ -132,6 +222,7 @@ export function renderWizard(container) {
 
   function go(step) {
     s.step = step;
+    persist(s);
     render(true);
   }
 
@@ -154,7 +245,8 @@ export function renderWizard(container) {
 
   function navRow() {
     const row = h('div', { class: 'button-row wiz-nav' });
-    if (s.step > 0) row.append(h('button', { type: 'button', class: 'btn', id: 'wiz-back', onclick: () => go(s.step - 1) }, t('wiz.back')));
+    // Back on step 1 leaves Quick add (the answers stay as a draft)
+    row.append(h('button', { type: 'button', class: 'btn', id: 'wiz-back', onclick: () => (s.step > 0 ? go(s.step - 1) : leave()) }, t('wiz.back')));
     if (s.step === 2) row.append(h('button', { type: 'button', class: 'btn', id: 'wiz-skip', onclick: () => go(3) }, t('wiz.skip')));
     if (s.step < 3) row.append(h('button', { type: 'button', class: 'btn btn-primary', id: 'wiz-next', onclick: next }, t('wiz.next')));
     else {
@@ -594,6 +686,7 @@ export function renderWizard(container) {
     const m = computeMetrics(p, settings());
     toastUndo(m.complete ? t('wiz.savedTier', { tier: m.tier, rtoHours: m.effectiveRto }) : t('wiz.savedIncomplete'), 'success');
     pending = null;
+    clearDraft(QUICK);
     if (then === 'another') {
       s = freshState();
       pending = s;
@@ -609,27 +702,8 @@ export function renderWizard(container) {
 
   render(false);
 
-  const onReplaced = () => {
-    pending = null;
-    s.touched = false;
-  };
-  window.addEventListener('bia:data-replaced', onReplaced);
-
   return {
-    // The answers survive a re-render, so a language switch needs no prompt.
-    keepsStateOnRerender: true,
-    isDirty: () => Boolean(pending && pending.touched),
-    async canLeave() {
-      if (!pending || !pending.touched) {
-        pending = null;
-        return true;
-      }
-      const ok = await confirmDialog(t('ed.discardTitle'), t('wiz.discardText'), { confirmLabel: t('ed.discardBtn'), danger: true });
-      if (ok) pending = null;
-      return ok;
-    },
-    destroy() {
-      window.removeEventListener('bia:data-replaced', onReplaced);
-    }
+    // the answers are kept in storage: nothing is lost by leaving or reloading
+    isDirty: () => false
   };
 }

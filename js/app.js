@@ -7,14 +7,15 @@ import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatu
 import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
 import { exportJson, downloadBackup, sampleActive, setSample, startOwnBia, resetSample, navigate, translateDemoIfUnchanged, showReturnBanner, countReturnChange, checkReturnAfterRestore } from './actions.js';
 import { renderHome } from './ui/home.js';
-import { nextStepBar } from './ui/nextstep.js';
+import { stepper, stepFooter } from './ui/stepper.js';
+import { renderReport } from './ui/report.js';
 import { stepNumber } from './workflow.js';
 import { CONTACTS } from './constants.js';
 import { buildDemoData, DEMO_ORG_NAMES, unchangedDemo } from './demo.js';
 import { todayISO } from './storage.js';
 import { replaceState, flushSave, getState } from './store.js';
 import { HERO_KEY } from './ui/dashboard.js';
-import { routerState, parseRoute, currentRoute } from './router.js';
+import { routerState, parseRoute, currentRoute, recordRoute } from './router.js';
 import { t, getLang, setLang, loadLang, applyDocumentLang, isRtl } from './i18n/index.js';
 import { renderDashboard } from './ui/dashboard.js';
 import { renderProcesses } from './ui/processes.js';
@@ -37,8 +38,6 @@ const NAV = [
   { hash: '#/about', key: 'about' }
 ];
 const DEFAULT_HASH = '#/home';
-// Pages that end with a "Next step" bar, and their workflow step id.
-const NEXT_STEP_PAGES = { organization: 'organization', processes: 'processes', dashboard: 'results' };
 
 const UI_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const AR_FONT = `"IBM Plex Sans Arabic", ${UI_FONT}`;
@@ -296,6 +295,7 @@ const VIEWS = {
   organization: renderOrganization,
   settings: renderSettings,
   about: renderAbout,
+  report: renderReport,
   notfound: (container) => {
     container.append(h('div', { class: 'page-header' }, h('h1', { tabindex: '-1', id: 'page-title' }, t('title.notfound'))), h('p', {}, h('a', { href: '#/home' }, t('notfound.link'))));
     return {};
@@ -303,17 +303,20 @@ const VIEWS = {
 };
 
 function renderRoute(route, { focus = true } = {}) {
-  if (current.view && current.view.destroy) current.view.destroy();
+  const leaving = Boolean(current.hash && current.hash !== routerState.hash);
+  if (current.view && current.view.destroy) current.view.destroy({ leaving });
   clear(main);
+  const steps = stepper(route.key);
+  if (steps) main.append(steps);
   const container = h('div', { class: 'view' });
   main.append(container);
   current.key = route.key;
   current.route = route;
+  current.hash = routerState.hash;
   current.view = VIEWS[route.key](container, route) || {};
-  if (NEXT_STEP_PAGES[route.key]) {
-    const bar = nextStepBar(NEXT_STEP_PAGES[route.key]);
-    if (bar) container.append(bar);
-  }
+  const footer = stepFooter(route.key);
+  main.classList.toggle('has-step-footer', Boolean(footer));
+  if (footer) container.append(footer);
   setActiveNav(route.key);
   document.title = `${t(`title.${route.key}`)} – ${t('app.name')}`;
   if (focus) {
@@ -323,16 +326,11 @@ function renderRoute(route, { focus = true } = {}) {
   }
 }
 
-async function onHashChange() {
+/** Leaving a page never asks: forms keep their unfinished input as a draft. */
+function onHashChange() {
   const hash = location.hash || DEFAULT_HASH;
-  if (current.view && current.view.canLeave && hash !== routerState.hash) {
-    const ok = await current.view.canLeave();
-    if (!ok) {
-      history.replaceState(null, '', routerState.hash);
-      return;
-    }
-  }
-  routerState.hash = location.hash || DEFAULT_HASH;
+  routerState.hash = hash;
+  recordRoute(hash);
   renderRoute(parseRoute(hash));
 }
 
@@ -362,11 +360,6 @@ window.addEventListener('bia:set-lang', (e) => {
 
 async function switchLanguage(code) {
   if (code === getLang()) return;
-  // An editor draft with errors cannot survive a re-render: ask first.
-  if (current.view && current.view.canLeave && !current.view.keepsStateOnRerender && current.view.isDirty && current.view.isDirty()) {
-    const ok = await current.view.canLeave();
-    if (!ok) return;
-  }
   setLang(code);
   translateDemoIfUnchanged(code);
   await ensureFont();
@@ -453,15 +446,10 @@ async function start() {
     },
     true
   );
-  window.addEventListener('beforeunload', (e) => {
-    if (current.view && current.view.isDirty && current.view.isDirty()) {
-      e.preventDefault();
-      e.returnValue = '';
-    }
-  });
 
 
   routerState.hash = location.hash || DEFAULT_HASH;
+  recordRoute(routerState.hash);
   renderRoute(parseRoute(routerState.hash), { focus: false });
   sampleBanner();
   showReturnBanner();
