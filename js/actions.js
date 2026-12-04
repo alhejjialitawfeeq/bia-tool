@@ -5,6 +5,7 @@ import { buildDemoData, unchangedDemo, DEMO_ORG_NAMES } from './demo.js';
 import { exportJSON, parseImportText, readFileText, todayISO, clearStorage, downloadBlob, exportFileName, readBackupText } from './storage.js';
 import { h, confirmDialog, messageDialog, openDialog, toast, menuButton, hideBanner } from './ui/components.js';
 import { t, tIssue, getLang, translator } from './i18n/index.js';
+import { loadFeature } from './safe-import.js';
 
 function hasData(state) {
   const o = state.organization;
@@ -135,12 +136,13 @@ export function exportReport() {
 /** "Print / Save as PDF": the HTML report in Arabic, through the browser's print dialog. */
 export async function printArabic() {
   try {
-    const { printReport } = await import('./print.js');
+    const { printReport } = await loadFeature(() => import('./print.js'));
     await printReport(getState(), 'ar');
     markExported();
   } catch (e) {
+    if (e && e.shown) return; // the friendly message was already shown
     console.error(e);
-    await messageDialog(t('act.printFailTitle'), t('act.pdfFailText', { error: e && e.message ? e.message : String(e) }));
+    await messageDialog(t('act.printFailTitle'), t('act.exportFailText'));
   }
 }
 
@@ -153,24 +155,26 @@ export function showSample() {
 /** Data ▾ → "Download sample PDF report": the English PDF of the logistics demo (your data is untouched). */
 export async function downloadSamplePdf() {
   try {
-    const { generatePdf } = await import('./pdf.js');
+    const { generatePdf } = await loadFeature(() => import('./pdf.js'));
     await generatePdf(buildDemoData(todayISO(), { demo: 'logistics', lang: 'en' }));
     toast(t('act.pdfDone'));
   } catch (e) {
+    if (e && e.shown) return; // the friendly message was already shown
     console.error(e);
-    await messageDialog(t('act.pdfFailTitle'), t('act.pdfFailText', { error: e && e.message ? e.message : String(e) }));
+    await messageDialog(t('act.pdfFailTitle'), t('act.exportFailText'));
   }
 }
 
 export async function exportPdf() {
   try {
-    const { generatePdf } = await import('./pdf.js');
+    const { generatePdf } = await loadFeature(() => import('./pdf.js'));
     await generatePdf(getState());
     markExported();
     toast(t('act.pdfDone'));
   } catch (e) {
+    if (e && e.shown) return; // the friendly message was already shown
     console.error(e);
-    await messageDialog(t('act.pdfFailTitle'), t('act.pdfFailText', { error: e && e.message ? e.message : String(e) }));
+    await messageDialog(t('act.pdfFailTitle'), t('act.exportFailText'));
   }
 }
 
@@ -189,13 +193,14 @@ export function downloadBackup() {
 /** Data ▾ → "Export to Excel (CSV)": UTF-8 with BOM, in the UI language. */
 export async function exportCsv() {
   try {
-    const { buildCsv } = await import('./csv.js');
+    const { buildCsv } = await loadFeature(() => import('./csv.js'));
     const state = getState();
     downloadBlob(new Blob([buildCsv(state, translator(getLang()))], { type: 'text/csv;charset=utf-8' }), exportFileName(state, 'bia', 'csv'));
     toast(t('act.csvDone'));
   } catch (e) {
+    if (e && e.shown) return; // the friendly message was already shown
     console.error(e);
-    await messageDialog(t('act.csvFailTitle'), t('act.pdfFailText', { error: e && e.message ? e.message : String(e) }));
+    await messageDialog(t('act.csvFailTitle'), t('act.exportFailText'));
   }
 }
 
