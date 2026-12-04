@@ -7,7 +7,6 @@ import { tierParams } from '../engine.js';
 import { t, fmtHours, getLang } from '../i18n/index.js';
 
 // Formulas read left to right, unless the text is Arabic (a formula explained in words).
-const f = (text) => h('code', { class: 'formula', dir: /[\u0600-\u06FF]/.test(text) ? 'rtl' : 'ltr' }, text);
 
 function term(termKey, defKey) {
   return h('li', {}, h('strong', {}, t(termKey)), ' ', t(defKey));
@@ -42,7 +41,6 @@ export function renderAbout(container) {
       h(
         'ol',
         {},
-        h('li', {}, h('strong', {}, t('about.peak')), ' ', f(t('about.peakFormula'))),
         h('li', {}, h('strong', {}, t('about.mtpd')), ' ', t('about.mtpdRule', { t: s.threshold, beyond: t('mtpd.beyond', { lastHours: last }) })),
         h('li', {}, h('strong', {}, t('about.rto')), ' ', t('about.rtoRule'), ' ', h('em', { id: 'about-rto-granularity' }, t('about.rtoGranularity'))),
         h('li', {}, h('strong', {}, t('about.rpo')), ' ', t('about.rpoRule')),

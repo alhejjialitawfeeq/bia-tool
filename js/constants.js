@@ -111,7 +111,7 @@ export const DEPENDENCY_TYPES = [
 ];
 export const DEPENDENCY_KEYS = DEPENDENCY_TYPES.map((d) => d.key);
 
-export const RTO_OVERRIDE_LABEL = 'Set RTO with a margin below MTPD that is enough for recovery';
+export const RTO_OVERRIDE_LABEL = 'Your RTO (hours, optional)';
 
 export const DISCLAIMER =
   'This tool is an educational and portfolio project. It supports, but does not replace, a professional Business Impact Analysis. Results depend entirely on user-entered ratings and organisation-defined criteria and must be validated by process owners and approved by top management. The methodology is informed by, but not certified against, ISO 22301, ISO/TS 22317 and the BCI Good Practice Guidelines; no standard text is reproduced. The demo organisation and its data are fictional. All data stays in your browser and is never sent to a server.';

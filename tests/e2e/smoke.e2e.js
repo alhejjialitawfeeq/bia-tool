@@ -509,6 +509,8 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
   // Round 6: the sample is "In review"; mark it approved to check the approval rules
   assert.equal(await page.inputValue('#ap-status'), 'review');
   await page.selectOption('#ap-status', 'approved');
+  // Round 7: the sample approval record has no name or date, so fill the name
+  await page.fill('#ap-approvedBy', 'Sample Approver');
   await page.fill('#ap-approverRole', '');
   await page.waitForSelector('#ap-approverRole-msg .field-error');
   await page.fill('#ap-approverRole', 'Chief Risk Officer');

@@ -50,7 +50,7 @@ test('English keeps the verbatim spec texts', () => {
 });
 
 test('Arabic explains abbreviations with the agreed terms', () => {
-  assert.ok(ar['about.mtpdTerm'].includes('الحد الأقصى للتعطل المقبول (MTPD)'));
+  assert.ok(ar['about.mtpdTerm'].includes('الحد الأقصى المقبول لفترة التعطل (MTPD)'));
   assert.ok(ar['about.rtoTerm'].includes('هدف وقت الاستعادة (RTO)'));
   assert.ok(ar['about.rpoTerm'].includes('هدف نقطة الاستعادة (RPO)'));
 });
@@ -62,7 +62,7 @@ test('translator formats hours and categories per language', () => {
   assert.equal(tEn.hours(720), '30d');
   assert.equal(tAr.hours(24), '24 س');
   assert.equal(tAr.hours(336), '2 أسبوع');
-  assert.equal(tEn('v.ratingDecrease', { category: 'legal', bucketHours: 72 }), 'Legal/Regulatory at 72h: Impacts should be non-decreasing; verify');
+  assert.equal(tEn('v.ratingDecrease', { category: 'legal', bucketHours: 72 }), 'Legal/Regulatory at 72h: Lower than the previous period; check this rating.');
   assert.ok(tAr('v.ratingDecrease', { category: 'legal', bucketHours: 72 }).startsWith('قانوني/تنظيمي عند 72 س'));
 });
 

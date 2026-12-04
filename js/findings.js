@@ -94,6 +94,23 @@ export function findingText(f, tr) {
  * Why a process got its priority, e.g. "Priority T1: Operational impact becomes Major
  * at 4h, so recover within 1h."
  */
+/**
+ * The categories that reach the level, as one phrase. Arabic merges categories
+ * with the same rating («يصبح الأثر كبيراً مالياً وتشغيلياً وعلى العملاء»);
+ * English lists each one ("Financial impact becomes Major and …").
+ */
+function whyCats(cats, ratings, b, tr) {
+  if (!tr.rtl) return joinList(cats.map((k) => tr('why.cat', { cat: tr(`why.c.${k}`), label: tr(`why.v.${ratings[k][b]}`) })), tr);
+  const groups = new Map();
+  for (const k of cats) {
+    const v = ratings[k][b];
+    if (!groups.has(v)) groups.set(v, []);
+    groups.get(v).push(tr(`why.adv.${k}`));
+  }
+  const parts = [...groups].map(([v, advs]) => `${tr(`why.v.${v}`)} ${advs.join(' و')}`);
+  return tr('why.grouped', { groups: parts.join('، و') });
+}
+
 export function tierExplanation(process, settings, tr) {
   const m = computeMetrics(process, settings);
   if (!m.complete) return null;
@@ -103,8 +120,7 @@ export function tierExplanation(process, settings, tr) {
   }
   const b = m.mtpdIndex;
   const cats = CATEGORY_KEYS.filter((k) => process.ratings[k][b] >= settings.threshold);
-  const parts = cats.map((k) => tr('why.cat', { cat: tr(`why.c.${k}`), label: tr(`why.v.${process.ratings[k][b]}`) }));
-  const base = tr('why.main', { tier: m.tier, cats: joinList(parts, tr), at: tr.hours(m.mtpdHours), rto: tr.hours(m.effectiveRto) });
+  const base = tr('why.main', { tier: m.tier, cats: whyCats(cats, process.ratings, b, tr), at: tr.hours(m.mtpdHours), rto: tr.hours(m.effectiveRto) });
   return m.rtoSource === 'O' ? `${base} ${tr('why.override', { rto: tr.hours(m.suggestedRto) })}` : base;
 }
 

@@ -258,7 +258,7 @@ test('D: sample is "In review"; Arabic validation wording, priority sentence and
   await go(page, '#/dashboard');
   await page.waitForSelector('.findings-list li');
   assert.equal((await stored(page)).organization.approval.status, 'review');
-  assert.match(await page.locator('.findings-list li').first().innerText(), /becomes intolerable by 4h \(target recovery 1h\)\./);
+  assert.match(await page.locator('.findings-list li').first().innerText(), /becomes unacceptable at 4h \(target recovery 1h\)\./);
   await page.click('.lang-btn[lang="ar"]');
   await page.waitForFunction(() => document.documentElement.lang === 'ar');
   const heads = await page.locator('.heatmap thead th').allInnerTexts();
