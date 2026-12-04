@@ -1026,3 +1026,64 @@ html[dir="rtl"] .step-eyebrow { text-transform: none; letter-spacing: 0; }
 .report-more .button-row { margin-top: 0.5rem; }
 .report-sample { margin-bottom: 0; }
 .row-actions { flex-wrap: nowrap; }
+
+/* ------------------------------------------------ Round 5: header (Help ▾) */
+.help-menu-btn {
+  min-height: var(--touch); background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.5);
+}
+.help-menu-btn:hover, .help-menu-btn[aria-expanded="true"] { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.help-menu-btn[data-current] { background: #fff; color: var(--c-primary); }
+.menu.menu-end { inset-inline-start: auto; inset-inline-end: 0; }
+.site-header .menu-wrap { display: none; }
+.nav-help-btn {
+  display: flex; align-items: center; width: 100%; min-height: var(--touch); padding: 0 0.75rem;
+  background: transparent; color: #fff; border: 0; border-radius: 6px; font: inherit; text-align: start; cursor: pointer;
+}
+.nav-help-btn:hover { background: rgba(255, 255, 255, 0.12); }
+@media (min-width: 1100px) {
+  .site-header .menu-wrap { display: inline-block; order: 5; }
+  .nav-phone-only { display: none !important; }
+}
+
+/* ---------- Round 5 / Part E: collapsed sections ---------- */
+.settings-section > summary,
+.ap-details > summary {
+  cursor: pointer;
+  min-height: var(--touch);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding-block: 0.25rem;
+}
+.settings-section > summary::marker,
+.ap-details > summary::marker { color: var(--c-muted); }
+.ap-details > summary h2 { display: inline; margin: 0; font-size: 1.1rem; }
+.set-sum-title { font-weight: 700; font-size: 1.05rem; }
+.set-sum-now { color: var(--c-muted); font-size: 0.92rem; }
+.settings-section[open] > summary,
+.ap-details[open] > summary { margin-bottom: 0.75rem; }
+.settings-note { margin-block: 0 1rem; }
+
+/* Processes table: 6 columns by default; "Show all columns" adds the rest. Cards: "More details". */
+.table-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.table-tools .muted { margin: 0; }
+.check-inline { display: inline-flex; align-items: center; gap: 0.4rem; min-height: var(--touch); cursor: pointer; font-weight: 600; }
+.check-inline input { inline-size: 1.15rem; block-size: 1.15rem; margin: 0; }
+.row-actions-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+@media (min-width: 1024px) {
+  .prioritized-table:not(.cols-all) .col-extra { display: none; }
+}
+@media (max-width: 1023px) {
+  .table-only { display: none; }
+  .prioritized-table tr:not(.show-more) .card-extra { display: none; }
+  .more-details { min-height: var(--touch); }
+}
+
+/* Results: "On this page" jump list */
+.jump-list { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; margin-block: -0.25rem 0.75rem; }
+.jump-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 0.25rem; }
+.jump-list li + li::before { content: "·"; color: var(--c-muted); margin-inline-end: 0.25rem; }
+.jump-label { color: var(--c-muted); font-size: 0.92rem; }
+.jump-list .link-btn { min-height: var(--touch); }
+@media (max-width: 767px) { .jump-list { display: none; } }

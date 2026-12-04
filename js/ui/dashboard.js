@@ -12,7 +12,7 @@ import { translator, getLang } from '../i18n/index.js';
 import { startTour } from './tour.js';
 import { doughnutChart, tierCounts, impactChart } from './charts.js';
 import { dependencySummaryView, watchOutsView } from './dependencies.js';
-import { addProcess, loadDemo } from '../actions.js';
+import { addProcess, loadDemo, sampleActive } from '../actions.js';
 import { stepHeader } from './stepper.js';
 
 let selectedProcessId = null;
@@ -166,7 +166,8 @@ export function renderDashboard(container) {
   // First visit: a short introduction card; afterwards one line (the full introduction is on Home).
   // On phones the one line is used straight away, so Key findings fit on the first screen.
   const phone = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
-  if (!heroHidden() && !phone) {
+  // In Try mode (the sample) the Try mode banner already explains: no introduction card.
+  if (!heroHidden() && !phone && !sampleActive()) {
     const hero = heroCard(() => {
       hero.replaceWith(introLine());
       document.getElementById('page-title')?.focus();
@@ -318,6 +319,47 @@ export function renderDashboard(container) {
       dependencySummaryView(state)
     )
   );
+
+  // Wide screens: a short "On this page" list to jump to the long sections.
+  if (!phone) {
+    const targets = [
+      ['d-find', 'dash.jumpFind'],
+      ['d-heat', 'dash.jumpHeat'],
+      ['d-deps', 'dash.jumpDeps']
+    ].filter(([id]) => container.querySelector(`#${id}`));
+    if (targets.length > 1) {
+      container.querySelector('.step-header')?.after(
+        h(
+          'nav',
+          { class: 'jump-list', 'aria-label': t('dash.jump') },
+          h('span', { class: 'jump-label', 'aria-hidden': 'true' }, t('dash.jump'), ':'),
+          h(
+            'ul',
+            {},
+            targets.map(([id, key]) =>
+              h(
+                'li',
+                {},
+                h('button', {
+                  type: 'button',
+                  class: 'link-btn',
+                  'data-jump': id,
+                  onclick: (e) => {
+                    e.preventDefault();
+                    const el = document.getElementById(id);
+                    if (!el) return;
+                    el.setAttribute('tabindex', '-1');
+                    el.scrollIntoView({ block: 'start' });
+                    el.focus({ preventScroll: true });
+                  }
+                }, t(key))
+              )
+            )
+          )
+        )
+      );
+    }
+  }
 
   return {
     destroy() {

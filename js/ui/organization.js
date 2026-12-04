@@ -7,6 +7,7 @@ import { todayISO, defaultApproval } from '../storage.js';
 import { h, clear, icon, toast } from './components.js';
 import { readDraft, writeDraft, clearDraft } from '../drafts.js';
 import { navigate } from '../router.js';
+import { unchangedDemo } from '../demo.js';
 import { t, tIssue } from '../i18n/index.js';
 import { stepHeader } from './stepper.js';
 
@@ -28,6 +29,7 @@ export function renderOrganization(container) {
   // fields once a save was blocked; nothing is flagged red on first load
   const touched = new Set();
   let showAll = false;
+  let apDetails = null;
   setDraftStatus(null);
 
   function changed(fieldKey = 'details') {
@@ -64,7 +66,7 @@ export function renderOrganization(container) {
     if (!sel) return;
     for (const opt of sel.options) opt.textContent = statusLabel(opt.value);
     sel.value = draft.approval.status;
-    changedNote.hidden = !(draft.approval.status === 'draft' && draft.approval.changedSince);
+    changedNote.hidden = !(draft.approval.status === 'draft' && draft.approval.changedSince && !unchangedDemo(getState()));
   }
 
   function refresh(v = validateOrganization(draft, todayISO())) {
@@ -75,6 +77,7 @@ export function renderOrganization(container) {
       const errs = touched.has(field) || showAll ? v.errors.filter((e) => e.field === field) : [];
       for (const e of errs) el.append(h('p', { class: 'field-error' }, icon('error'), tIssue(e)));
       if (field !== 'approval.nextReviewDate') for (const w of v.warnings.filter((x) => x.field === field)) el.append(h('p', { class: 'field-warning' }, icon('warning'), tIssue(w)));
+      if (errs.length && field.startsWith('approval.') && draft.approval.status !== 'draft' && apDetails) apDetails.open = true;
       if (errs.length) inputs[field].setAttribute('aria-invalid', 'true');
       else inputs[field].removeAttribute('aria-invalid');
     }
@@ -190,10 +193,10 @@ export function renderOrganization(container) {
         field('scope', t('org.scope'), { multiline: true, hint: t('org.scopeHint') })
       )
     ),
-    h(
-      'section',
-      { class: 'card', 'aria-labelledby': 'ap-h' },
-      h('h2', { id: 'ap-h' }, t('ap.title')),
+    (apDetails = h(
+      'details',
+      { class: 'card ap-details', id: 'ap-details' },
+      h('summary', {}, h('h2', { id: 'ap-h' }, t('ap.summary'))),
       h('p', { class: 'muted' }, t('ap.intro')),
       h(
         'form',
@@ -206,7 +209,7 @@ export function renderOrganization(container) {
         apField('approvalDate', t('ap.approvalDate'), { type: 'date' }),
         apField('nextReviewDate', t('ap.nextReview'), { type: 'date', hint: t('ap.nextReviewHint'), describedBy: 'ap-review-msg', extra: reviewMsg })
       )
-    )
+    ))
   );
   syncStatus();
   refresh();

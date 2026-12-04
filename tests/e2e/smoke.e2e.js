@@ -275,6 +275,9 @@ test('first visit with an Arabic browser starts in Arabic; the tour can switch l
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   await page.goto(base);
+  await page.waitForSelector('#tour-chip');
+  assert.equal(await page.locator('dialog.tour[open]').count(), 0, 'Round 5: the tour never opens by itself');
+  await page.click('#tour-chip .tour-chip-btn');
   await page.waitForSelector('dialog.tour[open]');
   assert.equal(await page.evaluate(() => document.documentElement.lang), 'ar');
   await page.click('dialog.tour .tour-lang-btn[lang="en"]');
@@ -295,9 +298,10 @@ test('Home is the landing page: hero, stepper from the data, numbered nav and Ne
     await page.goto(base);
     await page.waitForSelector('.home-steps .step');
     assert.match(await page.locator('#page-title').innerText(), lang === 'en' ? /^Business Impact Analysis Tool$/ : /^أداة تحليل أثر الأعمال$/);
-    assert.equal(await page.locator('.nav-list a').first().getAttribute('data-key'), 'home');
-    const nums = await page.locator('.nav-list .nav-num').allInnerTexts();
-    assert.deepEqual(nums, ['1', '2', '3'], 'Western digits in both languages (Round 4 B8)');
+    // Round 5: the header lists the steps only (Home is the brand link)
+    assert.equal(await page.locator('.nav-list a').first().getAttribute('data-key'), 'organization');
+    const nums = (await page.locator('.nav-list .nav-num').allTextContents()).map((x) => x.trim());
+    assert.deepEqual(nums, ['1', '2', '3', '4'], 'Western digits in both languages (Round 4 B8)');
     assert.match(await page.locator('.nav-list a[data-key="dashboard"]').innerText(), lang === 'en' ? /Results/ : /النتائج/);
     // The sample is complete, so steps 1-3 are done and Export is next
     assert.equal(await page.locator('.home-steps .step.done').count(), 3);
@@ -320,7 +324,7 @@ test('Home is the landing page: hero, stepper from the data, numbered nav and Ne
   }
 });
 
-test('tour: auto-starts on desktop from Home and spotlights each step (English and Arabic)', async () => {
+test('tour: the chip starts it on desktop; it spotlights each step (English and Arabic)', async () => {
   for (const lang of ['en', 'ar']) {
     const { ctx, page, problems } = await freshPage();
     await page.addInitScript((l) => {
@@ -331,16 +335,20 @@ test('tour: auto-starts on desktop from Home and spotlights each step (English a
       }
     }, lang);
     await page.goto(base);
+    await page.waitForSelector('#tour-chip');
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('dialog.tour').count(), 0, 'no auto-start (Round 5)');
+    await page.click('#tour-chip .tour-chip-btn');
     await page.waitForSelector('dialog.tour[open][data-step="welcome"]');
     assert.ok(await page.locator('dialog.tour .tour-contacts').isVisible(), 'author links in step 1');
     const seen = [];
-    for (const id of ['welcome', 'why', 'findings', 'heat', 'start']) {
+    for (const id of ['welcome', 'steps', 'why', 'findings', 'undo', 'report', 'start']) {
       await page.waitForSelector(`dialog.tour[open][data-step="${id}"]`);
       await page.waitForFunction(() => !document.querySelector('dialog.tour .tour-hole').hidden);
       seen.push(await page.evaluate(() => location.hash.replace(/\/[0-9a-f-]{36}$/, '/:id')));
       await page.click('dialog.tour .tour-next');
     }
-    assert.deepEqual(seen, ['#/home', '#/processes/:id', '#/dashboard', '#/dashboard', '#/home']);
+    assert.deepEqual(seen, ['#/home', '#/organization', '#/processes/:id', '#/dashboard', '#/dashboard', '#/report', '#/home']);
     await page.waitForFunction(() => !document.querySelector('dialog.tour'));
     assert.equal(await page.evaluate(() => localStorage.getItem('bia-tool-tour-seen')), '1');
     assert.deepEqual(problems, []);
@@ -457,8 +465,8 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
   await page.waitForSelector('.findings-list li');
   // Round 5: the demos are under Advanced settings → Your data
   await page.goto(`${base}#/settings`);
-  await page.click('main .menu-wrap > button >> nth=0');
-  await page.click('.menu-item:has-text("Load demo: Retail bank")');
+  await page.click('#s-data-sec > summary');
+  await page.click('#set-demo-bank');
   assert.equal(await page.locator('dialog[open]').count(), 0, 'Round 5: no question');
   await page.waitForFunction(() => /Card payments \(mada\) authorisation/.test(document.querySelector('.findings-list')?.textContent || ''));
   const findings = await page.locator('.findings-list').innerText();
@@ -475,7 +483,10 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
 
   // Approved needs name/role/date; a data change makes it a draft with a banner
   await page.goto(`${base}#/organization`);
-  await page.waitForSelector('#ap-status');
+  await page.waitForSelector('#ap-status', { state: 'attached' });
+  // Round 5: the approval fields are folded away until opened
+  assert.equal(await page.evaluate(() => document.getElementById('ap-details').open), false);
+  await page.click('#ap-details > summary');
   await page.fill('#ap-approverRole', '');
   await page.waitForSelector('#ap-approverRole-msg .field-error');
   await page.fill('#ap-approverRole', 'Chief Risk Officer');
@@ -488,6 +499,7 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
 
   // Tier thresholds: T1 up to 1h makes the 4h processes Tier 2
   await page.goto(`${base}#/settings`);
+  await page.evaluate(() => { document.getElementById('s-tiers-sec').open = true; });
   await page.fill('#tier-1', '1');
   await page.fill('#tier-2', '0.5');
   await page.waitForSelector('#tier-msgs .field-error');
@@ -497,6 +509,7 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
   await page.waitForSelector('.kpi .kpi-value');
   assert.equal((await page.locator('.kpi .kpi-value').allInnerTexts()).join(','), '6,6,0,1,3,2,0');
   await page.goto(`${base}#/settings`);
+  await page.evaluate(() => { document.getElementById('s-tiers-sec').open = true; });
   await page.click('#tier-restore');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('bia-tool-v1') || '{}').settings?.tierThresholds?.join() === '4,24,168');
   assert.deepEqual(problems, []);
@@ -507,7 +520,8 @@ test('Round 3 / Part D: sample PDF from Data ▾, one-line footer, intro collaps
   const { ctx, page, problems } = await freshPage();
   await page.goto(`${base}#/dashboard`);
   await page.waitForSelector('.findings-list li');
-  assert.equal(await page.locator('.card.hero').count(), 1, 'introduction card on the first visit');
+  // Round 5: no introduction card in Try mode (the Try mode banner explains), one line instead
+  assert.equal(await page.locator('.card.hero').count(), 0, 'no introduction card in Try mode');
   await page.goto(`${base}#/settings`);
   await page.goto(`${base}#/dashboard`);
   await page.waitForSelector('.intro-line');
@@ -598,7 +612,7 @@ test('Round 3 / Part E: Quick add with every template; switching template and Ba
 test('basic accessibility check (axe-core, offline): no serious or critical violations on the main pages, English and Arabic', async () => {
   const axeSource = await readFile(join(root, 'node_modules/axe-core/axe.min.js'), 'utf8');
   const { ctx, page } = await freshPage({ bypassCSP: true }); // axe is injected inline, which the app's CSP rightly blocks
-  const routes = ['#/home', '#/dashboard', '#/processes', '#/processes/quick', '#/dependencies', '#/organization', '#/settings', '#/about'];
+  const routes = ['#/home', '#/dashboard', '#/processes', '#/processes/quick', '#/dependencies', '#/organization', '#/settings', '#/about', '#/report'];
   const found = [];
   for (const lang of ['en', 'ar']) {
     await page.goto(`${base}#/home`);
@@ -679,7 +693,7 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   await page.click('.lang-btn[lang="ar"]');
   await page.waitForFunction(() => document.documentElement.lang === 'ar');
   // B8: Western digits in the numbered nav
-  assert.deepEqual(await page.locator('.nav-num').allInnerTexts(), ['1', '2', '3']);
+  assert.deepEqual((await page.locator('.nav-num').allTextContents()).map((x) => x.trim()), ['1', '2', '3', '4']);
   // Round 5: delete asks nothing; the toast's Undo follows the language
   await page.goto(`${base}#/processes`);
   await page.click('.row-more >> nth=0');
@@ -733,7 +747,7 @@ test('Round 4 / Part C: depends-on, owner validation, IT RPO, CSV export, financ
   assert.ok((await page.locator('.dep-table th').allInnerTexts()).includes('Required data recovery point'));
   // C4 / C6
   await page.goto(`${base}#/settings`);
-  assert.match(await page.locator('#fin-scale-hint').innerText(), /Set these to your organisation's size/);
+  assert.match(await page.locator('#fin-scale-hint').textContent(), /Set these to your organisation's size/);
   await page.goto(`${base}#/about`);
   assert.match(await page.locator('#about-rto-granularity').innerText(), /Suggested RTO is the previous time step/);
   // C1 in Quick add step 3

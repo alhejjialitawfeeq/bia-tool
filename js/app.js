@@ -4,7 +4,7 @@
 import { normalizeDigits } from './i18n/format.js';
 import { setUnsavedCheck } from './safe-import.js';
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus, isSaveBlocked } from './store.js';
-import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
+import { h, clear, icon, showBanner, hideBanner, contactLinks, menuButton } from './ui/components.js';
 import { exportJson, downloadBackup, sampleActive, setSample, startOwnBia, resetSample, navigate, translateDemoIfUnchanged, showReturnBanner, countReturnChange, checkReturnAfterRestore } from './actions.js';
 import { renderHome } from './ui/home.js';
 import { stepper, stepFooter } from './ui/stepper.js';
@@ -27,15 +27,13 @@ import { renderAbout } from './ui/about.js';
 import { startTour, maybeAutoStartTour, refreshTourChip } from './ui/tour.js';
 import { undoButton, onUndoKey } from './ui/undo.js';
 
-// Home first, then the workflow in order (numbered), then the reference pages.
+// The header: three step links (the Report step is reached through the stepper
+// and the step footer). Phones: the menu lists the four steps, then the Help items.
 const NAV = [
-  { hash: '#/home', key: 'home' },
   { hash: '#/organization', key: 'organization', step: 1 },
   { hash: '#/processes', key: 'processes', step: 2 },
   { hash: '#/dashboard', key: 'dashboard', step: 3 },
-  { sep: true },
-  { hash: '#/settings', key: 'settings' },
-  { hash: '#/about', key: 'about' }
+  { hash: '#/report', key: 'report', step: 4, phoneOnly: true }
 ];
 const DEFAULT_HASH = '#/home';
 
@@ -53,6 +51,12 @@ function closeNav() {
   if (!navToggle) return;
   navToggle.setAttribute('aria-expanded', 'false');
   navList.classList.remove('open');
+  document.removeEventListener('click', outsideNav, true);
+}
+
+/** A tap outside the open phone menu closes it. */
+function outsideNav(e) {
+  if (navList && !navList.contains(e.target) && !navToggle.contains(e.target)) closeNav();
 }
 
 function renderStatus(st) {
@@ -87,26 +91,45 @@ function langSwitch() {
   );
 }
 
+/** "Show introduction": the introduction lives on Home. */
+function showIntro() {
+  try {
+    window.localStorage.removeItem(HERO_KEY);
+  } catch (e) {
+    /* ignore */
+  }
+  if (current.key === 'home') document.getElementById('page-title')?.focus();
+  else navigate('#/home');
+}
+
+/** Help ▾: tour, methodology, advanced settings, introduction. */
+function helpItems() {
+  return [
+    { label: t('help.tour'), action: 'help-tour', onClick: () => startTour() },
+    { label: t('help.method'), action: 'help-method', onClick: () => navigate('#/about') },
+    { label: t('help.settings'), action: 'help-settings', onClick: () => navigate('#/settings') },
+    { label: t('hero.show'), action: 'help-intro', onClick: showIntro }
+  ];
+}
+
 function buildShell() {
-  navToggle = h('button', { type: 'button', class: 'nav-toggle', 'aria-expanded': 'false', 'aria-controls': 'nav-list' }, icon('menu'), h('span', {}, t('nav.menu')));
+  navToggle = h('button', { type: 'button', class: 'nav-toggle', 'aria-expanded': 'false', 'aria-controls': 'nav-list', 'aria-label': t('nav.menu') }, icon('menu'), h('span', { 'aria-hidden': 'true' }, t('nav.menu')));
   navList = h(
     'ul',
     { id: 'nav-list', class: 'nav-list' },
     NAV.map((n) =>
-      n.sep
-        ? h('li', { class: 'nav-sep', 'aria-hidden': 'true' })
-        : h('li', {}, h('a', { href: n.hash, 'data-key': n.key }, n.step ? h('span', { class: 'nav-num', 'aria-hidden': 'true' }, stepNumber(n.step, getLang())) : null, n.step ? h('span', { class: 'visually-hidden' }, `${n.step}. `) : null, t(`nav.${n.key}`)))
+      h('li', { class: n.phoneOnly ? 'nav-phone-only' : null }, h('a', { href: n.hash, 'data-key': n.key }, h('span', { class: 'nav-num', 'aria-hidden': 'true' }, stepNumber(n.step, getLang())), h('span', { class: 'visually-hidden' }, `${n.step}. `), t(`nav.${n.key}`)))
     ),
-    h(
-      'li',
-      { class: 'nav-tour' },
-      h('button', { type: 'button', class: 'nav-tour-btn', title: t('tour.open'), onclick: () => { closeNav(); startTour(); } }, t('tour.button'))
+    h('li', { class: 'nav-sep nav-phone-only', 'aria-hidden': 'true' }),
+    helpItems().map((it) =>
+      h('li', { class: 'nav-phone-only' }, h('button', { type: 'button', class: 'nav-help-btn', 'data-action': it.action, onclick: () => { closeNav(); it.onClick(); } }, it.label))
     )
   );
   navToggle.addEventListener('click', () => {
     const open = navToggle.getAttribute('aria-expanded') !== 'true';
     navToggle.setAttribute('aria-expanded', String(open));
     navList.classList.toggle('open', open);
+    if (open) setTimeout(() => document.addEventListener('click', outsideNav, true), 0);
   });
   navList.addEventListener('click', (e) => {
     if (e.target.closest('a')) closeNav();
@@ -133,26 +156,7 @@ function buildShell() {
         statusEl,
         undoButton(),
         langSwitch(),
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'help-btn',
-            'aria-label': t('hero.show'),
-            title: t('hero.show'),
-            onclick: () => {
-              try {
-                window.localStorage.removeItem(HERO_KEY);
-              } catch (e) {
-                /* ignore */
-              }
-              // The introduction lives on Home.
-              if (current.key === 'home') document.getElementById('page-title')?.focus();
-              else navigate('#/home');
-            }
-          },
-          '?'
-        ),
+        menuButton(t('help.menu'), helpItems(), { cls: 'help-menu-btn', menuCls: 'menu-end' }),
         navToggle,
         h('nav', { 'aria-label': t('nav.label'), class: 'site-nav' }, navList)
       )
@@ -249,7 +253,7 @@ let approvalBannerDismissed = null;
 /** "Changed since approval": shown while an approved BIA that was changed is a draft. */
 function approvalBanner() {
   const ap = getState().organization.approval || {};
-  if (ap.status !== 'draft' || !ap.changedSince || approvalBannerDismissed === ap.changedSince) {
+  if (ap.status !== 'draft' || !ap.changedSince || approvalBannerDismissed === ap.changedSince || unchangedDemo(getState())) {
     hideBanner('approval');
     return;
   }
@@ -280,6 +284,8 @@ function storageBanner() {
 
 function setActiveNav(key) {
   const navKey = key === 'editor' || key === 'wizard' ? 'processes' : key;
+  // the header's Help ▾ shows which help page is open
+  document.querySelector('.help-menu-btn')?.toggleAttribute('data-current', key === 'settings' || key === 'about');
   for (const a of navList.querySelectorAll('a')) {
     if (a.dataset.key === navKey) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');

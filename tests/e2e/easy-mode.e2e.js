@@ -1,14 +1,15 @@
 // Round 5 "easy mode": undo everywhere, one-click back, try mode, clear steps.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { env, freshPage, stored } from './harness.mjs';
+import { env, freshPage, stored, PHONE } from './harness.mjs';
 
 const go = (page, hash) => page.goto(`${env.base}${hash}`);
 
 test('A: header Undo reverses a Settings change; nothing to undo disables it', async () => {
   const { ctx, page, problems } = await freshPage();
   await go(page, '#/settings');
-  await page.waitForSelector('#t-4');
+  await page.waitForSelector('#s-t-sec');
+  await page.click('#s-t-sec > summary');
   assert.ok(await page.locator('#undo-btn').isDisabled(), 'fresh visit: nothing to undo');
   await page.check('#t-3');
   await page.waitForFunction(() => !document.getElementById('undo-btn').disabled);
@@ -170,9 +171,10 @@ test('B: own work -> Load sample -> "Back to my work" restores it exactly; the H
 test('B: Erase all data asks once, then "Restore it"; a valid backup file opens at once, then "Restore earlier data"', async () => {
   const { ctx, page, problems } = await freshPage();
   await go(page, '#/settings');
-  await page.waitForSelector('#t-4');
+  await page.waitForSelector('#s-data-sec');
   const sample = await stored(page);
-  await page.click('main button:has-text("Reset all data"), main button:has-text("Erase all data")');
+  await page.click('#s-data-sec > summary');
+  await page.click('#set-erase');
   await page.waitForSelector('dialog[open]');
   assert.equal(await page.locator('dialog[open] input').count(), 0, 'no "type RESET" step');
   await page.click('dialog[open] .btn-danger');
@@ -190,9 +192,9 @@ test('B: Erase all data asks once, then "Restore it"; a valid backup file opens 
   file.processes = [];
   file.resources = {};
   await go(page, '#/settings');
-  await page.waitForSelector('#t-4');
-  await page.click('main .menu-wrap > button');
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.menu-item:has-text("Import JSON"), .menu-item:has-text("Open a backup file")')]);
+  await page.waitForSelector('#s-data-sec');
+  await page.evaluate(() => { document.getElementById('s-data-sec').open = true; });
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#set-import')]);
   await chooser.setFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
   await page.waitForSelector('#banner-return');
   assert.equal(await page.locator('dialog[open]').count(), 0);
@@ -203,9 +205,9 @@ test('B: Erase all data asks once, then "Restore it"; a valid backup file opens 
   assert.deepEqual(await stored(page), sample);
   // an invalid file still gets its error dialog
   await go(page, '#/settings');
-  await page.waitForSelector('#t-4');
-  await page.click('main .menu-wrap > button');
-  const [bad] = await Promise.all([page.waitForEvent('filechooser'), page.click('.menu-item:has-text("Import JSON"), .menu-item:has-text("Open a backup file")')]);
+  await page.waitForSelector('#s-data-sec');
+  await page.evaluate(() => { document.getElementById('s-data-sec').open = true; });
+  const [bad] = await Promise.all([page.waitForEvent('filechooser'), page.click('#set-import')]);
   await bad.setFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{nope') });
   await page.waitForSelector('dialog[open]');
   await page.click('dialog[open] .btn-primary');
@@ -418,6 +420,104 @@ test('D: an editor draft with errors is kept when leaving and shown again on ret
   await page.click('#ed-discard-draft');
   await page.waitForFunction(() => document.getElementById('f-name')?.value !== '');
   assert.equal(await page.locator('#ed-draft-note').count(), 0);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+// ------------------------------------------------------------------ Part E
+
+test('E: the header holds at most 9 controls at 1366 px; Help holds the tour, methodology, settings and introduction', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/dashboard');
+  await page.waitForSelector('.findings-list li');
+  const n = await page.evaluate(() =>
+    [...document.querySelectorAll('.site-header a, .site-header button, .site-header select, .site-header input')].filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden').length
+  );
+  assert.ok(n <= 9, `${n} interactive elements in the header`);
+  await page.click('.help-menu-btn');
+  const items = await page.locator('.site-header .menu:not([hidden]) [role="menuitem"], .site-header .menu:not([hidden]) button').allInnerTexts();
+  assert.deepEqual(items.map((s) => s.trim()), ['Take the 1-minute tour', 'How BIA works (Methodology)', 'Advanced settings', 'Show introduction']);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('E: Advanced settings sections are collapsed on load; Your data holds backup and erase', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/settings');
+  await page.waitForSelector('.settings-section');
+  assert.equal(await page.locator('#page-title').innerText(), 'Advanced settings');
+  const open = await page.evaluate(() => [...document.querySelectorAll('details.settings-section')].map((d) => d.open));
+  assert.ok(open.length >= 4);
+  assert.ok(open.every((o) => !o), 'all sections collapsed');
+  await page.click('#s-data-sec > summary');
+  for (const id of ['#set-export', '#set-import', '#set-erase']) assert.ok(await page.locator(id).isVisible(), id);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('E: the approval section is collapsed on the sample and shows no "changed since approval" warning', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/organization');
+  await page.waitForSelector('#ap-details');
+  assert.equal(await page.evaluate(() => document.getElementById('ap-details').open), false);
+  assert.match(await page.locator('#ap-details > summary').innerText(), /Approval and version \(optional/);
+  assert.equal(await page.locator('#banner-approval').count(), 0);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('E: the process table shows 6 columns; "Show all columns" adds the rest and is remembered', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/processes');
+  await page.waitForSelector('.prioritized-table');
+  const visibleHeads = () => page.evaluate(() => [...document.querySelectorAll('.prioritized-table thead th')].filter((th) => th.getClientRects().length).length);
+  assert.equal(await visibleHeads(), 6);
+  await page.check('#toggle-cols');
+  assert.equal(await visibleHeads(), 11);
+  await page.reload();
+  await page.waitForSelector('.prioritized-table');
+  assert.equal(await visibleHeads(), 11, 'remembered after a reload');
+  assert.ok(await page.isChecked('#toggle-cols'));
+  await page.uncheck('#toggle-cols');
+  assert.equal(await visibleHeads(), 6);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('E: phone cards show the essentials; "More details" reveals the rest', async () => {
+  const { ctx, page, problems } = await freshPage(PHONE);
+  await go(page, '#/processes');
+  await page.waitForSelector('.prioritized-table tbody tr');
+  const row = page.locator('.prioritized-table tbody tr').first();
+  const shown = () => row.evaluate((tr) => [...tr.querySelectorAll('td')].filter((td) => td.getClientRects().length).length);
+  assert.equal(await shown(), 5, 'name, priority, MTPD, RTO and the actions');
+  await row.locator('.more-details').click();
+  assert.equal(await row.locator('.more-details').getAttribute('aria-expanded'), 'true');
+  assert.equal(await shown(), 11);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('E: no tour opens by itself at 1366 px; a chip offers it; Results has a jump list and no intro card in Try mode', async () => {
+  const { ctx, page, problems } = await freshPage({}, { tourSeen: false });
+  await page.goto(env.base);
+  await page.waitForSelector('#page-title');
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator('dialog.tour[open]').count(), 0, 'no tour modal');
+  assert.ok(await page.locator('#tour-chip').isVisible());
+  await go(page, '#/dashboard');
+  await page.waitForSelector('.findings-list li');
+  assert.equal(await page.locator('.card.hero').count(), 0, 'no introduction card in Try mode');
+  assert.deepEqual(await page.locator('.jump-list button').allInnerTexts(), ['Findings', 'Heat map', 'Dependencies']);
+  await page.click('.jump-list button[data-jump="d-heat"]');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'd-heat');
+  // the chip starts the tour; it begins on Home and its second step points at the step bar
+  await page.click('#tour-chip .tour-chip-btn');
+  await page.waitForSelector('dialog.tour[open]');
+  await page.click('.tour-next');
+  await page.waitForFunction(() => document.querySelector('dialog.tour')?.getAttribute('data-step') === 'steps');
+  await page.keyboard.press('Escape');
   assert.deepEqual(problems, []);
   await ctx.close();
 });

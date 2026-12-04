@@ -71,17 +71,36 @@ async function deleteFromList(id) {
 // Module-level UI state so sorting and filters survive re-renders.
 const ui = { sortKey: 'rank', sortDir: 'ascending', dept: '', tier: '', filtersOpen: null };
 
+// "Show all columns" (wide screens) is remembered in this browser.
+export const COLS_KEY = 'bia-tool-cols';
+function allColumns() {
+  try {
+    return localStorage.getItem(COLS_KEY) === 'all';
+  } catch (e) {
+    return false;
+  }
+}
+function setAllColumns(on) {
+  try {
+    if (on) localStorage.setItem(COLS_KEY, 'all');
+    else localStorage.removeItem(COLS_KEY);
+  } catch (e) {
+    /* storage unavailable: the choice lasts for this page only */
+  }
+}
+const extraCls = (key) => (COLUMNS.find((c) => c.key === key)?.extra ? 'col-extra' : '');
+
 const COLUMNS = [
   { key: 'rank', label: 'col.rank', value: (e) => e.rank },
   { key: 'name', label: 'col.process', value: (e) => e.process.name, text: true },
-  { key: 'department', label: 'col.department', value: (e) => e.process.department, text: true },
-  { key: 'owner', label: 'col.owner', value: (e) => e.process.owner, text: true },
+  { key: 'department', label: 'col.department', value: (e) => e.process.department, text: true, extra: true },
+  { key: 'owner', label: 'col.owner', value: (e) => e.process.owner, text: true, extra: true },
+  { key: 'tier', label: 'col.tier', value: (e) => e.metrics.tier },
   { key: 'mtpd', label: 'col.mtpd', title: 'col.mtpdTitle', value: (e) => e.metrics.mtpdHours },
   { key: 'rto', label: 'col.rto', title: 'col.rtoTitle', value: (e) => e.metrics.effectiveRto },
-  { key: 'rpo', label: 'col.rpo', title: 'col.rpoTitle', value: (e) => (e.process.rpoHours === null ? null : e.process.rpoHours) },
-  { key: 'tier', label: 'col.tier', value: (e) => e.metrics.tier },
-  { key: 'peak', label: 'col.peak', title: 'col.peakTitle', value: (e) => e.metrics.peakAtMtpd },
-  { key: 'cumulative', label: 'col.cumulative', value: (e) => e.metrics.cumulative }
+  { key: 'rpo', label: 'col.rpo', title: 'col.rpoTitle', value: (e) => (e.process.rpoHours === null ? null : e.process.rpoHours), extra: true },
+  { key: 'peak', label: 'col.peak', title: 'col.peakTitle', value: (e) => e.metrics.peakAtMtpd, extra: true },
+  { key: 'cumulative', label: 'col.cumulative', value: (e) => e.metrics.cumulative, extra: true }
 ];
 
 function sortEntries(entries) {
@@ -147,7 +166,7 @@ function prioritizedTable(entries, state) {
         const active = ui.sortKey === c.key;
         return h(
           'th',
-          { scope: 'col', 'aria-sort': active ? ui.sortDir : 'none', title: c.title ? t(c.title) : null },
+          { scope: 'col', class: c.extra ? 'col-extra' : null, 'aria-sort': active ? ui.sortDir : 'none', title: c.title ? t(c.title) : null },
           h(
             'button',
             {
@@ -174,28 +193,43 @@ function prioritizedTable(entries, state) {
   const tbody = h(
     'tbody',
     {},
-    sortEntries(entries).map((e) =>
-      h(
+    sortEntries(entries).map((e) => {
+      const more = h(
+        'button',
+        {
+          type: 'button',
+          class: 'link-btn more-details cards-only',
+          'aria-expanded': 'false',
+          onclick: (ev) => {
+            const btn = ev.currentTarget;
+            const open = btn.closest('tr').classList.toggle('show-more');
+            btn.setAttribute('aria-expanded', String(open));
+            btn.textContent = t(open ? 'proc.lessDetails' : 'proc.moreDetails');
+          }
+        },
+        t('proc.moreDetails')
+      );
+      return h(
         'tr',
         {},
-        h('td', { 'data-label': t('col.rank'), class: 'num rank-cell' }, String(e.rank)),
+        h('td', { 'data-label': t('col.rank'), class: 'num rank-cell card-extra' }, String(e.rank)),
         h('td', { 'data-label': t('col.process'), class: 'card-title' }, nameCell(e.process, state)),
-        h('td', { 'data-label': t('col.department'), dir: 'auto' }, e.process.department),
-        h('td', { 'data-label': t('col.owner'), dir: 'auto' }, e.process.owner),
+        h('td', { 'data-label': t('col.department'), dir: 'auto', class: `${extraCls('department')} card-extra` }, e.process.department),
+        h('td', { 'data-label': t('col.owner'), dir: 'auto', class: `${extraCls('owner')} card-extra` }, e.process.owner),
+        h('td', { 'data-label': t('col.tier') }, tierBadge(e.metrics.tier)),
         h('td', { 'data-label': t('col.mtpd') }, tMtpd(e.metrics, buckets)),
         h('td', { 'data-label': t('col.rto') }, rtoCell(e.metrics)),
-        h('td', { 'data-label': t('col.rpo') }, e.process.rpoHours === null ? '–' : fmtHours(e.process.rpoHours)),
-        h('td', { 'data-label': t('col.tier') }, tierBadge(e.metrics.tier)),
-        h('td', { 'data-label': t('col.peak'), class: 'num' }, String(e.metrics.peakAtMtpd)),
-        h('td', { 'data-label': t('col.cumulative'), class: 'num' }, String(e.metrics.cumulative)),
-        h('td', { 'data-label': t('col.actions') }, rowActions(e.process))
-      )
-    )
+        h('td', { 'data-label': t('col.rpo'), class: `${extraCls('rpo')} card-extra` }, e.process.rpoHours === null ? '–' : fmtHours(e.process.rpoHours)),
+        h('td', { 'data-label': t('col.peak'), class: `num ${extraCls('peak')} card-extra` }, String(e.metrics.peakAtMtpd)),
+        h('td', { 'data-label': t('col.cumulative'), class: `num ${extraCls('cumulative')} card-extra` }, String(e.metrics.cumulative)),
+        h('td', { 'data-label': t('col.actions'), class: 'actions-cell' }, h('div', { class: 'row-actions-wrap' }, more, rowActions(e.process)))
+      );
+    })
   );
   return h(
     'div',
     { class: 'table-wrap' },
-    h('table', { class: 'data-table responsive-table prioritized-table' }, h('caption', { class: 'visually-hidden' }, t('proc.caption')), thead, tbody)
+    h('table', { class: `data-table responsive-table prioritized-table${allColumns() ? ' cols-all' : ''}` }, h('caption', { class: 'visually-hidden' }, t('proc.caption')), thead, tbody)
   );
 }
 
@@ -336,7 +370,26 @@ export function renderProcesses(container) {
       rankedSection.append(emptyState({ title: t('proc.rateToSee'), text: t('proc.rateToSeeText') }));
     } else {
       rankedSection.append(
-        h('p', { class: 'muted' }, t('proc.shown', { shown: shownRanked.length, total: ranked.length })),
+        h(
+          'div',
+          { class: 'table-tools' },
+          h('p', { class: 'muted' }, t('proc.shown', { shown: shownRanked.length, total: ranked.length })),
+          h(
+            'label',
+            { class: 'check-inline table-only' },
+            h('input', {
+              type: 'checkbox',
+              id: 'toggle-cols',
+              checked: allColumns() || null,
+              onchange: (ev) => {
+                setAllColumns(ev.currentTarget.checked);
+                container.querySelector('.prioritized-table')?.classList.toggle('cols-all', ev.currentTarget.checked);
+              }
+            }),
+            ' ',
+            t('proc.allCols')
+          )
+        ),
         shownRanked.length ? prioritizedTable(shownRanked, state) : h('p', {}, t('proc.noMatch'))
       );
     }

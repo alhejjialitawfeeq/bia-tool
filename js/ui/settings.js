@@ -5,16 +5,41 @@ import { getState, update } from '../store.js';
 import { CATEGORIES, SCALE, THRESHOLD_OPTIONS, DEFAULT_BUCKETS, DEFAULT_DESCRIPTORS, MIN_BUCKETS, MAX_BUCKETS, DEFAULT_THRESHOLD, DEFAULT_TIER_THRESHOLDS } from '../constants.js';
 import { validateSettings, emptyRatings, tierThresholds, tierThresholdsValid } from '../engine.js';
 import { t, fmtHours, tIssue, descriptorText, getLang } from '../i18n/index.js';
-import { h, clear, icon, pageHeader, confirmDialog, toast } from './components.js';
-import { dataActions, resetAll } from '../actions.js';
+import { h, clear, icon, pageHeader, toast } from './components.js';
+import { resetAll, exportJson, importJson, loadDemo } from '../actions.js';
 import { toastUndo } from './undo.js';
 
-function anyRatings(state) {
-  return state.processes.some((p) => Object.values(p.ratings).some((row) => row.some((v) => v > 0)));
-}
+// Sections open by the user stay open when the page is redrawn (e.g. after Apply).
+const openSections = new Set();
 
 export function renderSettings(container) {
   const state = getState();
+  const summaries = [];
+
+  /** A collapsed section with a one-line plain summary of the current value. */
+  function section(id, title, summary, ...body) {
+    const now = h('span', { class: 'set-sum-now' });
+    const sync = () => {
+      now.textContent = summary();
+    };
+    sync();
+    summaries.push(sync);
+    const d = h(
+      'details',
+      { class: 'card settings-section', id: `${id}-sec`, open: openSections.has(id) || null },
+      h('summary', {}, h('span', { class: 'set-sum-title', id }, title), now),
+      h('div', { class: 'settings-body' }, ...body)
+    );
+    d.addEventListener('toggle', () => (d.open ? openSections.add(id) : openSections.delete(id)));
+    return d;
+  }
+  const refreshSummaries = () => summaries.forEach((f) => f());
+  const sumThreshold = () => {
+    const tv = getState().settings.threshold;
+    return t('set.sumThreshold', { t: tv, label: t(`scale.${tv}`) });
+  };
+  const sumTiers = () => t('set.sumTiers', { list: tierThresholds(getState().settings).map((x, i) => `T${i + 1} ≤ ${fmtHours(x)}`).join(getLang() === 'ar' ? '، ' : ', ') });
+  const sumBuckets = () => t('set.sumBuckets', { list: getState().settings.buckets.map(fmtHours).join(getLang() === 'ar' ? '، ' : ', ') });
 
   // ---------------- Threshold ----------------
   const tNote = h('p', { class: 'hint', id: 't-hint' }, t('set.tHint'));
@@ -28,6 +53,7 @@ export function renderSettings(container) {
       const input = h('input', { type: 'radio', name: 'threshold', id, value: String(tv), checked: state.settings.threshold === tv });
       input.addEventListener('change', () => {
         update((s) => ({ ...s, settings: { ...s.settings, threshold: tv } }), { source: 'settings', label: { key: 'undo.l.settings' } });
+        refreshSummaries();
         toastUndo(t('set.tToast', { t: tv, label }));
       });
       return h('label', { for: id, class: 'radio' }, input, ` ${t('set.tOption', { t: tv, label })}${tv === DEFAULT_THRESHOLD ? ` ${t('set.tDefault')}` : ''}`);
@@ -52,6 +78,7 @@ export function renderSettings(container) {
     if (!nums || JSON.stringify(nums) === JSON.stringify(tierThresholds(getState().settings))) return;
     update((s) => ({ ...s, settings: { ...s.settings, tierThresholds: nums } }), { source: 'settings', label: { key: 'undo.l.settings' }, coalesceKey: 'set:tiers' });
     t4Note.textContent = t('set.tierT4', { hours: fmtHours(nums[2]) });
+    refreshSummaries();
   }
   const t4Note = h('p', { class: 'hint', id: 'tier-t4' }, t('set.tierT4', { hours: fmtHours(tierThresholds(state.settings)[2]) }));
   const tierFields = h(
@@ -160,14 +187,7 @@ export function renderSettings(container) {
       toast(t('set.unchanged'));
       return;
     }
-    if (anyRatings(cur)) {
-      const ok = await confirmDialog(
-        t('set.bucketsTitle'),
-        t('set.bucketsText'),
-        { confirmLabel: t('set.bucketsBtn'), danger: true }
-      );
-      if (!ok) return;
-    }
+    // no question: applying is one undo step (the ratings come back with Undo)
     update((s) => ({
       ...s,
       settings: { ...s.settings, buckets: next },
@@ -222,11 +242,12 @@ export function renderSettings(container) {
 
   container.append(
     pageHeader(t('title.settings')),
-    h('section', { class: 'card', 'aria-labelledby': 's-t' }, h('h2', { id: 's-t' }, t('set.threshold')), tFieldset, tNote),
-    h(
-      'section',
-      { class: 'card', 'aria-labelledby': 's-tiers' },
-      h('h2', { id: 's-tiers' }, t('set.tiers')),
+    h('p', { class: 'settings-note muted' }, t('set.note')),
+    section('s-t', t('set.threshold'), sumThreshold, tFieldset, tNote),
+    section(
+      's-tiers',
+      t('set.tiers'),
+      sumTiers,
       h('p', { class: 'muted' }, t('set.tiersIntro')),
       tierFields,
       t4Note,
@@ -253,10 +274,10 @@ export function renderSettings(container) {
         )
       )
     ),
-    h(
-      'section',
-      { class: 'card', 'aria-labelledby': 's-b' },
-      h('h2', { id: 's-b' }, t('set.buckets')),
+    section(
+      's-b',
+      t('set.buckets'),
+      sumBuckets,
       h('p', { class: 'muted' }, t('set.bucketsIntro', { min: MIN_BUCKETS, max: MAX_BUCKETS })),
       bucketList,
       bucketMsgs,
@@ -265,14 +286,13 @@ export function renderSettings(container) {
         { class: 'button-row' },
         addBtn,
         h('button', { type: 'button', class: 'btn', onclick: () => { bucketDraft = DEFAULT_BUCKETS.map(String); renderBuckets(0); } }, t('set.defaultBuckets')),
-        h('button', { type: 'button', class: 'btn', onclick: () => { bucketDraft = getState().settings.buckets.map(String); renderBuckets(0); } }, t('set.undo')),
         h('button', { type: 'button', class: 'btn btn-primary', onclick: applyBuckets }, t('set.apply'))
       )
     ),
-    h(
-      'section',
-      { class: 'card', 'aria-labelledby': 's-d' },
-      h('h2', { id: 's-d' }, t('set.descriptors')),
+    section(
+      's-d',
+      t('set.descriptors'),
+      () => t('set.sumDesc'),
       h('p', { class: 'muted' }, t('set.descIntro')),
       descSection,
       h(
@@ -283,9 +303,7 @@ export function renderSettings(container) {
           {
             type: 'button',
             class: 'btn',
-            onclick: async () => {
-              const ok = await confirmDialog(t('set.restoreTitle'), t('set.restoreText'), { confirmLabel: t('set.restore') });
-              if (!ok) return;
+            onclick: () => {
               update((s) => ({ ...s, settings: { ...s.settings, threshold: DEFAULT_THRESHOLD, descriptors: JSON.parse(JSON.stringify(DEFAULT_DESCRIPTORS)) } }), { label: { key: 'undo.l.settings' } });
               toastUndo(t('set.restored'));
             }
@@ -294,12 +312,20 @@ export function renderSettings(container) {
         )
       )
     ),
-    h(
-      'section',
-      { class: 'card', 'aria-labelledby': 's-data' },
-      h('h2', { id: 's-data' }, t('set.data')),
+    section(
+      's-data',
+      t('set.data'),
+      () => t('set.sumData'),
       h('p', { class: 'muted' }, t('set.dataIntro')),
-      h('div', { class: 'button-row' }, dataActions(), h('button', { type: 'button', class: 'btn btn-danger', onclick: resetAll }, t('act.reset')))
+      h(
+        'div',
+        { class: 'button-row' },
+        h('button', { type: 'button', class: 'btn', id: 'set-export', onclick: exportJson }, t('act.exportJson')),
+        h('button', { type: 'button', class: 'btn', id: 'set-import', onclick: importJson }, t('act.importJson')),
+        h('button', { type: 'button', class: 'btn', id: 'set-demo-logistics', onclick: () => loadDemo('logistics') }, t('act.loadDemoLogistics')),
+        h('button', { type: 'button', class: 'btn', id: 'set-demo-bank', onclick: () => loadDemo('bank') }, t('act.loadDemoBank'))
+      ),
+      h('div', { class: 'button-row danger-row' }, h('button', { type: 'button', class: 'btn btn-danger', id: 'set-erase', onclick: resetAll }, t('act.reset')))
     )
   );
   renderBuckets();

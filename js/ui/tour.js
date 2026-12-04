@@ -1,9 +1,9 @@
-// One-minute spotlight tour. It starts on Home and follows the numbered
-// workflow: welcome (with the author) -> a process's "Why this tier?" ->
-// Key findings -> heat map -> Start your own BIA / Quick add.
-// Desktop: opens automatically on the first visit. Phones: no auto-start;
-// a small "Take a 1-minute tour" chip is shown instead (both remembered in
-// localStorage). The tour never changes data: when a target is missing
+// One-minute spotlight tour. It starts on Home and follows the four steps:
+// welcome (with the author) -> the step bar -> a process's "Why this tier?" ->
+// Key findings -> Undo -> the Report page -> Start your own BIA.
+// It never opens by itself: a small "New here? Take the 1-minute tour" chip
+// is shown on every screen size until it is dismissed or the tour is seen
+// (remembered in localStorage). The tour never changes data: when a target is missing
 // (e.g. no processes yet) its card is shown centred instead.
 
 import { h, clear, contactLinks } from './components.js';
@@ -16,6 +16,7 @@ export const TOUR_KEY = 'bia-tool-tour-seen';
 
 const STEPS = [
   { id: 'welcome', route: () => '#/home', target: '.home-steps', author: true },
+  { id: 'steps', route: () => '#/organization', target: '.stepper-nav' },
   {
     id: 'why',
     route: () => {
@@ -26,7 +27,8 @@ const STEPS = [
     target: '.why-tier:not([hidden])'
   },
   { id: 'findings', route: () => '#/dashboard', target: '.card.findings' },
-  { id: 'heat', route: () => '#/dashboard', target: 'section[aria-labelledby="d-heat"]' },
+  { id: 'undo', route: () => '#/dashboard', target: '#undo-btn' },
+  { id: 'report', route: () => '#/report', target: '#export-report' },
   { id: 'start', route: () => '#/home', target: '.home-ctas' }
 ];
 
@@ -68,14 +70,12 @@ function showChip() {
 }
 
 export function maybeAutoStartTour() {
-  if (wasSeen()) return;
-  if (isPhone()) showChip();
-  else startTour();
+  if (!wasSeen()) showChip();
 }
 
 /** After the shell is rebuilt (language switch): show the chip again, in the new language. */
 export function refreshTourChip() {
-  if (!wasSeen() && isPhone()) showChip();
+  if (!wasSeen()) showChip();
 }
 
 /** Wait (up to ~3 s) for a selector to appear after a route change. */

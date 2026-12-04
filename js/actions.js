@@ -366,27 +366,6 @@ export function addProcess() {
   navigate('#/processes/quick');
 }
 
-/** Toolbar: "Data ▾" menu (demo, JSON import/export) and the primary Export PDF button. */
-export function dataActions({ includeDemo = true } = {}) {
-  return [
-    menuButton(t('menu.data'), [
-      includeDemo ? { label: t('act.loadDemoLogistics'), onClick: () => loadDemo('logistics') } : null,
-      includeDemo ? { label: t('act.loadDemoBank'), onClick: () => loadDemo('bank') } : null,
-      { label: t('act.newAnalysis'), onClick: startOwnBia },
-      { label: t('act.importJson'), onClick: importJson },
-      { label: t('act.exportJson'), onClick: exportJson },
-      { label: t('act.exportCsv'), onClick: exportCsv },
-      { label: t('act.exportPdfEn'), onClick: exportPdf },
-      { label: t('act.samplePdf'), onClick: downloadSamplePdf },
-      { label: t('act.printAr'), onClick: printArabic }
-    ]),
-    h('span', { class: 'export-wrap' },
-      h('button', { type: 'button', class: 'btn btn-primary', id: 'export-report', onclick: exportReport, 'aria-describedby': getLang() === 'ar' ? 'pdf-note' : null }, t(getLang() === 'ar' ? 'act.printReport' : 'act.exportPdf')),
-      pdfNote()
-    )
-  ];
-}
-
 // ---------------------------------------------------------------------------
 // Sample company shown on the very first visit
 // ---------------------------------------------------------------------------
@@ -415,11 +394,6 @@ export function startOwnBia() {
   replaceData(createInitialState(todayISO()), { reason: 'start', sample: false });
   toastUndo(t('start.done'));
   navigate('#/organization');
-}
-
-/** Dashboard toolbar button, always visible (not only in the first-visit banner). */
-export function startOwnButton() {
-  return h('button', { type: 'button', class: 'btn btn-start', id: 'start-own-bia', onclick: startOwnBia }, t('start.button'));
 }
 
 /** Arabic UI: a short note next to the export button (print dialog; English PDF in Data ▾). */
