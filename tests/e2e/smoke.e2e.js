@@ -468,6 +468,7 @@ test('nothing is clipped at 360 px and 390 px (English and Arabic)', async () =>
         const sw = await page.evaluate(() => document.documentElement.scrollWidth);
         assert.ok(sw <= width, `${label(route)} scrolls sideways (${sw})`);
         assert.deepEqual(await outside(), [], label(route));
+        assert.doesNotMatch(await page.locator('main').innerText(), /\b(null|undefined)\b/, `${label(route)}: stray "null" text`);
         const headerH = await page.evaluate(() => document.querySelector('.header-inner').getBoundingClientRect().height);
         assert.ok(headerH <= 80, `${label(route)}: the header wraps (${headerH}px)`);
         const bannerH = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('.banner-info')].map((b) => b.getBoundingClientRect().height)));

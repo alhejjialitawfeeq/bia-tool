@@ -72,7 +72,7 @@ export function renderHome(container) {
       )
     ),
 
-    previousCard(),
+    previousCard() || '',
     h(
       'section',
       { class: 'card home-what', 'aria-labelledby': 'home-what-title' },

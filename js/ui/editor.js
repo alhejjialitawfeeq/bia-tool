@@ -772,7 +772,7 @@ export function renderEditor(container, route) {
         h('button', { type: 'button', class: 'link-btn', id: 'ed-discard-draft', onclick: discardDraft }, t('draft.discardDraft'))
       )
     : null;
-  container.append(header, draftNote, summary, termNote(['mtpd', 'rto']), whyEl, validationBox, tabsApi.root);
+  container.append(header, draftNote || '', summary, termNote(['mtpd', 'rto']), whyEl, validationBox, tabsApi.root);
   // A stored process can have errors (e.g. after T changed): show it at once.
   const initial = validateProcess(draft, ctxState());
   if (initial.errors.length) setDraftStatus(initial.errors.length);
