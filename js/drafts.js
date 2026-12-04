@@ -29,3 +29,17 @@ export function clearDraft(name) {
     /* ignore */
   }
 }
+
+/** Every draft (Quick add, editor, Organization): they belong to the data being replaced. */
+export function clearAllDrafts() {
+  try {
+    const keys = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(DRAFT_PREFIX)) keys.push(k);
+    }
+    for (const k of keys) window.localStorage.removeItem(k);
+  } catch (e) {
+    /* ignore */
+  }
+}

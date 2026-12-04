@@ -13,7 +13,7 @@ import { stepNumber } from './workflow.js';
 import { CONTACTS } from './constants.js';
 import { buildDemoData, DEMO_ORG_NAMES, unchangedDemo } from './demo.js';
 import { todayISO } from './storage.js';
-import { replaceState, flushSave, getState } from './store.js';
+import { replaceState, flushSave, flushPendingSave, getState } from './store.js';
 import { HERO_KEY } from './ui/dashboard.js';
 import { routerState, parseRoute, currentRoute, recordRoute } from './router.js';
 import { t, getLang, setLang, loadLang, applyDocumentLang, isRtl } from './i18n/index.js';
@@ -137,7 +137,7 @@ function buildShell() {
     if (e.target.closest('a')) closeNav();
   });
 
-  statusEl = h('p', { id: 'save-status', class: 'save-status', role: 'status', 'aria-live': 'polite' });
+  statusEl = h('p', { id: 'save-status', class: 'save-status' });
   main = h('main', { id: 'main', class: 'main', tabindex: '-1' });
 
   clear(root);
@@ -432,6 +432,10 @@ async function start() {
   buildShell();
 
   onStatus(renderStatus);
+  // a quick reload or closing the tab right after typing keeps the last keystrokes
+  window.addEventListener('pagehide', flushPendingSave);
+  // e.g. after a download: step 4 shows as done at once
+  window.addEventListener('bia:rerender', () => renderRoute(currentRoute(), { focus: false }));
   document.addEventListener('keydown', onUndoKey);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && navList && navList.classList.contains('open')) {
@@ -456,7 +460,11 @@ async function start() {
   subscribe((state, meta) => {
     approvalBanner();
     if (meta.recorded && !meta.replaced) countReturnChange();
-    if (meta.source === 'history') checkReturnAfterRestore();
+    if (meta.source === 'history') {
+      checkReturnAfterRestore();
+      // an unedited sample that Undo brought back follows the current UI language
+      if (translateDemoIfUnchanged(getLang())) return;
+    }
     sampleBanner();
     if (meta.storageOnly) {
       if (current.view && current.view.onSaved) current.view.onSaved();

@@ -7,7 +7,7 @@ import { h, confirmDialog, messageDialog, toast, menuButton, hideBanner, showBan
 import { t, tIssue, getLang, translator } from './i18n/index.js';
 import { loadFeature } from './safe-import.js';
 import { navigate } from './router.js';
-import { clearDraft } from './drafts.js';
+import { clearAllDrafts } from './drafts.js';
 import { SAMPLE_KEY, EXPORTED_KEY, sampleFlag, setSampleFlag, exportedFlag, setExportedFlag } from './flags.js';
 import { toastUndo } from './ui/undo.js';
 
@@ -88,7 +88,7 @@ function writeReturn(r) {
 }
 
 /** Which return banner a replacement shows (null: none, e.g. one sample over another). */
-function returnReason(reason, wasSample, nowSample) {
+function returnReason(reason, wasSample) {
   if (reason === 'start') return wasSample ? 'startSample' : 'startOwn';
   if (reason === 'demo') return wasSample ? null : 'sampleOverOwn';
   if (reason === 'import') return 'import';
@@ -107,20 +107,15 @@ export function replaceData(newState, { reason, sample = false }) {
   const had = hasData(cur);
   const wasSample = isDemoData(cur);
   // Reset sample keeps the slot (it may hold the user's own work); its Undo covers the edited sample
-  if (reason === 'resetSample') {
-    clearDraft('org'); // an unfinished Organization draft belongs to the data being replaced
-  window.dispatchEvent(new CustomEvent('bia:data-replaced'));
-    replaceState(newState, { label: { key: REASON_LABEL[reason] }, flags: { sample, exported: false } });
-    flushSave();
-    return;
-  }
-  const kept = had && writePrevious(cur);
-  clearDraft('org'); // an unfinished Organization draft belongs to the data being replaced
+  const resetting = reason === 'resetSample';
+  const kept = !resetting && had && writePrevious(cur);
+  clearAllDrafts(); // unfinished input belongs to the data being replaced
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
   // flags are set after the undo snapshot and before the re-render (the sample banner shows)
   replaceState(newState, { label: { key: REASON_LABEL[reason] || 'undo.l.change' }, flags: { sample, exported: false } });
   flushSave();
-  const r = kept ? returnReason(reason, wasSample, sample) : null;
+  if (resetting) return;
+  const r = kept ? returnReason(reason, wasSample) : null;
   writeReturn(r ? { reason: r, dismissed: false, changes: 0 } : null);
   showReturnBanner();
 }
@@ -131,11 +126,13 @@ export function restorePrevious() {
   if (!prev) return false;
   const cur = getState();
   writePrevious(cur);
-  clearDraft('org'); // an unfinished Organization draft belongs to the data being replaced
+  clearAllDrafts(); // unfinished input belongs to the data being replaced
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
   replaceState(prev.state, { label: { key: 'undo.l.restore' }, flags: { sample: prev.wasSample, exported: false } });
   flushSave();
   dismissReturn();
+  // an unedited sample comes back in the current UI language
+  translateDemoIfUnchanged(getLang());
   toastUndo(t('restore.done'));
   return true;
 }
@@ -271,6 +268,8 @@ export function wasExported() {
 
 export function markExported(on = true) {
   setExportedFlag(on);
+  // step 4 shows as done at once (the Report page and the step bar read the flag)
+  window.dispatchEvent(new CustomEvent('bia:rerender'));
 }
 
 /** The report for the current UI language (Arabic: print report; English: PDF). */

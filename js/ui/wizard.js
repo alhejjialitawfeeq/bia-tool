@@ -33,6 +33,10 @@ const STEPS = ['basics', 'impact', 'deps', 'result'];
 // saved or the draft is discarded. Leaving never asks.
 let pending = null;
 const QUICK = 'quick';
+// Replacing the data (start own, reset sample, open a backup…) drops the unfinished answers too
+window.addEventListener('bia:data-replaced', () => {
+  pending = null;
+});
 
 /** The unfinished Quick add answers, if any (touched and matching the time periods). */
 export function quickDraft() {
