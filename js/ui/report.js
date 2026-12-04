@@ -1,11 +1,11 @@
-// Report page (step 4): one big "Download report" button; other formats and
-// opening a backup file are tucked into collapsed sections.
+// Report page (step 4): one big "Download report" button; other formats are
+// tucked into a collapsed section. Opening a backup file lives in Help ▾.
 
 import { getState } from '../store.js';
 import { t, getLang } from '../i18n/index.js';
 import { h } from './components.js';
 import { stepHeader } from './stepper.js';
-import { exportPdf, printArabic, exportCsv, exportJson, importJson, downloadSamplePdf, pdfNote } from '../actions.js';
+import { exportPdf, printArabic, exportCsv, exportJson, downloadSamplePdf, sampleActive, pdfNote } from '../actions.js';
 
 export function renderReport(container) {
   const ar = getLang() === 'ar';
@@ -39,14 +39,8 @@ export function renderReport(container) {
           btn('report-json', t('act.exportJson'), exportJson)
         )
       ),
-      h(
-        'details',
-        { class: 'report-more', id: 'report-open' },
-        h('summary', {}, t('rep.open')),
-        h('p', { class: 'muted' }, t('rep.openText')),
-        btn('report-import', t('act.importJson'), importJson)
-      ),
-      h('p', { class: 'muted report-sample' }, t('rep.sampleText'), ' ', h('button', { type: 'button', class: 'link-btn', id: 'report-sample-pdf', onclick: downloadSamplePdf }, t('act.samplePdf')))
+      // The sample PDF is only worth offering while the user's own data is loaded
+      sampleActive() ? null : h('p', { class: 'muted report-sample' }, t('rep.sampleText'), ' ', h('button', { type: 'button', class: 'link-btn', id: 'report-sample-pdf', onclick: downloadSamplePdf }, t('act.samplePdf')))
     )
   );
   return {};

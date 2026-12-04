@@ -610,16 +610,7 @@ dialog.tour-spot.no-target { background: rgba(17, 24, 39, 0.5); }
 @media (max-width: 420px) {
   .tour-actions .btn { flex: 1 1 auto; }
 }
-.tour-chip {
-  display: flex; align-items: center; width: fit-content; margin: 0.5rem auto 1rem;
-  background: var(--c-primary); border-radius: 999px;
-  max-width: calc(100vw - 2rem);
-}
-.tour-chip button { background: none; border: 0; color: #fff; min-height: var(--touch); font: inherit; cursor: pointer; }
-.tour-chip-btn { padding: 0 0.5rem 0 1rem; font-weight: 600; }
-[dir="rtl"] .tour-chip-btn { padding: 0 1rem 0 0.5rem; }
-.tour-chip-x { width: var(--touch); font-size: 1.25rem; }
-@media (max-width: 420px) {
+[dir="rtl"] @media (max-width: 420px) {
   .nav-toggle { padding: 0 0.6rem; }
   .nav-toggle span:not(.icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .brand-name { font-size: 0.95rem; }
@@ -964,7 +955,7 @@ html[dir="rtl"] .chev-end::after { content: "‹"; }
 .stepper-item.done .stepper-num { background: var(--c-ok); border-color: var(--c-ok); color: #fff; }
 .stepper-link[aria-current="step"] { background: var(--c-surface); border-color: var(--c-primary); font-weight: 700; color: var(--c-primary); }
 .stepper-link[aria-current="step"] .stepper-num { background: var(--c-primary); border-color: var(--c-primary); color: #fff; }
-.stepper-item.upcoming .stepper-link { border-style: dashed; border-color: #9DB8DE; }
+.stepper-item.upcoming:not(.done) .stepper-num { background: #DCE6F2; border-color: var(--c-primary); color: var(--c-primary); font-weight: 700; }
 @media (max-width: 767px) {
   .stepper-toggle {
     display: grid; grid-template-columns: 1fr auto; gap: 0.35rem; width: 100%; min-height: var(--touch);
@@ -992,7 +983,6 @@ html[dir="rtl"] .step-eyebrow { text-transform: none; letter-spacing: 0; }
 .step-intro { margin: 0; color: var(--c-muted); max-width: 70ch; }
 
 .step-footer { margin-top: 1.5rem; padding: 0.6rem 0.75rem; background: var(--c-subtle); border: 1px solid var(--c-border); border-radius: var(--radius); }
-.step-later { margin: 0 0 0.4rem; font-size: 0.875rem; text-align: end; }
 .step-footer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .step-footer-row .step-next, .step-footer-row .step-finish { margin-inline-start: auto; }
 .step-footer .btn { white-space: normal; height: auto; min-height: var(--touch); }
@@ -1003,7 +993,6 @@ html[dir="rtl"] .step-eyebrow { text-transform: none; letter-spacing: 0; }
   }
   .step-footer-row { flex-wrap: nowrap; }
   .step-footer-row .btn { flex: 1 1 0; justify-content: center; text-align: center; font-size: 0.9rem; padding-inline: 0.5rem; }
-  .step-later { text-align: center; margin-bottom: 0.3rem; font-size: 0.8rem; }
 }
 
 /* Drafts, row menus, Report page */
@@ -1076,8 +1065,7 @@ html[dir="rtl"] .step-eyebrow { text-transform: none; letter-spacing: 0; }
 }
 @media (max-width: 1023px) {
   .table-only { display: none; }
-  .prioritized-table tr:not(.show-more) .card-extra { display: none; }
-  .more-details { min-height: var(--touch); }
+  .prioritized-table .card-extra { display: none; }
 }
 
 /* Results: "On this page" jump list */
@@ -1093,18 +1081,14 @@ html[dir="rtl"] .step-eyebrow { text-transform: none; letter-spacing: 0; }
 .editor-summary + .term-note { border-top: 0; margin: 0.25rem 0 0.5rem; padding: 0; }
 
 /* ---------------------------------------------- Round 5 / Part G: phones */
-.save-dot { display: none; }
 @media (max-width: 767px) {
   /* One header row: brand mark, save dot, Undo, language, menu */
   .header-inner { flex-wrap: wrap; gap: 0.35rem; padding-inline: 0.6rem; }
   .brand-wrap { margin-inline-end: 0; }
   .brand-by, .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .brand { min-height: var(--touch); padding: 0; }
-  .save-status { order: 0; margin-inline-start: 0; margin-inline-end: auto; padding: 0; border: 0; background: none !important; display: inline-flex; align-items: center; min-width: 24px; min-height: 24px; justify-content: center; }
-  .save-dot { display: block; width: 10px; height: 10px; border-radius: 50%; background: #7DDC9A; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); }
-  .save-status.status-saving .save-dot { background: #F4D06F; }
-  .save-status.status-error .save-dot { background: #FF8A80; box-shadow: 0 0 0 2px #fff; }
-  .save-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* Round 6: no save dot on phones; the forms themselves say when changes can't be saved */
+  .save-status { display: none; }
   .lang-btn { padding: 0 0.55rem; }
   .nav-toggle { padding: 0 0.6rem; }
   .nav-toggle span:not(.icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -1149,4 +1133,46 @@ html[dir="rtl"] .ap-details[open] > summary::before { transform: rotate(-90deg);
   main[data-route="wizard"] .page-header { flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
   main[data-route="wizard"] .page-header h1 { font-size: 1.3rem; }
   main[data-route="wizard"] .page-header .button-row { flex: none; margin: 0; }
+}
+
+/* Round 6: the page stepper is the only step navigation (the header keeps logo, Undo, language, Help) */
+@media (min-width: 1100px) {
+  .site-nav { display: none; }
+}
+/* Headings focused by code: no box for mouse or touch; keyboard users keep the focus ring */
+h1[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
+/* Quick add has its own question bar: no page stepper at any width */
+main[data-route="wizard"] .stepper-nav { display: none; }
+/* Quick add: templates first, then the three fields; room under the owner hint */
+.wiz-card .wiz-templates { margin: 0 0 1rem; }
+.wiz-card .field > .hint:last-child { margin-bottom: 1rem; }
+.wiz-advanced-line .link-btn { min-height: var(--touch); }
+/* Home: the hero already offers "Start my own BIA" */
+html[data-route="home"] #banner-sample [data-action="sample-start"] { display: none; }
+@media (max-width: 599px) {
+  /* the return banner wraps to two lines instead of cutting the sentence */
+  #banner-return { max-height: none; }
+  #banner-return p { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+}
+@media (max-width: 599px) {
+  .banner-info strong .label-long { display: none; }
+}
+
+/* Round 6 / Part C: dependency flags sit on their own line with square-ish corners (no oval when they wrap) */
+.dep-name { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; }
+.badge-spof, .badge-spof-hard, .badge-shared { display: inline-block; border-radius: 6px; line-height: 1.3; padding-block: 0.15rem; }
+/* Dependency tables fit 1366 px: headers wrap, controls take the column width */
+@media (min-width: 1024px) {
+  .dep-table thead th { white-space: normal; vertical-align: bottom; }
+  .dep-table .dep-alt { min-width: 0; width: 100%; max-width: 9.5rem; }
+  .dep-table .dep-cap { width: 5.5rem; }
+  .dep-table td:nth-child(2), .dep-table td:nth-child(3), .dep-table td:nth-child(4) { white-space: nowrap; }
+  .dep-table .dep-list { padding-inline-start: 1rem; }
+  .dep-table .dep-list li + li { margin-top: 0.15rem; }
+}
+
+/* Round 6 / Part E: the app name sits next to the BIA badge on phones */
+@media (max-width: 767px) {
+  .brand-wrap .brand-name { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: 0.95rem; }
+  .brand { gap: 0.4rem; }
 }

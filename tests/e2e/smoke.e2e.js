@@ -73,10 +73,8 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
   assert.equal(await page.locator('#banner-sample button.btn-primary').innerText(), 'Start my own BIA');
   assert.equal(await page.locator('#banner-sample [data-action="sample-reset"]').count(), 0, 'Reset sample only once the sample was changed');
   assert.equal(await page.locator('.page-header #start-own-bia').count(), 0);
-  // Key findings come before the KPI tiles
-  assert.ok(await page.evaluate(() => document.querySelector('.card.findings').compareDocumentPosition(document.querySelector('.kpis')) & Node.DOCUMENT_POSITION_FOLLOWING));
-  const kpis = (await page.locator('.kpi .kpi-value').allInnerTexts()).join(',');
-  assert.equal(kpis, '6,6,0,1,2,3,0');
+  // Round 6: no KPI tiles; Key findings lead the page
+  assert.equal(await page.locator('.kpi').count(), 0);
   assert.match(await page.locator('.findings-list li').first().innerText(), /^Recover Shipment Dispatch & Fleet Routing first/);
 
   // Versioned ES modules, no external requests, jsPDF not loaded yet
@@ -87,7 +85,7 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
   // Open a process
   await page.click('.heatmap a >> nth=0');
   await page.waitForSelector('.why-tier');
-  assert.match(await page.locator('.why-tier').innerText(), /Tier 1 because Operational impact reaches 4 \(Major\) at 4h/);
+  assert.match(await page.locator('.why-tier').innerText(), /Priority T1: Operational impact becomes Major at 4h, so recover within 1h\./);
 
   // Export PDF (< 2 MB) from the Report page (Round 5)
   await page.goto(`${base}#/report`);
@@ -132,7 +130,7 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
   await page.waitForSelector('.page-header');
   await page.click('main .page-header #add-process');
   await page.waitForFunction(() => location.hash === '#/processes/quick');
-  assert.match(await page.locator('.wiz-progress').innerText(), /Step 1 of 4/);
+  assert.match(await page.locator('.wiz-progress').innerText(), /Question 1 of 4/);
 
   // Step 1: required fields are checked before moving on
   await page.click('#wiz-next');
@@ -144,7 +142,7 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
   await page.click('#wiz-next');
 
   // Step 2: template answers are pre-filled; questions use plain durations
-  assert.match(await page.locator('.wiz-progress').innerText(), /Step 2 of 4/);
+  assert.match(await page.locator('.wiz-progress').innerText(), /Question 2 of 4/);
   assert.match(await page.locator('.wiz-q legend').nth(1).innerText(), /If this process stopped for 4 hours, how bad would it be overall\?/);
   assert.equal(await page.locator('input[name="wiz-q-1"]:checked').inputValue(), '4');
   // Raise the first answer to 5: later answers follow, lower choices are disabled
@@ -159,7 +157,7 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
   await page.click('#wiz-next');
 
   // Step 3: template dependencies are selected; remove one, add one
-  assert.match(await page.locator('.wiz-progress').innerText(), /Step 3 of 4/);
+  assert.match(await page.locator('.wiz-progress').innerText(), /Question 3 of 4/);
   await page.click('.chip-toggle:has-text("Point of sale (POS)")');
   await page.selectOption('.wiz-dep-add select', 'facilities');
   await page.fill('.wiz-dep-add input', 'Head office');
@@ -167,11 +165,11 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
   await page.click('#wiz-next');
 
   // Step 4: result and RPO
-  assert.match(await page.locator('.wiz-progress').innerText(), /Step 4 of 4/);
+  assert.match(await page.locator('.wiz-progress').innerText(), /Question 4 of 4: Summary/);
   assert.deepEqual(await page.locator('#wiz-summary .summary-value').allInnerTexts(), ['4h', '1h', 'T1 Critical']);
   assert.equal(
     await page.locator('.wiz-card .why-tier').innerText(),
-    'Why this tier? Tier 1 because Financial impact reaches 4 (Major) and Customer impact reaches 4 (Major) at 4h → MTPD 4h; suggested RTO is the previous step (1h).'
+    'Why this priority? Priority T1: Financial impact becomes Major and Customer impact becomes Major at 4h, so recover within 1h.'
   );
   await page.check('input[name="wiz-rpo"][value="1"]');
   await page.click('#wiz-save');
@@ -193,24 +191,23 @@ test('Quick add: Add process opens the wizard; answers fill the matrix and save'
   await page.goto(`${base}#/about`);
   assert.match(await page.locator('#about-quick').innerText(), /^Quick add: .*the other categories are rated 1/);
 
-  // Advanced mode is still reachable for a new process
-  await page.goto(`${base}#/processes/quick`);
-  await page.click('#wiz-advanced');
+  // The detailed form is still reachable for a new process
+  await page.goto(`${base}#/processes/new`);
   await page.waitForSelector('#f-name');
-  assert.match(await page.locator('#page-title').innerText(), /Advanced mode/);
+  assert.match(await page.locator('#page-title').innerText(), /detailed form/);
   assert.deepEqual(problems, []);
   await ctx.close();
 });
 
-test('Quick add in Arabic on a phone: Save & add another and Fine-tune', async () => {
+test('Quick add in Arabic on a phone: Save & add another and Open the detailed form', async () => {
   const { ctx, page, problems } = await freshPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
   await page.goto(`${base}#/dashboard`);
   await page.waitForSelector('.findings-list li');
   await page.click('.lang-btn[lang="ar"]');
-  await page.waitForFunction(() => /لوحة النتائج/.test(document.getElementById('page-title')?.textContent || ''));
+  await page.waitForFunction(() => /النتائج/.test(document.getElementById('page-title')?.textContent || ''));
   await page.goto(`${base}#/processes/quick`);
   await page.waitForSelector('#wiz-name');
-  assert.match(await page.locator('.wiz-progress').innerText(), /الخطوة 1 من 4/);
+  assert.match(await page.locator('.wiz-progress').innerText(), /السؤال 1 من 4/);
   const fill = async (name) => {
     await page.fill('#wiz-name', name);
     await page.fill('#wiz-department', 'الموارد البشرية');
@@ -235,7 +232,7 @@ test('Quick add in Arabic on a phone: Save & add another and Fine-tune', async (
   await page.waitForFunction(() => document.querySelector('.wiz-progress')?.textContent.includes('1'));
   assert.equal(await page.inputValue('#wiz-name'), '');
   await fill('رواتب المكافآت');
-  await page.click('#wiz-finetune');
+  await page.click('#wiz-advanced'); // "Open the detailed form" (Summary only)
   await page.waitForFunction(() => /^#\/processes\/[0-9a-f-]{36}$/.test(location.hash));
   await page.waitForSelector('#f-name');
   assert.equal(await page.inputValue('#f-name'), 'رواتب المكافآت');
@@ -254,7 +251,7 @@ test('Round 3 / Part A regressions: no stray "null", error pill on a blank form,
   // A blank Advanced form has errors: the pill says so at once (not "Saved")
   await page.goto(`${base}#/processes/new`);
   await page.waitForSelector('#f-name');
-  assert.match(await page.locator('#save-status').innerText(), /Not saved: fix 3 error/);
+  assert.match(await page.locator('#save-status').innerText(), /Not saved – 3 to fix/);
 
   // Arabic-Indic digits in a numeric field become Western digits and are saved
   await page.fill('#f-name', 'Digits test');
@@ -275,9 +272,9 @@ test('first visit with an Arabic browser starts in Arabic; the tour can switch l
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   await page.goto(base);
-  await page.waitForSelector('#tour-chip');
+  await page.waitForSelector('#home-tour');
   assert.equal(await page.locator('dialog.tour[open]').count(), 0, 'Round 5: the tour never opens by itself');
-  await page.click('#tour-chip .tour-chip-btn');
+  await page.click('#home-tour');
   await page.waitForSelector('dialog.tour[open]');
   assert.equal(await page.evaluate(() => document.documentElement.lang), 'ar');
   await page.click('dialog.tour .tour-lang-btn[lang="en"]');
@@ -302,10 +299,10 @@ test('Home is the landing page: hero, stepper from the data, numbered nav and Ne
     assert.equal(await page.locator('.nav-list a').first().getAttribute('data-key'), 'organization');
     const nums = (await page.locator('.nav-list .nav-num').allTextContents()).map((x) => x.trim());
     assert.deepEqual(nums, ['1', '2', '3', '4'], 'Western digits in both languages (Round 4 B8)');
-    assert.match(await page.locator('.nav-list a[data-key="dashboard"]').innerText(), lang === 'en' ? /Results/ : /النتائج/);
-    // The sample is complete, so steps 1-3 are done and Export is next
-    assert.equal(await page.locator('.home-steps .step.done').count(), 3);
-    assert.equal(await page.locator('.home-steps .step.next').getAttribute('data-step'), 'report');
+    assert.match(await page.locator('.nav-list a[data-key="dashboard"]').textContent(), lang === 'en' ? /Results/ : /النتائج/);
+    // Round 6: "How it works" explains the four steps with plain numbers (no ticks, no buttons)
+    assert.deepEqual((await page.locator('.home-steps .step-num').allTextContents()).map((x) => x.trim()), ['1', '2', '3', '4']);
+    assert.equal(await page.locator('.home-steps .step.done, .home-steps button').count(), 0);
     assert.match(await page.locator('#header-author').innerText(), lang === 'en' ? /by Ali Alhejji/ : /علي آل حجي/);
     // Step footers follow the workflow (Round 5)
     await page.goto(`${base}#/organization`);
@@ -314,7 +311,7 @@ test('Home is the landing page: hero, stepper from the data, numbered nav and Ne
     await page.waitForSelector('#step-footer #step-next[href="#/dashboard"]');
     await page.goto(`${base}#/dashboard`);
     await page.waitForSelector('#step-footer #step-next[href="#/report"]');
-    assert.match(await page.locator('#page-title').innerText(), lang === 'en' ? /Results dashboard/ : /لوحة النتائج/);
+    assert.match(await page.locator('#page-title').innerText(), lang === 'en' ? /^Results$/ : /^النتائج$/);
     // "See a sample analysis" goes to the Results dashboard
     await page.goto(`${base}#/home`);
     await page.click('#home-sample');
@@ -324,7 +321,7 @@ test('Home is the landing page: hero, stepper from the data, numbered nav and Ne
   }
 });
 
-test('tour: the chip starts it on desktop; it spotlights each step (English and Arabic)', async () => {
+test('tour: the Home link starts it; it spotlights each step (English and Arabic)', async () => {
   for (const lang of ['en', 'ar']) {
     const { ctx, page, problems } = await freshPage();
     await page.addInitScript((l) => {
@@ -335,10 +332,10 @@ test('tour: the chip starts it on desktop; it spotlights each step (English and 
       }
     }, lang);
     await page.goto(base);
-    await page.waitForSelector('#tour-chip');
+    await page.waitForSelector('#home-tour');
     await page.waitForTimeout(300);
     assert.equal(await page.locator('dialog.tour').count(), 0, 'no auto-start (Round 5)');
-    await page.click('#tour-chip .tour-chip-btn');
+    await page.click('#home-tour');
     await page.waitForSelector('dialog.tour[open][data-step="welcome"]');
     assert.ok(await page.locator('dialog.tour .tour-contacts').isVisible(), 'author links in step 1');
     const seen = [];
@@ -356,7 +353,7 @@ test('tour: the chip starts it on desktop; it spotlights each step (English and 
   }
 });
 
-test('tour on a phone: no auto-start, a chip offers it instead', async () => {
+test('tour on a phone: no auto-start and no floating chip; the Home link and Help offer it', async () => {
   const { ctx, page, problems } = await freshPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('e2e-tour')) {
@@ -365,23 +362,14 @@ test('tour on a phone: no auto-start, a chip offers it instead', async () => {
     }
   });
   await page.goto(base);
-  await page.waitForSelector('#tour-chip');
+  await page.waitForSelector('#home-tour');
+  await page.waitForTimeout(300);
   assert.equal(await page.locator('dialog.tour').count(), 0);
-  // B6: in the page flow below the content, not floating over it
-  assert.ok(await page.evaluate(() => {
-    const chip = document.getElementById('tour-chip');
-    return getComputedStyle(chip).position === 'static' && Boolean(document.querySelector('main').compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING);
-  }), 'tour chip sits after the main content');
-  // switching language redraws it in Arabic
-  await page.click('.lang-btn[lang="ar"]');
-  await page.waitForFunction(() => /الجولة|جولة/.test(document.querySelector('#tour-chip .tour-chip-btn')?.textContent || ''));
-  await page.click('.lang-btn[lang="en"]');
-  await page.waitForFunction(() => /tour/i.test(document.querySelector('#tour-chip .tour-chip-btn')?.textContent || ''));
-  const sw = await page.evaluate(() => document.documentElement.scrollWidth);
-  assert.ok(sw <= 390, `chip causes overflow (${sw})`);
-  await page.click('#tour-chip .tour-chip-btn');
-  await page.waitForSelector('dialog.tour[open][data-step="welcome"]');
   assert.equal(await page.locator('#tour-chip').count(), 0);
+  // Help in the phone menu
+  await page.click('.nav-toggle');
+  await page.click('.nav-help-btn[data-action="help-tour"]');
+  await page.waitForSelector('dialog.tour[open][data-step="welcome"]');
   await page.click('dialog.tour .tour-skip');
   assert.equal(await page.evaluate(() => localStorage.getItem('bia-tool-tour-seen')), '1');
   assert.deepEqual(problems, []);
@@ -521,13 +509,18 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
   // Round 5: the approval fields are folded away until opened
   assert.equal(await page.evaluate(() => document.getElementById('ap-details').open), false);
   await page.click('#ap-details > summary');
+  // Round 6: the sample is "In review"; mark it approved to check the approval rules
+  assert.equal(await page.inputValue('#ap-status'), 'review');
+  await page.selectOption('#ap-status', 'approved');
   await page.fill('#ap-approverRole', '');
   await page.waitForSelector('#ap-approverRole-msg .field-error');
   await page.fill('#ap-approverRole', 'Chief Risk Officer');
   await page.fill('#ap-approvalDate', '2000-01-01');
   await page.waitForSelector('#ap-approvalDate-msg .field-warning');
   await page.fill('#org-location', 'Jeddah, Saudi Arabia');
-  await page.waitForSelector('#banner-approval');
+  await page.waitForFunction(() => document.getElementById('ap-status')?.value === 'draft');
+  // Round 6: one banner at a time – while the sample is loaded only the Try mode banner shows
+  assert.equal(await page.locator('#banner-approval').count(), 0);
   assert.equal(await page.inputValue('#ap-status'), 'draft');
   assert.match(await page.locator('#ap-status option[value="draft"]').innerText(), /Draft \(changed since approval v1\.0\)/);
 
@@ -539,9 +532,10 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
   await page.waitForSelector('#tier-msgs .field-error');
   await page.fill('#tier-2', '24');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('bia-tool-v1') || '{}').settings?.tierThresholds?.join() === '1,24,168');
-  await page.goto(`${base}#/dashboard`);
-  await page.waitForSelector('.kpi .kpi-value');
-  assert.equal((await page.locator('.kpi .kpi-value').allInnerTexts()).join(','), '6,6,0,1,3,2,0');
+  await page.goto(`${base}#/processes`);
+  await page.waitForSelector('.prioritized-table .tier-badge');
+  const tiers = await page.locator('.prioritized-table .tier-badge').evaluateAll((els) => [1, 2, 3, 4].map((n) => els.filter((e) => e.classList.contains(`tier-${n}`)).length).join(','));
+  assert.equal(tiers, '1,3,2,0');
   await page.goto(`${base}#/settings`);
   await page.evaluate(() => { document.getElementById('s-tiers-sec').open = true; });
   await page.click('#tier-restore');
@@ -566,7 +560,12 @@ test('Round 3 / Part D: sample PDF from Data ▾, one-line footer, intro collaps
   await page.click('#footer-disclaimer');
   await page.waitForFunction(() => location.hash === '#/about');
   await page.waitForSelector('#a-disc');
-  // Sample PDF from the Report page (Round 5)
+  // Sample PDF from the Report page (Round 5), offered only once the user's own data is loaded (Round 6)
+  await page.goto(`${base}#/report`);
+  await page.waitForSelector('#export-report');
+  assert.equal(await page.locator('#report-sample-pdf').count(), 0, 'not while the sample is loaded');
+  await page.click('#banner-sample button.btn-primary');
+  await page.waitForFunction(() => location.hash === '#/organization');
   await page.goto(`${base}#/report`);
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#report-sample-pdf')]);
   assert.match(download.suggestedFilename(), /^bia-report-najd-horizon-logistics-co-\d{4}-\d{2}-\d{2}\.pdf$/);
@@ -706,7 +705,7 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   assert.ok(await page.locator('#wiz-mbco-note').isVisible(), 'MBCO info note on a Tier 1/2 result');
   await page.click('#wiz-save');
   await page.waitForFunction(() => location.hash === '#/processes');
-  assert.match(await page.locator('.toast .toast-text').last().innerText(), /^Process saved — Tier [12], recover within \d+h\.$/);
+  assert.match(await page.locator('.toast .toast-text').last().innerText(), /^Process saved — priority T[12], recover within \d+h\.$/);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bia-tool-v1')).processes[0]);
   assert.equal(saved.rpoUnsure, true);
   await page.click('a:has-text("Patient appointments")');
@@ -718,8 +717,8 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   await page.waitForSelector('#page-title');
   assert.equal(await page.locator('#banner-sample').count(), 0);
   assert.equal(await page.locator('#start-own-bia').count(), 0);
-  // B8: helpful empty state for the dependency summary
-  assert.match(await page.locator('section[aria-labelledby="d-deps"]').innerText(), /Add dependencies to see shared resources and single points of failure\./);
+  // Round 6: no dependency section until there are dependencies
+  assert.equal(await page.locator('section[aria-labelledby="d-deps"]').count(), 0);
   await page.goto(`${base}#/home`);
   assert.equal(await page.locator('#home-start').count(), 0);
   assert.equal(await page.locator('#home-continue').innerText(), 'Continue my BIA');
@@ -740,9 +739,16 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   await ctx.close();
 });
 
-test('Round 4 / Part B: Processes filters fold away on a phone', async () => {
+test('Round 4 / Part B: Processes filters fold away on a phone (Round 6: only from 8 processes)', async () => {
   const { ctx, page, problems } = await freshPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await page.goto(`${base}#/processes`);
+  await page.waitForSelector('.prioritized-table tbody tr');
+  assert.equal(await page.locator('.filter-details').count(), 0, 'no filters for 6 processes');
+  for (const n of [7, 8]) {
+    await page.click('.row-more >> nth=0');
+    await page.click('.menu:not([hidden]) [data-action="duplicate"]');
+    await page.waitForFunction((k) => document.querySelectorAll('.process-link').length === k, n);
+  }
   await page.waitForSelector('.filter-details');
   assert.equal(await page.locator('.filter-details').getAttribute('open'), null, 'closed on a phone');
   await page.click('.filter-details > summary');

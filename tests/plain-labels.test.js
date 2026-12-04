@@ -34,5 +34,5 @@ test('the printed report and CSV keep the standard column names', () => {
   assert.equal(en['col.mtpd'], 'MTPD');
   assert.equal(en['col.rto'], 'RTO');
   assert.equal(en['col.tier'], 'Tier');
-  assert.equal(en['rep.byTier'], 'Processes by tier');
+  assert.equal(en['rep.byTier'], 'Processes by priority'); // Round 6: headings say Priority; T1–T4 stay as codes
 });

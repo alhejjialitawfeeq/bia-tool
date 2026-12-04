@@ -56,7 +56,7 @@ export function renderAbout(container) {
       'section',
       { class: 'card prose', 'aria-labelledby': 'a-lim' },
       h('h2', { id: 'a-lim' }, t('lim.title')),
-      h('ul', {}, ['lim.step', 'lim.rto', 'lim.rpo', 'lim.subjective'].map((k) => h('li', {}, t(k)))),
+      h('ul', {}, ['lim.step', 'lim.rto', 'lim.subjective'].map((k) => h('li', {}, t(k)))),
       h('p', {}, h('strong', {}, t('lim.regionalTitle')), ' ', t('lim.regional'))
     ),
     h(

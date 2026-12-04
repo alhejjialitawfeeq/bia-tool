@@ -1,9 +1,8 @@
 // One-minute spotlight tour. It starts on Home and follows the four steps:
 // welcome (with the author) -> the step bar -> a process's "Why this tier?" ->
 // Key findings -> Undo -> the Report page -> Start your own BIA.
-// It never opens by itself: a small "New here? Take the 1-minute tour" chip
-// is shown on every screen size until it is dismissed or the tour is seen
-// (remembered in localStorage). The tour never changes data: when a target is missing
+// It never opens by itself: it is offered from the Home link and Help ▾ only
+// (the tour remembers it was seen in localStorage). The tour never changes data: when a target is missing
 // (e.g. no processes yet) its card is shown centred instead.
 
 import { h, clear, contactLinks } from './components.js';
@@ -42,42 +41,6 @@ function markSeen() {
   }
 }
 
-function wasSeen() {
-  try {
-    return window.localStorage.getItem(TOUR_KEY) === '1';
-  } catch (e) {
-    return true; // no storage: do not nag on every load
-  }
-}
-
-function removeChip() {
-  document.getElementById('tour-chip')?.remove();
-}
-
-/** Phones: a dismissible chip instead of opening the tour over the page. */
-function showChip() {
-  removeChip();
-  const chip = h(
-    'div',
-    { id: 'tour-chip', class: 'tour-chip', role: 'region', 'aria-label': t('tour.chip') },
-    h('button', { type: 'button', class: 'tour-chip-btn', onclick: () => { removeChip(); startTour(); } }, t('tour.chip')),
-    h('button', { type: 'button', class: 'tour-chip-x', 'aria-label': t('tour.chipDismiss'), title: t('tour.chipDismiss'), onclick: () => { markSeen(); removeChip(); } }, '×')
-  );
-  // In the page flow below the content (never floating over Key findings)
-  const footer = document.querySelector('.site-footer');
-  if (footer) footer.before(chip);
-  else document.body.append(chip);
-}
-
-export function maybeAutoStartTour() {
-  if (!wasSeen()) showChip();
-}
-
-/** After the shell is rebuilt (language switch): show the chip again, in the new language. */
-export function refreshTourChip() {
-  if (!wasSeen()) showChip();
-}
-
 /** Wait (up to ~3 s) for a selector to appear after a route change. */
 function waitFor(selector, isStale) {
   return new Promise((resolve) => {
@@ -95,7 +58,6 @@ function waitFor(selector, isStale) {
 
 export function startTour(startAt = 0) {
   if (document.querySelector('dialog.tour[open]')) return;
-  removeChip();
   const trigger = document.activeElement;
   let i = startAt;
   let token = 0;

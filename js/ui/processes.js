@@ -10,7 +10,7 @@ import { menuButton } from './components.js';
 import { h, clear, tierBadge, incompleteBadge, issueCounts, emptyState, pageHeader, visuallyHidden, nextId } from './components.js';
 import { toastUndo } from './undo.js';
 import { stepHeader } from './stepper.js';
-import { addProcess, loadDemo, navigate } from '../actions.js';
+import { addProcess, navigate } from '../actions.js';
 import { quickDraftNotice, discardQuickDraft } from './wizard.js';
 
 export function newId() {
@@ -70,6 +70,7 @@ async function deleteFromList(id) {
 
 // Module-level UI state so sorting and filters survive re-renders.
 const ui = { sortKey: 'rank', sortDir: 'ascending', dept: '', tier: '', filtersOpen: null };
+const FILTER_MIN = 8;
 
 // "Show all columns" (wide screens) is remembered in this browser.
 export const COLS_KEY = 'bia-tool-cols';
@@ -120,16 +121,9 @@ function sortEntries(entries) {
 
 export function rtoCell(metrics) {
   if (!metrics.complete) return t('common.incomplete');
-  const src = metrics.rtoSource;
-  const word = t(src === 'O' ? 'rto.override' : 'rto.suggested');
-  return h(
-    'span',
-    { class: 'rto' },
-    fmtHours(metrics.effectiveRto),
-    ' ',
-    h('span', { class: `rto-tag rto-${src}`, title: word, 'aria-hidden': 'true' }, t(`rto.${src}`)),
-    visuallyHidden(` (${word})`)
-  );
+  // Only a manual override is tagged; a suggested RTO needs no label
+  if (metrics.rtoSource !== 'O') return h('span', { class: 'rto' }, fmtHours(metrics.effectiveRto));
+  return h('span', { class: 'rto' }, fmtHours(metrics.effectiveRto), ' ', h('span', { class: 'rto-tag rto-O' }, t('rto.manual')));
 }
 
 function rowActions(p) {
@@ -194,21 +188,6 @@ function prioritizedTable(entries, state) {
     'tbody',
     {},
     sortEntries(entries).map((e) => {
-      const more = h(
-        'button',
-        {
-          type: 'button',
-          class: 'link-btn more-details cards-only',
-          'aria-expanded': 'false',
-          onclick: (ev) => {
-            const btn = ev.currentTarget;
-            const open = btn.closest('tr').classList.toggle('show-more');
-            btn.setAttribute('aria-expanded', String(open));
-            btn.textContent = t(open ? 'proc.lessDetails' : 'proc.moreDetails');
-          }
-        },
-        t('proc.moreDetails')
-      );
       return h(
         'tr',
         {},
@@ -222,7 +201,7 @@ function prioritizedTable(entries, state) {
         h('td', { 'data-label': t('lbl.rpo'), class: `${extraCls('rpo')} card-extra` }, e.process.rpoHours === null ? '–' : fmtHours(e.process.rpoHours)),
         h('td', { 'data-label': t('lbl.peak'), class: `num ${extraCls('peak')} card-extra` }, String(e.metrics.peakAtMtpd)),
         h('td', { 'data-label': t('lbl.cumulative'), class: `num ${extraCls('cumulative')} card-extra` }, String(e.metrics.cumulative)),
-        h('td', { 'data-label': t('col.actions'), class: 'actions-cell' }, h('div', { class: 'row-actions-wrap' }, more, rowActions(e.process)))
+        h('td', { 'data-label': t('col.actions'), class: 'actions-cell' }, h('div', { class: 'row-actions-wrap' }, rowActions(e.process)))
       );
     })
   );
@@ -293,8 +272,7 @@ export function renderProcesses(container) {
           title: t('proc.emptyTitle'),
           text: t('proc.emptyText'),
           actions: [
-            h('button', { type: 'button', class: 'btn btn-primary', onclick: addProcess }, t('act.addProcess')),
-            h('button', { type: 'button', class: 'btn', onclick: loadDemo }, t('act.loadDemo'))
+            h('button', { type: 'button', class: 'btn btn-primary', onclick: addProcess }, t('act.addProcess'))
           ]
         }))
       );
@@ -361,6 +339,7 @@ export function renderProcesses(container) {
       )
     );
 
+    if (state.processes.length < FILTER_MIN) ui.dept = ui.tier = '';
     const byDept = (e) => !ui.dept || e.process.department.trim() === ui.dept;
     const shownRanked = ranked.filter(byDept).filter((e) => !ui.tier || String(e.metrics.tier) === ui.tier);
     const shownIncomplete = ui.tier ? [] : incomplete.filter(byDept);
@@ -373,7 +352,7 @@ export function renderProcesses(container) {
         h(
           'div',
           { class: 'table-tools' },
-          h('p', { class: 'muted' }, t('proc.shown', { shown: shownRanked.length, total: ranked.length })),
+          h('p', { class: 'muted' }, t(ranked.length === 1 ? 'proc.shown.one' : 'proc.shown.other', { shown: shownRanked.length, total: ranked.length })),
           h(
             'label',
             { class: 'check-inline table-only' },
@@ -394,18 +373,21 @@ export function renderProcesses(container) {
       );
     }
 
-    // Phones: filters and sorting fold into one "Filter and sort" line (open when a filter is active)
-    const phone = window.matchMedia && window.matchMedia('(max-width: 599px)').matches;
-    const active = Number(Boolean(ui.dept)) + Number(Boolean(ui.tier));
-    const open = ui.filtersOpen !== null ? ui.filtersOpen : !phone || active > 0;
-    const details = h(
-      'details',
-      { class: 'filter-details', open: open || null, ontoggle: (e) => { if (e.currentTarget.open !== open) ui.filtersOpen = e.currentTarget.open; } },
-      h('summary', {}, t('proc.filterSort'), active ? h('span', { class: 'filter-count' }, ` (${active})`) : null),
-      filters,
-      ranked.length ? sortControls : null
-    );
-    container.append(h('section', { class: 'card filter-card', 'aria-label': t('proc.filters') }, details), rankedSection);
+    // "Filter and sort" starts folded, and only appears once the list is long (8+ processes)
+    if (state.processes.length < FILTER_MIN) {
+      container.append(rankedSection);
+    } else {
+      const active = Number(Boolean(ui.dept)) + Number(Boolean(ui.tier));
+      const open = ui.filtersOpen !== null ? ui.filtersOpen : active > 0;
+      const details = h(
+        'details',
+        { class: 'filter-details', open: open || null, ontoggle: (e) => { if (e.currentTarget.open !== open) ui.filtersOpen = e.currentTarget.open; } },
+        h('summary', {}, t('proc.filterSort'), active ? h('span', { class: 'filter-count' }, ` (${active})`) : null),
+        filters,
+        ranked.length ? sortControls : null
+      );
+      container.append(h('section', { class: 'card filter-card', 'aria-label': t('proc.filters') }, details), rankedSection);
+    }
 
     if (incomplete.length) {
       container.append(

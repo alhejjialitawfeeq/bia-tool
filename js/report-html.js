@@ -47,7 +47,7 @@ function ratingCell(v, outlined = false) {
 }
 
 function rtoText(tr, m) {
-  return `${tr.hours(m.effectiveRto)} <span class="tag">${esc(tr(`rto.${m.rtoSource}`))}</span>`;
+  return m.rtoSource === 'O' ? `${tr.hours(m.effectiveRto)} <span class="tag">${esc(tr('rto.manual'))}</span>` : tr.hours(m.effectiveRto);
 }
 
 /**
@@ -144,7 +144,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
     <li><strong>${esc(tr('about.deps'))}</strong> ${esc(tr('about.depsRule'))}</li>
   </ol>
   <h3>${esc(tr('lim.title'))}</h3>
-  <ul>${['lim.step', 'lim.rto', 'lim.rpo', 'lim.subjective'].map((k) => `<li>${esc(tr(k))}</li>`).join('')}</ul>
+  <ul>${['lim.step', 'lim.rto', 'lim.subjective'].map((k) => `<li>${esc(tr(k))}</li>`).join('')}</ul>
   <p class="small muted"><strong>${esc(tr('lim.regionalTitle'))}</strong> ${esc(tr('lim.regional'))}</p>
   <p class="small muted">${esc(tr('about.refIntro'))} <span dir="ltr" lang="en">${esc(CITATIONS.join('; '))}</span></p>
 </section>`);
@@ -181,7 +181,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
     res.push(
       `<div class="keep"><h3>${esc(tr('dash.heat'))}</h3>`,
       table(
-        ['#', tr('col.process'), ...buckets.map((b) => tr.hours(b))],
+        ['#', tr('col.process'), ...buckets.map((b) => tr.axis(b))],
         ranked.map((e) => [td(String(e.rank), 'class="num"'), td(user(e.process.name)), ...e.metrics.peaks.map((v, i) => ratingCell(v, e.metrics.mtpdIndex === i))]),
         'heat'
       ),
@@ -195,7 +195,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
       `<p>${TIERS.map((t, i) => `${esc(tr(`tier.${t.id}`))}: ${counts[i]}`).join(' &nbsp;|&nbsp; ')}</p></div>`
     );
   }
-  res.push(`<h3>${esc(tr('dash.deps'))}</h3>`);
+  res.push(`<h3>${esc(tr('rep.deps'))}</h3>`);
   for (const type of dependencySummary(state.processes, s, state.resources)) {
     const typeLabel = tr(`dep.${type.key}`);
     res.push(`<h4>${esc(typeLabel)}</h4>`);
@@ -205,7 +205,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
     }
     res.push(
       table(
-        [tr('deps.col.dependency'), tr('deps.col.count'), tr('deps.col.tier'), tr('deps.col.rto'), ...(type.key === 'itSystems' ? [tr('deps.col.rpo')] : []), tr('deps.col.alt'), tr('deps.col.cap'), tr('deps.col.gap'), tr('deps.col.processes')],
+        [tr('deps.col.dependency'), tr('rep.depNo'), tr('deps.col.tier'), tr('deps.col.rto'), ...(type.key === 'itSystems' ? [tr('deps.col.rpo')] : []), tr('deps.col.alt'), tr('deps.col.cap'), tr('deps.col.gap'), tr('deps.col.processes')],
         type.rows.map((r) => {
           const flags = depFlags(r, tr);
           return [
@@ -259,7 +259,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
   ])}
   <h4>${esc(tr('tab.ratings'))}</h4>
   ${table(
-    [tr('col.category'), ...buckets.map((b) => tr.hours(b))],
+    [tr('col.category'), ...buckets.map((b) => tr.axis(b))],
     CATEGORIES.map((c) => [
       td(esc(tr(`cat.${c.key}`)), 'class="rowhead"'),
       ...p.ratings[c.key].map((v, b) => ratingCell(v, m.complete && m.mtpdIndex === b && v >= s.threshold))

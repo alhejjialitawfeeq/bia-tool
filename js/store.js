@@ -51,10 +51,13 @@ function loadHistory() {
 }
 
 /** Writes the history; when storage is full the oldest entries are left out until it fits (memory keeps all). */
+export const PERSIST_LIMIT = 10;
+
 function saveHistory() {
+  // 30 steps in memory; only the last 10 each way are kept in storage (snapshots are whole states)
   const json = history.toJSON();
-  let past = json.past;
-  let future = json.future;
+  let past = json.past.slice(-PERSIST_LIMIT);
+  let future = json.future.slice(-PERSIST_LIMIT);
   for (;;) {
     try {
       window.localStorage.setItem(HISTORY_KEY, JSON.stringify({ v: 1, past, future }));
@@ -187,8 +190,14 @@ function scheduleSave() {
   saveTimer = setTimeout(flushSave, 300);
 }
 
+/** pagehide: write only a save that is still waiting (never rewrites storage for nothing). */
+export function flushPendingSave() {
+  if (saveTimer !== null) flushSave();
+}
+
 export function flushSave() {
   clearTimeout(saveTimer);
+  saveTimer = null;
   if (saveBlocked) {
     emitStatus(currentStatus());
     return;

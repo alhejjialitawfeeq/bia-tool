@@ -61,7 +61,7 @@ export const TEMPLATES = [
   {
     // patient appointments and registration, consultations, pharmacy dispensing, medical records access
     id: 'healthcare',
-    curve: [[1, 2], [4, 3], [24, 4], [72, 5]],
+    curve: [[1, 2], [4, 3], [24, 4], [168, 5]],
     areas: ['healthSafety', 'customer', 'legal'],
     profile: { operational: -1, reputational: -1, financial: -2 },
     dependencies: {

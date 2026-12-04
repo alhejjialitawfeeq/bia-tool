@@ -114,7 +114,7 @@ function isolateCategory(_e, item, legend) {
 
 export function impactChartConfig(process, settings, { animate = true, responsive = true, legend = true, tr = cur() } = {}) {
   const m = computeMetrics(process, settings);
-  const labels = settings.buckets.map((b) => tr.hours(b));
+  const labels = settings.buckets.map((b) => tr.axis(b));
   const rtl = tr.rtl;
   const font = { family: rtl ? AR_FONT : FONT };
   return {
@@ -199,7 +199,7 @@ function ratingsTable(process, settings) {
     'table',
     {},
     h('caption', {}, tr('chart.ratingsCaption', { name: process.name })),
-    h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, tr('col.category')), settings.buckets.map((b) => h('th', { scope: 'col' }, tr.hours(b))))),
+    h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, tr('col.category')), settings.buckets.map((b) => h('th', { scope: 'col' }, tr.axis(b))))),
     h('tbody', {}, CATEGORIES.map((c) => h('tr', {}, h('th', { scope: 'row' }, tr(`cat.${c.key}`)), process.ratings[c.key].map((v) => h('td', {}, v ? String(v) : '–')))))
     )
   );

@@ -83,7 +83,7 @@ test('every literal key used in the code exists in both dictionaries', async () 
     for (const m of src.matchAll(/issue\('[A-Z_]+', [^,]+, '([a-zA-Z0-9_.]+)'/g)) used.add(m[1]);
     for (const m of src.matchAll(/add\([^,]+, '([a-zA-Z0-9_.]+)'/g)) used.add(m[1]);
   }
-  const keys = [...used].flatMap((k) => (k === 'issue.errors' || k === 'issue.warnings' ? [`${k}.one`, `${k}.other`] : [k]));
+  const keys = [...used].flatMap((k) => (['issue.errors', 'issue.warnings', 'issue.check', 'deps.count'].includes(k) ? [`${k}.one`, `${k}.other`] : [k]));
   assert.ok(keys.length > 150, `found ${keys.length} keys`);
   const missing = keys.filter((k) => !(k in en) || !(k in ar));
   assert.deepEqual(missing, []);

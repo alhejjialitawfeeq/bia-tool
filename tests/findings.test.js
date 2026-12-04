@@ -10,7 +10,7 @@ const ar = translator('ar');
 test('demo key findings (English) are generated from the data', () => {
   const state = buildDemoData('2026-12-02');
   const lines = keyFindings(state).map((f) => findingText(f, en));
-  assert.equal(lines[0], 'Recover Shipment Dispatch & Fleet Routing first: it becomes intolerable after 4h (target recovery 1h).');
+  assert.equal(lines[0], 'Recover Shipment Dispatch & Fleet Routing first: it becomes intolerable by 4h (target recovery 1h).');
   assert.equal(lines[1], '2 shared critical dependencies: Telecom provider MPLS/4G (4 processes) and Second Industrial City Warehouse (2 processes).');
   assert.ok(lines.includes('1 Critical, 2 High and 3 Medium priority activities.'), lines.join(' | '));
   assert.ok(lines.includes('1 activity has warnings to review.'), lines.join(' | '));
@@ -51,13 +51,14 @@ test('"Why this tier?" explanation', () => {
   const state = buildDemoData('2026-12-02');
   assert.equal(
     tierExplanation(state.processes[0], state.settings, en),
-    'Tier 1 because Operational impact reaches 4 (Major) at 4h → MTPD 4h; suggested RTO is the previous step (1h).'
+    'Priority T1: Operational impact becomes Major at 4h, so recover within 1h.'
   );
+  assert.equal(tierExplanation(state.processes[0], state.settings, translator('ar')), 'الأولوية T1: يصبح الأثر التشغيلي كبيراً عند 4 س، لذا استعِد خلال 1 س.');
   const p = JSON.parse(JSON.stringify(state.processes[0]));
   for (const k of Object.keys(p.ratings)) p.ratings[k] = [1, 1, 1, 1, 1, 1, 1];
-  assert.match(tierExplanation(p, state.settings, en), /^Tier 4 because no category reaches T = 4 within 30d/);
+  assert.match(tierExplanation(p, state.settings, en), /^Priority T4: no impact becomes unacceptable \(level 4\) within 30d/);
   p.ratings.customer = [4, 5, 5, 5, 5, 5, 5];
-  assert.match(tierExplanation(p, state.settings, en), /half of the first step \(0.5h\)/);
+  assert.match(tierExplanation(p, state.settings, en), /recover within 0\.5h\.$/);
 });
 
 test('Arabic counts use dual/plural forms and dates are isolated LTR', () => {

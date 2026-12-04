@@ -148,14 +148,18 @@ test('B: own work -> Load sample -> "Back to my work" restores it exactly; the H
   await page.fill('#org-assessor', 'Ali');
   await page.waitForTimeout(400);
   const own = await stored(page);
-  await go(page, '#/processes');
-  await page.click('main .empty-state button:has-text("Load demo")');
+  // Round 6: the empty states no longer offer the sample; it is under Advanced settings → Your data
+  await go(page, '#/settings');
+  await page.click('#s-data-sec > summary');
+  await page.click('#set-demo-logistics');
   await page.waitForSelector('.findings-list li');
   assert.equal(await page.locator('dialog[open]').count(), 0);
-  assert.match(await page.locator('#banner-return').innerText(), /You're looking at the sample\. Your own work \(Gulf Dental Clinics, 0 processes\) is kept safe\./);
+  assert.match(await page.locator('#banner-return').innerText(), /You're looking at the sample\. Your own work \(Gulf Dental Clinics\) is kept safe\./);
   assert.match(await page.locator('#toast-region .toast-text').last().innerText(), /^Sample loaded: Najd Horizon Logistics Co\. \(fictional\)\.$/);
   await go(page, '#/home');
-  assert.match(await page.locator('#home-prev').innerText(), /Previous work: Gulf Dental Clinics, 0 processes, saved \d{4}-\d{2}-\d{2}\./);
+  // Round 6: one offer at a time – the Home card waits until the banner is gone
+  await page.waitForSelector('.home-steps');
+  assert.equal(await page.locator('#home-prev').count(), 0);
   await page.click('#banner-return [data-action="return-restore"]');
   await page.waitForTimeout(400);
   assert.deepEqual(await stored(page), own);
@@ -289,17 +293,17 @@ test('D: the stepper shows the current step on each route (English and Arabic, d
       await page.addInitScript((l) => localStorage.setItem('bia-tool-lang', l), lang);
       for (const [hash, id, n] of STEP_ROUTES) {
         await go(page, hash);
-        if (phone && hash.includes('quick')) {
-          // Part G: on phones Quick add shows only its own 4-part progress, so its first card is on the first screen
+        if (hash.includes('quick')) {
+          // Quick add shows only its own question bar (Round 6: at every width), so its first card is on the first screen
           await page.waitForSelector('#wiz-step-title');
           assert.equal(await page.locator('.stepper-nav').isVisible(), false);
           const top = await page.locator('.wiz-card, #wiz-step-title').first().evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
-          assert.ok(top <= 300, `${lang}: the Quick add card starts at ${top}px`);
+          if (phone) assert.ok(top <= 300, `${lang}: the Quick add card starts at ${top}px`);
           continue;
         }
         await page.waitForSelector('.stepper-nav');
         assert.equal(await page.locator('.stepper-link[aria-current="step"]').getAttribute('data-step'), id, `${lang} ${hash}`);
-        assert.equal(await page.locator('.step-eyebrow').count() > 0 || hash.includes('quick'), true);
+        assert.equal(await page.locator('.step-eyebrow').count(), 0, 'Round 6: no "Step n of 4" kicker next to the stepper');
         if (phone) {
           const text = await page.locator('.stepper-toggle-text').innerText();
           assert.match(text, lang === 'en' ? new RegExp(`^Step ${n} of 4 · `) : new RegExp(`^الخطوة ${n} من 4 · `));
@@ -334,14 +338,14 @@ test('D: Next goes 1 -> 4, Back goes 4 -> 3; Next is never blocked', async () =>
   await startOwn(page);
   await page.waitForSelector('#step-footer');
   assert.equal(await page.locator('#step-footer .step-back').count(), 0, 'step 1 has no Back');
-  assert.match(await page.locator('#step-footer').innerText(), /You can come back to this later\./);
-  assert.match(await page.locator('#step-next').innerText(), /Next: Your processes/);
+  assert.equal(await page.locator('.step-later').count(), 0, 'Round 6: no "come back later" line');
+  assert.match(await page.locator('#step-next').innerText(), /Next: Processes/);
   for (const [hash, title] of [['#/processes', /Processes/], ['#/dashboard', /Results/], ['#/report', /Report/]]) {
     await page.click('#step-next');
     await page.waitForFunction(([h, re]) => location.hash === h && new RegExp(re).test(document.getElementById('page-title')?.textContent || ''), [hash, title.source]);
   }
   assert.equal(await page.locator('#step-next').count(), 0);
-  assert.match(await page.locator('#step-finish').innerText(), /Finish – go to Home/);
+  assert.match(await page.locator('#step-finish').innerText(), /^Done$/);
   assert.match(await page.locator('#step-footer .step-back').innerText(), /Back: Results/);
   await page.click('#step-footer .step-back');
   await page.waitForFunction(() => location.hash === '#/dashboard');
@@ -375,7 +379,7 @@ test('D: Quick add keeps its answers when leaving (no dialog), after a reload, a
   await page.waitForSelector('#wiz-name');
   await page.fill('#wiz-name', 'Draft process');
   await page.fill('#wiz-department', 'Ops');
-  await page.click('.nav-list a[data-key="dashboard"]');
+  await go(page, '#/dashboard'); // Round 6: no page stepper in Quick add; leave by changing the page
   await page.waitForFunction(() => location.hash === '#/dashboard');
   assert.equal(await page.locator('dialog[open]').count(), 0);
   await go(page, '#/processes');
@@ -416,7 +420,7 @@ test('D: an editor draft with errors is kept when leaving and shown again on ret
   await page.click('.process-link >> nth=0');
   await page.waitForSelector('#f-name');
   await page.fill('#f-name', '');
-  await page.click('.nav-list a[data-key="organization"]');
+  await page.click('.stepper-link[data-step="organization"]');
   await page.waitForFunction(() => location.hash === '#/organization');
   assert.equal(await page.locator('dialog[open]').count(), 0);
   assert.match(await page.locator('#toast-region .toast-text').last().innerText(), /are kept as a draft\./);
@@ -493,35 +497,34 @@ test('E: the process table shows 6 columns; "Show all columns" adds the rest and
   await ctx.close();
 });
 
-test('E: phone cards show the essentials; "More details" reveals the rest', async () => {
+test('E: phone cards show the essentials only (Round 6: no "More details")', async () => {
   const { ctx, page, problems } = await freshPage(PHONE);
   await go(page, '#/processes');
   await page.waitForSelector('.prioritized-table tbody tr');
   const row = page.locator('.prioritized-table tbody tr').first();
   const shown = () => row.evaluate((tr) => [...tr.querySelectorAll('td')].filter((td) => td.getClientRects().length).length);
   assert.equal(await shown(), 5, 'name, priority, MTPD, RTO and the actions');
-  await row.locator('.more-details').click();
-  assert.equal(await row.locator('.more-details').getAttribute('aria-expanded'), 'true');
-  assert.equal(await shown(), 11);
+  assert.equal(await page.locator('.more-details').count(), 0);
   assert.deepEqual(problems, []);
   await ctx.close();
 });
 
-test('E: no tour opens by itself at 1366 px; a chip offers it; Results has a jump list and no intro card in Try mode', async () => {
+test('E: no tour opens by itself at 1366 px (Round 6: no chip either); Results has a jump list and no intro card', async () => {
   const { ctx, page, problems } = await freshPage({}, { tourSeen: false });
   await page.goto(env.base);
   await page.waitForSelector('#page-title');
   await page.waitForTimeout(800);
   assert.equal(await page.locator('dialog.tour[open]').count(), 0, 'no tour modal');
-  assert.ok(await page.locator('#tour-chip').isVisible());
+  assert.equal(await page.locator('#tour-chip').count(), 0, 'the tour is offered only from the Home link and Help');
   await go(page, '#/dashboard');
   await page.waitForSelector('.findings-list li');
-  assert.equal(await page.locator('.card.hero').count(), 0, 'no introduction card in Try mode');
+  assert.equal(await page.locator('.card.hero').count(), 0, 'no introduction card');
   assert.deepEqual(await page.locator('.jump-list button').allInnerTexts(), ['Findings', 'Heat map', 'Dependencies']);
   await page.click('.jump-list button[data-jump="d-heat"]');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'd-heat');
-  // the chip starts the tour; it begins on Home and its second step points at the step bar
-  await page.click('#tour-chip .tour-chip-btn');
+  // the Home link starts the tour; its second step points at the step bar
+  await go(page, '#/home');
+  await page.click('#home-tour');
   await page.waitForSelector('dialog.tour[open]');
   await page.click('.tour-next');
   await page.waitForFunction(() => document.querySelector('dialog.tour')?.getAttribute('data-step') === 'steps');

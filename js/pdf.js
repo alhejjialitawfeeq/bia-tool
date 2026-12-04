@@ -233,7 +233,7 @@ export async function generatePdf(state) {
     heading('Recovery priorities', 2);
     table({
       head: [['Rank', 'Process', 'MTPD', 'Target RTO', 'Tier']],
-      body: ranked.map((e) => [String(e.rank), e.process.name, formatMtpd(e.metrics, buckets), `${formatHours(e.metrics.effectiveRto)} ${e.metrics.rtoSource}`, tierInfo(e.metrics.tier).label]),
+      body: ranked.map((e) => [String(e.rank), e.process.name, formatMtpd(e.metrics, buckets), `${formatHours(e.metrics.effectiveRto)}${e.metrics.rtoSource === 'O' ? ' (set manually)' : ''}`, tierInfo(e.metrics.tier).label]),
       columnStyles: { 0: { halign: 'center', cellWidth: 12 }, 2: { cellWidth: 20, halign: 'center' }, 3: { cellWidth: 24, halign: 'center' }, 4: { cellWidth: 26 } },
       didParseCell: (data) => {
         if (data.section === 'body' && data.column.index === 4) tierCellStyle(data, ranked[data.row.index].metrics.tier);
@@ -265,9 +265,9 @@ export async function generatePdf(state) {
   );
   kvTable([
     ['Impact categories', CATEGORIES.map((c) => c.label).join(', ')],
-    ['Time buckets', buckets.map((b) => `${formatHours(b)} (${b}h)`).join(', ')],
+    ['Time buckets', buckets.map((b) => (formatHours(b) === `${b}h` ? formatHours(b) : `${formatHours(b)} (${b}h)`)).join(', ')],
     ['Rating scale', SCALE.map((x) => `${x.value} ${x.label}`).join(', ')],
-    ['Threshold T', `${s.threshold} (${SCALE[s.threshold - 1].label})`]
+    ['Unacceptable level', `${s.threshold} (${SCALE[s.threshold - 1].label})`]
   ]);
   heading('Rating scale (organisation-defined descriptors)', 2);
   table({
@@ -289,7 +289,6 @@ export async function generatePdf(state) {
   bullets([
     'MTPD has step resolution: it can only take the values of the configured time buckets.',
     'The suggested RTO is the previous step and needs expert judgement; a manual override with a reason may be more realistic.',
-    'RPO greater than RTO is a sanity check, not a rule.',
     'Ratings are subjective and must be validated by process owners and approved by top management.'
   ], 9.5);
   para(`Regional context: ${EN('lim.regional')}`, { size: 9, color: MUTED });
@@ -311,7 +310,7 @@ export async function generatePdf(state) {
         e.process.department,
         e.process.owner,
         formatMtpd(e.metrics, buckets),
-        `${formatHours(e.metrics.effectiveRto)} ${e.metrics.rtoSource}`,
+        `${formatHours(e.metrics.effectiveRto)}${e.metrics.rtoSource === 'O' ? ' (set manually)' : ''}`,
         e.process.rpoHours === null ? '-' : formatHours(e.process.rpoHours),
         tierInfo(e.metrics.tier).label,
         String(e.metrics.peakAtMtpd),
@@ -367,7 +366,7 @@ export async function generatePdf(state) {
     para('Each cell is the highest rating across categories at that time. The outlined cell is the MTPD.', { size: 8, color: MUTED });
 
     ensure(84); // keep the heading with its chart
-    heading('Processes by tier', 2);
+    heading('Processes by priority', 2);
     const counts = tierCounts(ranked);
     const dImg = renderOffscreen(doughnutConfig(counts, { animate: false, responsive: false, tr: EN }), 600, 360);
     image(dImg, 110, 66);
@@ -385,7 +384,7 @@ export async function generatePdf(state) {
     const isIt = type.key === 'itSystems';
     const off = isIt ? 1 : 0;
     table({
-      head: [['Dependency', 'Count', 'Highest tier', 'Required recovery time', ...(isIt ? ['Required data recovery point'] : []), 'Alternative?', 'Current capability', 'Gap', 'Dependent processes']],
+      head: [['Dependency', 'No.', 'Highest tier', 'Required recovery time', ...(isIt ? ['Required data recovery point'] : []), 'Alternative?', 'Current capability', 'Gap', 'Dependent processes']],
       body: type.rows.map((r) => [
         [r.name, ...depFlags(r, EN).map((f) => `[${f}]`)].join('\n'),
         String(r.count),
@@ -503,12 +502,12 @@ export async function generatePdf(state) {
     any = true;
     heading(p.name, 3);
     table({
-      head: [['Type', 'Field', 'Message']],
-      body: [...v.errors.map((e) => ['ERROR', e.field, e.message]), ...v.warnings.map((w) => ['Warning', w.field, w.message])],
+      head: [['Type', 'Message']],
+      body: [...v.errors.map((e) => ['Error', e.message]), ...v.warnings.map((w) => ['Warning', w.message])],
       styles: { fontSize: 8.5 },
-      columnStyles: { 0: { cellWidth: 18, fontStyle: 'bold' }, 1: { cellWidth: 38 } },
+      columnStyles: { 0: { cellWidth: 20, fontStyle: 'bold' } },
       didParseCell: (data) => {
-        if (data.section === 'body' && data.column.index === 0) data.cell.styles.textColor = data.cell.raw === 'ERROR' ? [179, 38, 30] : [180, 83, 9];
+        if (data.section === 'body' && data.column.index === 0) data.cell.styles.textColor = data.cell.raw === 'Error' ? [179, 38, 30] : [180, 83, 9];
       }
     });
   }

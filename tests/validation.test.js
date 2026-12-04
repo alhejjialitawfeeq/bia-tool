@@ -79,12 +79,9 @@ describe('Process warnings', () => {
     assert.ok(codes(validateProcess(unsure, stateWith([unsure])).infos).includes('RPO_UNSURE'));
   });
 
-  test('RPO greater than effective RTO', () => {
+  test('RPO greater than effective RTO is not flagged (Round 6: it can be intended)', () => {
     const p = proc('a', '1145555', '1111111', { rpoHours: 5 }); // RTO 4h
-    const w = validateProcess(p, stateWith([p])).warnings.find((x) => x.code === 'RPO_GT_RTO');
-    assert.equal(w.message, MESSAGES.rpoGtRto);
-    const ok = proc('a', '1145555', '1111111', { rpoHours: 4 });
-    assert.ok(!codes(validateProcess(ok, stateWith([ok])).warnings).includes('RPO_GT_RTO'));
+    assert.deepEqual(codes(validateProcess(p, stateWith([p])).warnings), []);
   });
 
   test('Tier 1 with RPO > 4h', () => {
