@@ -2,6 +2,7 @@
 // banners and the guided tour.
 
 import { normalizeDigits } from './i18n/format.js';
+import { setUnsavedCheck } from './safe-import.js';
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus, isSaveBlocked } from './store.js';
 import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
 import { exportJson, downloadBackup, sampleActive, setSample, startOwnBia, navigate, markExported, translateDemoIfUnchanged } from './actions.js';
@@ -448,6 +449,8 @@ async function start() {
   sampleBanner();
   approvalBanner();
   maybeAutoStartTour();
+  setUnsavedCheck(() => Boolean(current.view && current.view.isDirty && current.view.isDirty()));
+  if (window.BIA_BOOT) window.BIA_BOOT.markStarted();
 }
 
 start();

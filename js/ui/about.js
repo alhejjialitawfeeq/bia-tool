@@ -6,7 +6,8 @@ import { h, pageHeader, contactLinks } from './components.js';
 import { tierParams } from '../engine.js';
 import { t, fmtHours, getLang } from '../i18n/index.js';
 
-const f = (text) => h('code', { class: 'formula', dir: 'ltr' }, text);
+// Formulas read left to right, unless the text is Arabic (a formula explained in words).
+const f = (text) => h('code', { class: 'formula', dir: /[\u0600-\u06FF]/.test(text) ? 'rtl' : 'ltr' }, text);
 
 function term(termKey, defKey) {
   return h('li', {}, h('strong', {}, t(termKey)), ' ', t(defKey));

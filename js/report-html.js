@@ -136,7 +136,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
   )}
   <h3>${esc(tr('rep.rules'))}</h3>
   <ol class="rules">
-    <li><strong>${esc(tr('about.peak'))}</strong> <code dir="ltr">${esc(tr('about.peakFormula'))}</code></li>
+    <li><strong>${esc(tr('about.peak'))}</strong> <code dir="${tr.rtl ? 'rtl' : 'ltr'}">${esc(tr('about.peakFormula'))}</code></li>
     <li><strong>${esc(tr('about.mtpd'))}</strong> ${esc(tr('about.mtpdRule', { t: s.threshold, beyond: tr('mtpd.beyond', { lastHours: buckets[buckets.length - 1] }) }))}</li>
     <li><strong>${esc(tr('about.rto'))}</strong> ${esc(tr('about.rtoRule'))}<br><em>${esc(tr('about.rtoGranularity'))}</em></li>
     <li><strong>${esc(tr('about.tier'))}</strong> ${esc(tr('about.tierRule', tierParams(s)))}</li>

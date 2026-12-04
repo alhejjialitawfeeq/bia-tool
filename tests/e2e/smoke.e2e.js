@@ -4,6 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -846,6 +847,119 @@ test('Round 4 / Part D4: Chart.js is only downloaded on pages with charts', asyn
   await page.waitForFunction(() => !!window.Chart && document.querySelectorAll('.chart-box canvas').length > 0);
   assert.equal(requests.filter((u) => u.includes('chart.umd')).length, 1, 'loaded once, versioned');
   assert.ok(requests.some((u) => /lib\/chart\.umd\.min\.js\?v=/.test(u)));
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+// ---------------------------------------------------------------------------
+// Round 5 / Part A: stale or mixed module versions (GitHub Pages deploy window)
+// ---------------------------------------------------------------------------
+/** engine.js as a stale cache serves it: the pre-Round 4 file had no ownerValidated export.
+ * Built from the current file (CI checks out one commit, so git history is not available). */
+const OLD_ENGINE = readFileSync(join(root, 'js/engine.js'), 'utf8').replace('export function ownerValidated(', 'function ownerValidated(');
+const RAW_ERROR = /does not provide an export|Failed to fetch dynamically imported module|SyntaxError/;
+
+test('Round 5 / A4: a stale engine.js at startup is recovered by one reload, never shown raw', async () => {
+  const { ctx, page } = await freshPage();
+  let served = 0;
+  await page.route('**/js/engine.js*', async (route) => {
+    if (served++ === 0) return route.fulfill({ status: 200, contentType: 'text/javascript', body: OLD_ENGINE });
+    return route.continue();
+  });
+  const navigations = [];
+  page.on('framenavigated', (f) => f === page.mainFrame() && navigations.push(f.url()));
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.findings-list li', { timeout: 15000 });
+  assert.ok(served >= 2, 'the fresh engine.js was fetched after the stale one');
+  assert.equal(navigations.length, 2, 'exactly one automatic reload');
+  assert.match(await page.locator('.findings-list').innerText(), /processes validated by owners/);
+  assert.doesNotMatch(await page.locator('body').innerText(), RAW_ERROR);
+  await ctx.close();
+});
+
+test('Round 5 / A4: an engine.js that stays stale shows the friendly message, not the raw error', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { ctx, page } = await freshPage();
+    if (lang === 'ar') await page.addInitScript(() => localStorage.setItem('bia-tool-lang', 'ar'));
+    await page.route('**/js/engine.js*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: OLD_ENGINE }));
+    await page.goto(`${base}#/dashboard`);
+    await page.waitForSelector('#bia-boot-banner.boot-banner-error', { timeout: 15000 });
+    const text = await page.locator('#bia-boot-banner').innerText();
+    assert.match(text, lang === 'en' ? /Couldn't load this feature\. Please refresh the page \(Ctrl\+Shift\+R\)\./ : /تعذّر تحميل هذه الميزة/);
+    assert.doesNotMatch(await page.locator('body').innerText(), RAW_ERROR);
+    await ctx.close();
+  }
+});
+
+test('Round 5 / A3: a mixed-version feature module (old page, new file) reloads once, then works', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await page.addInitScript(() => {
+    window.print = () => {
+      window.top.__printed = (window.top.__printed || 0) + 1;
+    };
+  });
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.findings-list li');
+  // the next print.js "comes from the new deploy" and needs an export the loaded engine lacks
+  let broken = 0;
+  await page.route('**/js/print.js*', async (route) => {
+    if (broken++ === 0) return route.fulfill({ status: 200, contentType: 'text/javascript', body: "import { notInThisVersion } from './engine.js';\nexport const printReport = () => notInThisVersion;\n" });
+    return route.continue();
+  });
+  await page.evaluate(() => { window.__beforeReload = true; });
+  const reloaded = page.waitForEvent('load');
+  page.evaluate(() => import('./js/actions.js').then((m) => m.printArabic())).catch(() => {});
+  await reloaded;
+  await page.waitForSelector('.findings-list li');
+  assert.equal(await page.evaluate(() => window.__beforeReload), undefined, 'the page reloaded');
+  await page.evaluate(() => import('./js/actions.js').then((m) => m.printArabic()));
+  await page.waitForFunction(() => window.__printed === 1);
+  assert.ok(await page.locator('#bia-print-frame').count());
+  assert.deepEqual(problems.filter((p) => !RAW_ERROR.test(p)), []);
+  await ctx.close();
+});
+
+test('Round 5 / A3: a feature that keeps failing shows the friendly bilingual message once', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { ctx, page } = await freshPage();
+    if (lang === 'ar') await page.addInitScript(() => localStorage.setItem('bia-tool-lang', 'ar'));
+    await page.route('**/js/csv.js*', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: "import { gone } from './engine.js';\nexport const buildCsv = gone;\n" }));
+    await page.goto(`${base}#/dashboard`);
+    await page.waitForSelector('.findings-list li');
+    // first failure: one automatic reload
+    const reloaded = page.waitForEvent('load');
+    page.evaluate(() => import('./js/actions.js').then((m) => m.exportCsv())).catch(() => {});
+    await reloaded;
+    await page.waitForSelector('.findings-list li');
+    // second failure in this tab: the friendly message
+    page.evaluate(() => import('./js/actions.js').then((m) => m.exportCsv())).catch(() => {});
+    await page.waitForSelector('dialog[open]');
+    const text = await page.locator('dialog[open]').innerText();
+    assert.match(text, lang === 'en' ? /Couldn't load this feature\. Please refresh the page \(Ctrl\+Shift\+R\)\./ : /تعذّر تحميل هذه الميزة\. يُرجى تحديث الصفحة/);
+    assert.doesNotMatch(text, RAW_ERROR);
+    assert.equal(await page.locator('dialog[open]').count(), 1, 'one message, no second error dialog');
+    await ctx.close();
+  }
+});
+
+test('Round 5 / A2: a newer version.json shows "A new version is available — reloading…" and reloads only once', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await page.route('**/version.json*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"version":"newer-build"}' }));
+  // the banner is only up until the reload: record what it said
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      const b = document.getElementById('bia-boot-banner');
+      if (b && b.textContent) sessionStorage.setItem('e2e-banner', b.textContent);
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const navigations = [];
+  page.on('framenavigated', (f) => f === page.mainFrame() && navigations.push(f.url()));
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForFunction(() => sessionStorage.getItem('e2e-banner'));
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('e2e-banner')), 'A new version is available — reloading…');
+  await page.waitForTimeout(2500); // the server still reports the newer build: no second reload
+  await page.waitForSelector('.findings-list li');
+  assert.equal(navigations.length, 2, 'one reload, no loop');
   assert.deepEqual(problems, []);
   await ctx.close();
 });

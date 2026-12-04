@@ -126,6 +126,13 @@ npm run stamp
 
 `tests/version.test.js` fails if a module is missing from the import map or the CSP hash of the import map is out of date.
 
+GitHub Pages ignores the `?v=` query when it serves a file, so for a few minutes after a deploy a browser can still mix old and new modules. Two safeguards handle this:
+
+- `js/boot.js` (a classic script that runs first) compares the page's version with `version.json`, fetched with `cache: 'no-store'`. If they differ, it shows *A new version is available — reloading…* and reloads once.
+- Every lazily loaded feature (PDF, print report, CSV) goes through `loadFeature()` in `js/safe-import.js`. It checks the version first. If a module still fails to load, it refreshes the cached files and reloads once. After that it shows a friendly message, never the raw error.
+
+`tests/versioning.test.js` fails if any import bypasses the import map, if any file is unversioned, or if a dynamic `import()` skips `loadFeature()`.
+
 `npm install` is only needed to refresh the vendored libraries:
 
 ```bash
@@ -167,6 +174,8 @@ js/storage.js         localStorage, JSON import/export, schema handling, backup 
 js/migrate.js         versioned schema migrations (pure, tested)
 js/csv.js             Excel-compatible CSV export (pure, tested)
 js/lib-loader.js      loads lib/*.js on demand
+js/boot.js            version guard and recovery from stale or mixed files (classic script, runs first)
+js/safe-import.js     loadFeature(): guarded dynamic imports with a friendly message
 js/pdf.js             English PDF report (jsPDF is loaded only on export)
 js/report-html.js     print-ready HTML report (used for Arabic)
 js/print.js           prints the HTML report from a hidden frame

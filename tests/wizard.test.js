@@ -157,7 +157,7 @@ test('duration words: units and plural forms', () => {
 test('the Methodology page documents the same mapping the wizard uses', () => {
   assert.match(en['about.quickRule'], /other categories are rated 1/);
   assert.match(en['about.quickRule'], /max\(1, overall \+ offset\)/);
-  assert.match(ar['about.quickRule'], /max\(1, الإجمالي \+ الإزاحة\)/);
+  assert.match(ar['about.quickRule'], /«الإجمالي \+ الإزاحة» \(ولا تقل عن 1\)/);
   // unselected -> 1 without a template, for every overall value 1..5, as documented
   const r = buildRatings([1, 2, 3, 4, 5], ['financial']);
   assert.deepEqual(r.operational, [1, 1, 1, 1, 1]);
