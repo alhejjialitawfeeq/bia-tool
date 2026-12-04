@@ -173,6 +173,17 @@ fonts/                Arabic UI font (woff2, OFL)
 tests/*.test.js       unit tests
 ```
 
+## How this was built
+
+> Built with AI coding assistance (Claude Code). Methodology, business rules, review rounds and acceptance testing were defined and directed by Ali Alhejji.
+>
+> <span dir="rtl" lang="ar">بُنيت بمساعدة أدوات البرمجة بالذكاء الاصطناعي (Claude Code). المنهجية وقواعد العمل وجولات المراجعة واختبارات القبول من تصميم وإشراف علي آل حجي.</span>
+
+1. **Problem**: SMEs and students need a quick, transparent way to see which activities to recover first after a disruption, and how fast.
+2. **Specification**: the calculation rules (MTPD, RTO, tiers, single points of failure), the bilingual interface and the report were written up as requirements first.
+3. **Independent review rounds**: a risk manager, a BCM practitioner, QA, a UX specialist and HR each reviewed the tool and listed issues.
+4. **Corrections**: each round became a set of fixes with automated tests, accepted by testing the result. For example, the single point of failure rule was corrected from "shared by two or more critical processes" to "no alternative and supports a Tier 1/2 process".
+
 ## Privacy
 
 - There is no server: the app is static files.

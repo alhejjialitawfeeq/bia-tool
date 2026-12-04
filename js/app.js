@@ -3,7 +3,7 @@
 
 import { normalizeDigits } from './i18n/format.js';
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus } from './store.js';
-import { h, clear, icon, showBanner, hideBanner } from './ui/components.js';
+import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
 import { exportJson, sampleActive, setSample, startOwnBia, navigate, markExported, translateDemoIfUnchanged } from './actions.js';
 import { renderHome } from './ui/home.js';
 import { nextStepBar } from './ui/nextstep.js';
@@ -188,6 +188,13 @@ function buildShell() {
             },
             t('footer.readDisclaimer')
           )
+        ),
+        // Recruiters on phones see the author without opening the tour or the menu.
+        h(
+          'div',
+          { class: 'footer-author', role: 'group', 'aria-label': t('footer.authorLinks') },
+          h('span', {}, t('home.by')),
+          contactLinks(['linkedin', 'portfolio'], { cls: 'footer-links' })
         )
       )
     ),

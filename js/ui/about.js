@@ -79,6 +79,14 @@ export function renderAbout(container) {
       h('p', { class: 'author-bio' }, t('author.bio')),
       contactLinks(['portfolio', 'linkedin', 'email', 'whatsapp', 'telegram'], { cls: 'author-links' })
     ),
+    h(
+      'section',
+      { class: 'card prose', 'aria-labelledby': 'a-built' },
+      h('h2', { id: 'a-built' }, t('about.builtTitle')),
+      h('p', { class: 'ai-disclosure', id: 'ai-disclosure' }, h('strong', {}, t('about.aiDisclosure'))),
+      h('ol', {}, ['built1', 'built2', 'built3', 'built4'].map((k) => h('li', {}, t(`about.${k}`)))),
+      h('p', {}, t('about.builtExample'))
+    ),
     h('section', { class: 'card prose', 'aria-labelledby': 'a-about' }, h('h2', { id: 'a-about' }, t('about.aboutTitle')), h('p', {}, t('about.privacy'))),
     h('section', { class: 'card prose', 'aria-labelledby': 'a-disc' }, h('h2', { id: 'a-disc' }, t('about.disclaimerTitle')), h('p', {}, t('disclaimer')))
   );
