@@ -98,7 +98,6 @@ export function stepHeader(stepIndex, title, intro, ...actions) {
 export function stepFooter(routeKey) {
   const cur = stepForRoute(routeKey);
   if (cur === null || routeKey === 'wizard' || routeKey === 'editor') return null;
-  const status = workflowStatus(getState(), { exported: wasExported() });
   const prev = WORKFLOW[cur - 1];
   const next = WORKFLOW[cur + 1];
   const back = prev
@@ -135,7 +134,6 @@ export function stepFooter(routeKey) {
   return h(
     'nav',
     { class: 'step-footer', id: 'step-footer', 'aria-label': t('step.label') },
-    status.steps[cur].done ? null : h('p', { class: 'step-later muted' }, t('step.later')),
     h('div', { class: 'step-footer-row' }, back, fwd)
   );
 }

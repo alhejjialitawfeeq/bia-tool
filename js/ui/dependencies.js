@@ -2,8 +2,8 @@
 
 import { parseNumberInput } from '../i18n/format.js';
 import { dependencySummary, ALTERNATIVES, isValidHours } from '../engine.js';
-import { t, fmtHours } from '../i18n/index.js';
-import { h, tierBadge, incompleteBadge, icon, emptyState } from './components.js';
+import { t, tCount, fmtHours } from '../i18n/index.js';
+import { h, tierBadge, incompleteBadge, icon } from './components.js';
 import { update } from '../store.js';
 
 /**
@@ -85,13 +85,8 @@ export function depColumns(typeKey) {
 
 export function dependencySummaryView(state) {
   const summary = dependencySummary(state.processes, state.settings, state.resources);
-  if (summary.every((type) => !type.rows.length)) {
-    return emptyState({
-      title: t('deps.emptyTitle'),
-      text: t('deps.emptyText'),
-      actions: state.processes.length ? [h('a', { class: 'btn', href: '#/processes' }, t('dash.goProcesses'))] : []
-    });
-  }
+  // nothing recorded: the Results page leaves the section out
+  if (summary.every((type) => !type.rows.length)) return null;
   const wrap = h('div', { class: 'dep-summary' });
   const open = !isMobile();
   for (const type of summary) {
@@ -104,7 +99,7 @@ export function dependencySummaryView(state) {
         'summary',
         { class: 'dep-summary-head' },
         h('span', { class: 'dep-type-name' }, label),
-        h('span', { class: 'dep-type-count' }, t('deps.count', { n: type.rows.length })),
+        h('span', { class: 'dep-type-count' }, tCount('deps.count', type.rows.length)),
         flagged ? h('span', { class: 'badge badge-spof' }, t('deps.flagged', { n: flagged })) : null
       )
     );

@@ -983,7 +983,6 @@ html[dir="rtl"] .step-eyebrow { text-transform: none; letter-spacing: 0; }
 .step-intro { margin: 0; color: var(--c-muted); max-width: 70ch; }
 
 .step-footer { margin-top: 1.5rem; padding: 0.6rem 0.75rem; background: var(--c-subtle); border: 1px solid var(--c-border); border-radius: var(--radius); }
-.step-later { margin: 0 0 0.4rem; font-size: 0.875rem; text-align: end; }
 .step-footer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .step-footer-row .step-next, .step-footer-row .step-finish { margin-inline-start: auto; }
 .step-footer .btn { white-space: normal; height: auto; min-height: var(--touch); }
@@ -994,7 +993,6 @@ html[dir="rtl"] .step-eyebrow { text-transform: none; letter-spacing: 0; }
   }
   .step-footer-row { flex-wrap: nowrap; }
   .step-footer-row .btn { flex: 1 1 0; justify-content: center; text-align: center; font-size: 0.9rem; padding-inline: 0.5rem; }
-  .step-later { text-align: center; margin-bottom: 0.3rem; font-size: 0.8rem; }
 }
 
 /* Drafts, row menus, Report page */
@@ -1067,8 +1065,7 @@ html[dir="rtl"] .step-eyebrow { text-transform: none; letter-spacing: 0; }
 }
 @media (max-width: 1023px) {
   .table-only { display: none; }
-  .prioritized-table tr:not(.show-more) .card-extra { display: none; }
-  .more-details { min-height: var(--touch); }
+  .prioritized-table .card-extra { display: none; }
 }
 
 /* Results: "On this page" jump list */
@@ -1163,4 +1160,17 @@ html[data-route="home"] #banner-sample [data-action="sample-start"] { display: n
 }
 @media (max-width: 599px) {
   .banner-info strong .label-long { display: none; }
+}
+
+/* Round 6 / Part C: dependency flags sit on their own line with square-ish corners (no oval when they wrap) */
+.dep-name { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; }
+.badge-spof, .badge-spof-hard, .badge-shared { display: inline-block; border-radius: 6px; line-height: 1.3; padding-block: 0.15rem; }
+/* Dependency tables fit 1366 px: headers wrap, controls take the column width */
+@media (min-width: 1024px) {
+  .dep-table thead th { white-space: normal; vertical-align: bottom; }
+  .dep-table .dep-alt { min-width: 0; width: 100%; max-width: 9.5rem; }
+  .dep-table .dep-cap { width: 5.5rem; }
+  .dep-table td:nth-child(2), .dep-table td:nth-child(3), .dep-table td:nth-child(4) { white-space: nowrap; }
+  .dep-table .dep-list { padding-inline-start: 1rem; }
+  .dep-table .dep-list li + li { margin-top: 0.15rem; }
 }

@@ -338,14 +338,14 @@ test('D: Next goes 1 -> 4, Back goes 4 -> 3; Next is never blocked', async () =>
   await startOwn(page);
   await page.waitForSelector('#step-footer');
   assert.equal(await page.locator('#step-footer .step-back').count(), 0, 'step 1 has no Back');
-  assert.match(await page.locator('#step-footer').innerText(), /You can come back to this later\./);
+  assert.equal(await page.locator('.step-later').count(), 0, 'Round 6: no "come back later" line');
   assert.match(await page.locator('#step-next').innerText(), /Next: Processes/);
   for (const [hash, title] of [['#/processes', /Processes/], ['#/dashboard', /Results/], ['#/report', /Report/]]) {
     await page.click('#step-next');
     await page.waitForFunction(([h, re]) => location.hash === h && new RegExp(re).test(document.getElementById('page-title')?.textContent || ''), [hash, title.source]);
   }
   assert.equal(await page.locator('#step-next').count(), 0);
-  assert.match(await page.locator('#step-finish').innerText(), /Finish – go to Home/);
+  assert.match(await page.locator('#step-finish').innerText(), /^Done$/);
   assert.match(await page.locator('#step-footer .step-back').innerText(), /Back: Results/);
   await page.click('#step-footer .step-back');
   await page.waitForFunction(() => location.hash === '#/dashboard');
@@ -497,16 +497,14 @@ test('E: the process table shows 6 columns; "Show all columns" adds the rest and
   await ctx.close();
 });
 
-test('E: phone cards show the essentials; "More details" reveals the rest', async () => {
+test('E: phone cards show the essentials only (Round 6: no "More details")', async () => {
   const { ctx, page, problems } = await freshPage(PHONE);
   await go(page, '#/processes');
   await page.waitForSelector('.prioritized-table tbody tr');
   const row = page.locator('.prioritized-table tbody tr').first();
   const shown = () => row.evaluate((tr) => [...tr.querySelectorAll('td')].filter((td) => td.getClientRects().length).length);
   assert.equal(await shown(), 5, 'name, priority, MTPD, RTO and the actions');
-  await row.locator('.more-details').click();
-  assert.equal(await row.locator('.more-details').getAttribute('aria-expanded'), 'true');
-  assert.equal(await shown(), 11);
+  assert.equal(await page.locator('.more-details').count(), 0);
   assert.deepEqual(problems, []);
   await ctx.close();
 });

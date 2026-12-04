@@ -73,10 +73,8 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
   assert.equal(await page.locator('#banner-sample button.btn-primary').innerText(), 'Start my own BIA');
   assert.equal(await page.locator('#banner-sample [data-action="sample-reset"]').count(), 0, 'Reset sample only once the sample was changed');
   assert.equal(await page.locator('.page-header #start-own-bia').count(), 0);
-  // Key findings come before the KPI tiles
-  assert.ok(await page.evaluate(() => document.querySelector('.card.findings').compareDocumentPosition(document.querySelector('.kpis')) & Node.DOCUMENT_POSITION_FOLLOWING));
-  const kpis = (await page.locator('.kpi .kpi-value').allInnerTexts()).join(',');
-  assert.equal(kpis, '6,6,0,1,2,3,0');
+  // Round 6: no KPI tiles; Key findings lead the page
+  assert.equal(await page.locator('.kpi').count(), 0);
   assert.match(await page.locator('.findings-list li').first().innerText(), /^Recover Shipment Dispatch & Fleet Routing first/);
 
   // Versioned ES modules, no external requests, jsPDF not loaded yet
@@ -531,9 +529,10 @@ test('Round 3 / Part C: retail bank demo, Arabic demo text, approval rules, tier
   await page.waitForSelector('#tier-msgs .field-error');
   await page.fill('#tier-2', '24');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('bia-tool-v1') || '{}').settings?.tierThresholds?.join() === '1,24,168');
-  await page.goto(`${base}#/dashboard`);
-  await page.waitForSelector('.kpi .kpi-value');
-  assert.equal((await page.locator('.kpi .kpi-value').allInnerTexts()).join(','), '6,6,0,1,3,2,0');
+  await page.goto(`${base}#/processes`);
+  await page.waitForSelector('.prioritized-table .tier-badge');
+  const tiers = await page.locator('.prioritized-table .tier-badge').evaluateAll((els) => [1, 2, 3, 4].map((n) => els.filter((e) => e.classList.contains(`tier-${n}`)).length).join(','));
+  assert.equal(tiers, '1,3,2,0');
   await page.goto(`${base}#/settings`);
   await page.evaluate(() => { document.getElementById('s-tiers-sec').open = true; });
   await page.click('#tier-restore');
@@ -558,7 +557,12 @@ test('Round 3 / Part D: sample PDF from Data ▾, one-line footer, intro collaps
   await page.click('#footer-disclaimer');
   await page.waitForFunction(() => location.hash === '#/about');
   await page.waitForSelector('#a-disc');
-  // Sample PDF from the Report page (Round 5)
+  // Sample PDF from the Report page (Round 5), offered only once the user's own data is loaded (Round 6)
+  await page.goto(`${base}#/report`);
+  await page.waitForSelector('#export-report');
+  assert.equal(await page.locator('#report-sample-pdf').count(), 0, 'not while the sample is loaded');
+  await page.click('#banner-sample button.btn-primary');
+  await page.waitForFunction(() => location.hash === '#/organization');
   await page.goto(`${base}#/report`);
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#report-sample-pdf')]);
   assert.match(download.suggestedFilename(), /^bia-report-najd-horizon-logistics-co-\d{4}-\d{2}-\d{2}\.pdf$/);
@@ -710,8 +714,8 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   await page.waitForSelector('#page-title');
   assert.equal(await page.locator('#banner-sample').count(), 0);
   assert.equal(await page.locator('#start-own-bia').count(), 0);
-  // B8: helpful empty state for the dependency summary
-  assert.match(await page.locator('section[aria-labelledby="d-deps"]').innerText(), /Add dependencies to see shared resources and single points of failure\./);
+  // Round 6: no dependency section until there are dependencies
+  assert.equal(await page.locator('section[aria-labelledby="d-deps"]').count(), 0);
   await page.goto(`${base}#/home`);
   assert.equal(await page.locator('#home-start').count(), 0);
   assert.equal(await page.locator('#home-continue').innerText(), 'Continue my BIA');
@@ -732,9 +736,16 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   await ctx.close();
 });
 
-test('Round 4 / Part B: Processes filters fold away on a phone', async () => {
+test('Round 4 / Part B: Processes filters fold away on a phone (Round 6: only from 8 processes)', async () => {
   const { ctx, page, problems } = await freshPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await page.goto(`${base}#/processes`);
+  await page.waitForSelector('.prioritized-table tbody tr');
+  assert.equal(await page.locator('.filter-details').count(), 0, 'no filters for 6 processes');
+  for (const n of [7, 8]) {
+    await page.click('.row-more >> nth=0');
+    await page.click('.menu:not([hidden]) [data-action="duplicate"]');
+    await page.waitForFunction((k) => document.querySelectorAll('.process-link').length === k, n);
+  }
   await page.waitForSelector('.filter-details');
   assert.equal(await page.locator('.filter-details').getAttribute('open'), null, 'closed on a phone');
   await page.click('.filter-details > summary');

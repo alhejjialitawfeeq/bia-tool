@@ -195,3 +195,53 @@ test('B8/B9: Home "How it works" has plain numbers and no buttons; the banner hi
   assert.deepEqual(problems, []);
   await ctx.close();
 });
+
+// ------------------------------------------------------------------ Part C
+
+test('C1: Results has no KPI tiles, no threshold line; the dependency tables fit at 1366 px', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/dashboard');
+  await page.waitForSelector('.findings-list li');
+  assert.equal(await page.locator('.kpi').count(), 0);
+  assert.doesNotMatch(await page.locator('main').innerText(), /Unacceptable level = 4/);
+  assert.equal(await page.locator('#d-deps').innerText(), 'Dependencies – check workarounds (optional)');
+  const over = await page.locator('.dep-table').evaluateAll((ts) => ts.filter((tb) => tb.offsetWidth > tb.parentElement.clientWidth + 1).length);
+  assert.equal(over, 0, 'no dependency table scrolls sideways');
+  // Own data with no dependencies: the section is hidden
+  await startOwn(page);
+  await go(page, '#/dashboard');
+  await page.waitForSelector('#page-title');
+  assert.equal(await page.locator('#d-deps').count(), 0);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('C2: Processes list: no filters under 8, only manual RTOs are tagged, plain "things to check" text', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/processes');
+  await page.waitForSelector('.prioritized-table tbody tr');
+  assert.equal(await page.locator('.filter-details').count(), 0);
+  const text = await page.locator('main').innerText();
+  assert.doesNotMatch(text, /RTO tag|\(s\)|\(es\)/);
+  assert.match(text, /6 of 6 complete processes shown\./);
+  const tags = await page.locator('.prioritized-table .rto-tag').allInnerTexts();
+  assert.ok(tags.length >= 1 && tags.every((x) => x === 'set manually'), tags.join());
+  for (const issue of await page.locator('.name-cell .issue:not(.issue-ok)').allInnerTexts()) assert.match(issue.trim(), /^(1 thing|\d+ things) to check$/);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('C3: Report page: no "Open a backup file", no sample PDF on the sample, the last step says Done', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await go(page, '#/report');
+  await page.waitForSelector('#export-report');
+  assert.equal(await page.locator('#report-open, #report-import').count(), 0);
+  assert.equal(await page.locator('#report-sample-pdf').count(), 0);
+  assert.equal(await page.locator('.step-later').count(), 0);
+  assert.equal((await page.locator('#step-finish').innerText()).trim(), 'Done');
+  await page.click('.lang-btn[lang="ar"]');
+  await page.waitForFunction(() => document.documentElement.lang === 'ar');
+  assert.equal((await page.locator('#step-finish').innerText()).trim(), 'تم');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});

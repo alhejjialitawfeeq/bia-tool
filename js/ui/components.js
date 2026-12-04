@@ -129,6 +129,12 @@ export function incompleteBadge() {
 /** Red error icon + count and amber warning icon + count, always with text. */
 export function issueCounts(errors, warnings, compact = false) {
   const wrap = h('span', { class: 'issue-counts' });
+  // Compact (lists): one plain "n things to check" item instead of bare "⚠ n" numbers
+  if (compact && errors + warnings > 0) {
+    const text = tCount('issue.check', errors + warnings);
+    wrap.append(h('span', { class: `issue ${errors ? 'issue-error' : 'issue-warning'}`, title: text }, icon(errors ? 'error' : 'warning'), h('span', {}, text)));
+    return wrap;
+  }
   const errText = tCount('issue.errors', errors);
   const warnText = tCount('issue.warnings', warnings);
   if (errors > 0) {

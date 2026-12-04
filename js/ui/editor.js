@@ -669,7 +669,7 @@ export function renderEditor(container, route) {
       item(
         t('lbl.rto'),
         m.complete
-          ? h('span', {}, fmtHours(m.effectiveRto), ' ', h('span', { class: `rto-tag rto-${m.rtoSource}`, 'aria-hidden': 'true' }, t(`rto.${m.rtoSource}`)), visuallyHidden(` (${t(m.rtoSource === 'O' ? 'rto.override' : 'rto.suggested')})`))
+          ? h('span', {}, fmtHours(m.effectiveRto), m.rtoSource === 'O' ? [' ', h('span', { class: 'rto-tag rto-O' }, t('rto.manual'))] : null)
           : t('common.incomplete'),
         'rto'
       ),

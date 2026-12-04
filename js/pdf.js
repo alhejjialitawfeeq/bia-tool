@@ -233,7 +233,7 @@ export async function generatePdf(state) {
     heading('Recovery priorities', 2);
     table({
       head: [['Rank', 'Process', 'MTPD', 'Target RTO', 'Tier']],
-      body: ranked.map((e) => [String(e.rank), e.process.name, formatMtpd(e.metrics, buckets), `${formatHours(e.metrics.effectiveRto)} ${e.metrics.rtoSource}`, tierInfo(e.metrics.tier).label]),
+      body: ranked.map((e) => [String(e.rank), e.process.name, formatMtpd(e.metrics, buckets), `${formatHours(e.metrics.effectiveRto)}${e.metrics.rtoSource === 'O' ? ' (set manually)' : ''}`, tierInfo(e.metrics.tier).label]),
       columnStyles: { 0: { halign: 'center', cellWidth: 12 }, 2: { cellWidth: 20, halign: 'center' }, 3: { cellWidth: 24, halign: 'center' }, 4: { cellWidth: 26 } },
       didParseCell: (data) => {
         if (data.section === 'body' && data.column.index === 4) tierCellStyle(data, ranked[data.row.index].metrics.tier);
@@ -311,7 +311,7 @@ export async function generatePdf(state) {
         e.process.department,
         e.process.owner,
         formatMtpd(e.metrics, buckets),
-        `${formatHours(e.metrics.effectiveRto)} ${e.metrics.rtoSource}`,
+        `${formatHours(e.metrics.effectiveRto)}${e.metrics.rtoSource === 'O' ? ' (set manually)' : ''}`,
         e.process.rpoHours === null ? '-' : formatHours(e.process.rpoHours),
         tierInfo(e.metrics.tier).label,
         String(e.metrics.peakAtMtpd),

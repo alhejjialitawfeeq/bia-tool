@@ -47,7 +47,7 @@ function ratingCell(v, outlined = false) {
 }
 
 function rtoText(tr, m) {
-  return `${tr.hours(m.effectiveRto)} <span class="tag">${esc(tr(`rto.${m.rtoSource}`))}</span>`;
+  return m.rtoSource === 'O' ? `${tr.hours(m.effectiveRto)} <span class="tag">${esc(tr('rto.manual'))}</span>` : tr.hours(m.effectiveRto);
 }
 
 /**
@@ -195,7 +195,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
       `<p>${TIERS.map((t, i) => `${esc(tr(`tier.${t.id}`))}: ${counts[i]}`).join(' &nbsp;|&nbsp; ')}</p></div>`
     );
   }
-  res.push(`<h3>${esc(tr('dash.deps'))}</h3>`);
+  res.push(`<h3>${esc(tr('rep.deps'))}</h3>`);
   for (const type of dependencySummary(state.processes, s, state.resources)) {
     const typeLabel = tr(`dep.${type.key}`);
     res.push(`<h4>${esc(typeLabel)}</h4>`);

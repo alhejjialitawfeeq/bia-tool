@@ -2,7 +2,7 @@
 // and dependency summary.
 
 import { getState } from '../store.js';
-import { TIERS, HEAT_COLORS } from '../constants.js';
+import { HEAT_COLORS } from '../constants.js';
 import { rankProcesses, contrastText } from '../engine.js';
 import { t, fmtHours } from '../i18n/index.js';
 import { h, clear, emptyState, pageHeader, tierBadge, nextId, infoTip, termNote } from './components.js';
@@ -33,10 +33,6 @@ export function findingsCard(state) {
     h('h2', { id: 'd-find' }, t('find.title')),
     h('ul', { class: 'findings-list' }, items.map((x) => h('li', {}, x)))
   );
-}
-
-function kpi(label, value, extraClass = '') {
-  return h('div', { class: `kpi ${extraClass}` }, h('p', { class: 'kpi-label' }, label), h('p', { class: 'kpi-value' }, String(value)));
 }
 
 export function heatMap(ranked, buckets) {
@@ -132,8 +128,7 @@ export function renderDashboard(container) {
         h('strong', { dir: 'auto' }, org.name),
         org.sector ? ` · ${t(`sector.${org.sector}`)}` : '',
         org.location ? [' · ', h('bdi', {}, org.location)] : '',
-        org.assessmentDate ? [' · ', t('dash.assessmentDateLabel'), ' ', h('span', { dir: 'ltr' }, org.assessmentDate)] : '',
-        ` · ${t('dash.threshold', { t: state.settings.threshold })}`
+        org.assessmentDate ? [' · ', t('dash.assessmentDateLabel'), ' ', h('span', { dir: 'ltr' }, org.assessmentDate)] : ''
       )
     );
   }
@@ -165,20 +160,7 @@ export function renderDashboard(container) {
     container.append(findings);
   }
 
-  container.append(
-    h(
-      'section',
-      { 'aria-label': t('dash.kpis') },
-      h(
-        'div',
-        { class: 'kpis' },
-        kpi(t('kpi.total'), state.processes.length),
-        kpi(t('kpi.complete'), ranked.length),
-        kpi(t('kpi.incomplete'), incomplete.length),
-        TIERS.map((tier, i) => kpi(t(`tier.${tier.id}`), counts[i], `kpi-tier kpi-t${tier.id}`))
-      )
-    )
-  );
+  // No KPI tiles: the priority chart and Key findings already give these counts.
 
   if (!ranked.length) {
     const empty = () => emptyState({ title: t('proc.rateToSee'), text: t('dash.resultsEmptyText'), actions: [h('a', { class: 'btn btn-primary', href: '#/processes' }, t('dash.goProcesses'))] });
@@ -258,15 +240,11 @@ export function renderDashboard(container) {
   }
 
   container.append(watchOutsView(state));
-  container.append(
-    h(
-      'section',
-      { class: 'card', 'aria-labelledby': 'd-deps' },
-      h('h2', { id: 'd-deps' }, t('dash.deps')),
-      h('p', { class: 'hint' }, t('dash.depsHint')),
-      dependencySummaryView(state)
-    )
-  );
+  // Dependencies: optional follow-up, shown only when processes record any
+  const deps = dependencySummaryView(state);
+  if (deps) {
+    container.append(h('section', { class: 'card', 'aria-labelledby': 'd-deps' }, h('h2', { id: 'd-deps' }, t('dash.deps')), deps));
+  }
 
   // Wide screens: a short "On this page" list to jump to the long sections.
   if (!phone) {
