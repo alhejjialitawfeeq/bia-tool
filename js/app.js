@@ -2,9 +2,9 @@
 // banners and the guided tour.
 
 import { normalizeDigits } from './i18n/format.js';
-import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus } from './store.js';
+import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus, isSaveBlocked } from './store.js';
 import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
-import { exportJson, sampleActive, setSample, startOwnBia, navigate, markExported, translateDemoIfUnchanged } from './actions.js';
+import { exportJson, downloadBackup, sampleActive, setSample, startOwnBia, navigate, markExported, translateDemoIfUnchanged } from './actions.js';
 import { renderHome } from './ui/home.js';
 import { nextStepBar } from './ui/nextstep.js';
 import { stepNumber } from './workflow.js';
@@ -393,8 +393,11 @@ async function start() {
   if (err === 'corrupt') {
     showBanner('corrupt', {
       kind: 'warning',
-      text: t('banner.corrupt'),
-      actions: [{ label: t('common.dismiss'), onClick: () => hideBanner('corrupt') }]
+      text: t(isSaveBlocked() ? 'banner.corruptBlocked' : 'banner.corrupt'),
+      actions: [
+        { label: t('banner.downloadBackup'), primary: true, onClick: downloadBackup },
+        { label: t('common.dismiss'), onClick: () => hideBanner('corrupt') }
+      ]
     });
   }
 

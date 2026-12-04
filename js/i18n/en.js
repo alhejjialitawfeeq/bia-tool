@@ -33,7 +33,7 @@ export default {
   'status.notSaved': 'Not saved: fix {n} error(s)',
   'status.storage': 'Not saved (storage unavailable)',
   'banner.storage': 'Your browser storage is full or unavailable, so changes are not being saved. Export a JSON backup to keep your work.',
-  'banner.corrupt': 'Saved data in this browser could not be read and was ignored. The tool started with empty data.',
+  "banner.corrupt": "Saved data could not be loaded — download backup. A copy was kept in this browser and the tool started with empty data.",
   disclaimer: DISCLAIMER,
 
   // ------------------------------------------------------------------ Common
@@ -745,6 +745,11 @@ export default {
   "act.exportCsv": "Export to Excel (CSV)",
   "act.csvDone": "CSV downloaded. It opens in Excel with Arabic text intact.",
   "act.csvFailTitle": "CSV export failed",
+  "banner.corruptBlocked": "Saved data could not be loaded — download backup. Changes are not saved until you download it, so the original is not overwritten.",
+  "banner.downloadBackup": "Download backup",
+  "act.backupDone": "Backup downloaded. Send it to the tool owner or fix it and use Data ▾ → Import.",
+  "act.backupMissing": "No backup was found in this browser.",
+  "imp.newerVersion": "This file was made by a newer version of the tool (schemaVersion {found}; this version reads up to {expected}).",
   'menu.data': 'Data',
   'info.what': 'What is {term}?',
   'term.mbcoShort': 'MBCO',

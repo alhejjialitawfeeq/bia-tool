@@ -1,8 +1,8 @@
 // User-level data actions shared by several views.
 
-import { getState, replaceState, resetState, flushSave } from './store.js';
+import { getState, replaceState, resetState, flushSave, isSaveBlocked, unblockSave } from './store.js';
 import { buildDemoData, unchangedDemo, DEMO_ORG_NAMES } from './demo.js';
-import { exportJSON, parseImportText, readFileText, todayISO, clearStorage, downloadBlob, exportFileName } from './storage.js';
+import { exportJSON, parseImportText, readFileText, todayISO, clearStorage, downloadBlob, exportFileName, readBackupText } from './storage.js';
 import { h, confirmDialog, messageDialog, openDialog, toast, menuButton, hideBanner } from './ui/components.js';
 import { t, tIssue, getLang, translator } from './i18n/index.js';
 
@@ -172,6 +172,18 @@ export async function exportPdf() {
     console.error(e);
     await messageDialog(t('act.pdfFailTitle'), t('act.pdfFailText', { error: e && e.message ? e.message : String(e) }));
   }
+}
+
+/** "Saved data could not be loaded — download backup": the raw saved text, as it was. */
+export function downloadBackup() {
+  const text = readBackupText();
+  if (!text) {
+    toast(t('act.backupMissing'));
+    return;
+  }
+  downloadBlob(new Blob([text], { type: 'application/json' }), `bia-backup-unreadable-${todayISO()}.json`);
+  if (isSaveBlocked()) unblockSave();
+  toast(t('act.backupDone'));
 }
 
 /** Data ▾ → "Export to Excel (CSV)": UTF-8 with BOM, in the UI language. */

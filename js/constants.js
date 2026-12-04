@@ -2,7 +2,9 @@
 // PURE module: no DOM or browser globals, so it loads in Node for tests.
 
 export const STORAGE_KEY = 'bia-tool-v1';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+// Raw copy of saved data that failed to load (never overwritten by autosave).
+export const BACKUP_KEY = 'bia-tool-v1-backup';
 export const CURRENCY = 'SAR';
 
 export const PORTFOLIO_URL = 'https://ali-alhejji.netlify.app/';

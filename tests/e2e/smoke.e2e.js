@@ -816,3 +816,20 @@ test('Round 4 / Part C: depends-on, owner validation, IT RPO, CSV export, financ
   assert.deepEqual(problems, []);
   await ctx.close();
 });
+
+test('Round 4 / Part D1: unreadable saved data is kept as a backup and can be downloaded', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.findings-list li');
+  const broken = '{"schemaVersion":2,"organization":{"name":"Mine"},"processes":[{"name":"half';
+  await page.evaluate((text) => localStorage.setItem('bia-tool-v1', text), broken);
+  await page.reload();
+  await page.waitForSelector('#banner-corrupt');
+  assert.match(await page.locator('#banner-corrupt').innerText(), /Saved data could not be loaded — download backup/);
+  assert.equal(await page.evaluate(() => localStorage.getItem('bia-tool-v1-backup')), broken);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#banner-corrupt button:has-text("Download backup")')]);
+  const fs = await import('node:fs/promises');
+  assert.equal(await fs.readFile(await download.path(), 'utf8'), broken);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
