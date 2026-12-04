@@ -648,7 +648,7 @@ test('Round 3 / Part E: Quick add with every template; switching template and Ba
 
 test('basic accessibility check (axe-core, offline): no serious or critical violations on the main pages, English and Arabic', async () => {
   const axeSource = await readFile(join(root, 'node_modules/axe-core/axe.min.js'), 'utf8');
-  const { ctx, page } = await freshPage();
+  const { ctx, page } = await freshPage({ bypassCSP: true }); // axe is injected inline, which the app's CSP rightly blocks
   const routes = ['#/home', '#/dashboard', '#/processes', '#/processes/quick', '#/dependencies', '#/organization', '#/settings', '#/about'];
   const found = [];
   for (const lang of ['en', 'ar']) {

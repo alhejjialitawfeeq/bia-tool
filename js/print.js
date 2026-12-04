@@ -30,6 +30,8 @@ export async function renderPrintFrame(state, lang) {
   frame.title = tr('rep.title');
   frame.setAttribute('aria-hidden', 'true');
   frame.tabIndex = -1;
+  // No scripts run in the report; same-origin lets us wait for its fonts, modals allow print().
+  frame.setAttribute('sandbox', 'allow-same-origin allow-modals');
   frame.style.cssText = 'position:fixed;inset-inline-start:-10000px;top:0;width:800px;height:600px;border:0;visibility:hidden;';
   const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
   frame.srcdoc = html;

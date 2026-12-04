@@ -39,3 +39,23 @@ test('stampHtml versions assets and rebuilds the import map; the stamp runs auto
   assert.match(wf, /scripts\/stamp-version\.mjs/);
   assert.match(wf, /contents: write/);
 });
+
+test('D2: CSP meta allows only the import map inline, by its exact hash', async () => {
+  const { scriptHash } = await import('../scripts/stamp-version.mjs');
+  const html = readFileSync('index.html', 'utf8');
+  const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html)?.[1];
+  assert.ok(csp, 'CSP meta missing');
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /img-src 'self' data: blob:/);
+  assert.ok(!/script-src[^;]*'unsafe-inline'/.test(csp), 'no inline scripts');
+  assert.ok(!/'unsafe-eval'/.test(csp));
+  const map = /<script type="importmap">([\s\S]*?)<\/script>/.exec(html)[1];
+  assert.ok(csp.includes(`'sha256-${scriptHash(map)}'`), 'import map hash is current (run npm run stamp)');
+  assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<script'), 'CSP comes before every script');
+  // the only inline script is the import map
+  const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)([^>]*)>/g)].map((m) => m[1].trim());
+  assert.deepEqual(inline, ['type="importmap"']);
+  const print = readFileSync('js/print.js', 'utf8');
+  assert.match(print, /setAttribute\('sandbox', 'allow-same-origin allow-modals'\)/);
+});
