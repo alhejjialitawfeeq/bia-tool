@@ -2,8 +2,9 @@
 
 import { CATEGORIES, SCALE, TIERS, HEAT_COLORS, DEPENDENCY_TYPES, DISCLAIMER, CITATIONS, CURRENCY } from './constants.js';
 import { depFlags } from './findings.js';
-import { rankProcesses, computeMetrics, validateProcess, validateOrganization, dependencySummary, formatHours, formatMtpd, contrastText, tierInfo, slugify, tierParams } from './engine.js';
-import { impactChartConfig, doughnutConfig, renderOffscreen, tierCounts } from './ui/charts.js';
+import { rankProcesses, computeMetrics, validateProcess, validateOrganization, dependencySummary, formatHours, formatMtpd, contrastText, tierInfo, slugify, tierParams, upstreamIds, ownerValidated } from './engine.js';
+import { impactChartConfig, doughnutConfig, renderOffscreen, tierCounts, loadChartJs } from './ui/charts.js';
+import { loadScript, libUrl } from './lib-loader.js';
 import { downloadBlob, todayISO } from './storage.js';
 import { translator } from './i18n/index.js';
 import { keyFindings, findingText } from './findings.js';
@@ -47,35 +48,11 @@ function hexToRgb(hex) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-const loaded = new Map();
-
-/** Injects a classic <script> once and resolves when it has loaded. */
-function loadScript(src) {
-  if (!loaded.has(src)) {
-    loaded.set(
-      src,
-      new Promise((resolve, reject) => {
-        const el = document.createElement('script');
-        el.src = src;
-        el.async = false;
-        el.onload = () => resolve();
-        el.onerror = () => {
-          loaded.delete(src);
-          reject(new Error(`Could not load ${src}`));
-        };
-        document.head.append(el);
-      })
-    );
-  }
-  return loaded.get(src);
-}
-
 /** jsPDF and AutoTable are only downloaded when a report is exported. */
 export async function loadPdfLibraries() {
-  const v = document.documentElement.dataset.version;
-  const q = v ? `?v=${v}` : '';
-  if (!(window.jspdf && window.jspdf.jsPDF)) await loadScript(`lib/jspdf.umd.min.js${q}`);
-  await loadScript(`lib/jspdf.plugin.autotable.min.js${q}`);
+  await loadChartJs(); // the report's charts are drawn offscreen
+  if (!(window.jspdf && window.jspdf.jsPDF)) await loadScript(libUrl('jspdf.umd.min.js'));
+  await loadScript(libUrl('jspdf.plugin.autotable.min.js'));
 }
 
 export async function generatePdf(state) {
@@ -405,13 +382,16 @@ export async function generatePdf(state) {
       para(`No ${type.label.toLowerCase()} recorded.`, { size: 9, color: MUTED });
       continue;
     }
+    const isIt = type.key === 'itSystems';
+    const off = isIt ? 1 : 0;
     table({
-      head: [['Dependency', 'Count', 'Highest tier', 'Required recovery time', 'Alternative?', 'Current capability', 'Gap', 'Dependent processes']],
+      head: [['Dependency', 'Count', 'Highest tier', 'Required recovery time', ...(isIt ? ['Required data recovery point'] : []), 'Alternative?', 'Current capability', 'Gap', 'Dependent processes']],
       body: type.rows.map((r) => [
         [r.name, ...depFlags(r, EN).map((f) => `[${f}]`)].join('\n'),
         String(r.count),
         r.highestTier ? tierInfo(r.highestTier).label : '-',
         r.minRto === null ? '-' : formatHours(r.minRto),
+        ...(isIt ? [r.minRpo === null ? '-' : formatHours(r.minRpo)] : []),
         { yes: 'Yes', no: 'No', unknown: 'Unknown' }[r.alternative],
         r.capabilityHours === null ? '-' : formatHours(r.capabilityHours),
         r.gap ? `Gap: ${formatHours(r.gapHours)}` : r.capabilityHours === null || r.minRto === null ? '-' : 'No gap',
@@ -419,18 +399,29 @@ export async function generatePdf(state) {
       ]),
       styles: { fontSize: 7.5 },
       headStyles: { ...baseTable.headStyles, fontSize: 7 },
-      columnStyles: {
-        0: { cellWidth: 38, fontStyle: 'bold' },
-        1: { cellWidth: 11, halign: 'center' },
-        2: { cellWidth: 19 },
-        3: { cellWidth: 17, halign: 'center' },
-        4: { cellWidth: 18, halign: 'center' },
-        5: { cellWidth: 18, halign: 'center' },
-        6: { cellWidth: 15, halign: 'center' }
-      },
+      columnStyles: isIt
+        ? {
+            0: { cellWidth: 32, fontStyle: 'bold' },
+            1: { cellWidth: 10, halign: 'center' },
+            2: { cellWidth: 17 },
+            3: { cellWidth: 15, halign: 'center' },
+            4: { cellWidth: 15, halign: 'center' },
+            5: { cellWidth: 16, halign: 'center' },
+            6: { cellWidth: 16, halign: 'center' },
+            7: { cellWidth: 14, halign: 'center' }
+          }
+        : {
+            0: { cellWidth: 38, fontStyle: 'bold' },
+            1: { cellWidth: 11, halign: 'center' },
+            2: { cellWidth: 19 },
+            3: { cellWidth: 17, halign: 'center' },
+            4: { cellWidth: 18, halign: 'center' },
+            5: { cellWidth: 18, halign: 'center' },
+            6: { cellWidth: 15, halign: 'center' }
+          },
       didParseCell: (data) => {
         if (data.section === 'body' && data.column.index === 2) tierCellStyle(data, type.rows[data.row.index].highestTier);
-        if (data.section === 'body' && data.column.index === 6 && type.rows[data.row.index].gap) {
+        if (data.section === 'body' && data.column.index === 6 + off && type.rows[data.row.index].gap) {
           data.cell.styles.textColor = [180, 83, 9];
           data.cell.styles.fontStyle = 'bold';
         }
@@ -459,6 +450,8 @@ export async function generatePdf(state) {
       ['Tier', m.complete ? tierInfo(m.tier).label : 'Incomplete'],
       ['RPO', p.rpoHours === null ? 'Not set' : formatHours(p.rpoHours)],
       ['MBCO', p.mbco || '-'],
+      ['Depends on', upstreamIds(p, state.processes).map((id) => state.processes.find((x) => x.id === id).name).join(', ') || '-'],
+      ['Validated by process owner', ownerValidated(p) ? `Yes - ${p.ownerValidation.by}, ${p.ownerValidation.date}` : 'Not yet'],
       ['Cumulative score', String(m.cumulative)],
       ['Rating rationale / assumptions', p.rationale || '-'],
       ['Notes', p.notes || '-']

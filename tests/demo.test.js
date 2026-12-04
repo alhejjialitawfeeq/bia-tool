@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDemoData } from '../js/demo.js';
-import { computeMetrics, rankProcesses, validateProcess, dependencySummary, formatHours, validateImport, validateOrganization, validateSettings } from '../js/engine.js';
+import { computeMetrics, rankProcesses, validateProcess, dependencySummary, formatHours, validateImport, validateOrganization, validateSettings, upstreamGaps, ownerValidated } from '../js/engine.js';
 
 const state = buildDemoData('2026-12-02');
 const s = state.settings;
@@ -133,12 +133,19 @@ describe('Demo dependency highlights', () => {
 });
 
 describe('Demo validation', () => {
-  test('zero errors and zero warnings for every process', () => {
+  test('zero errors; the only warning is the deliberate recovery-order conflict', () => {
     for (const p of state.processes) {
       const v = validateProcess(p, state);
       assert.deepEqual(v.errors, [], `${p.name} errors`);
-      assert.deepEqual(v.warnings, [], `${p.name} warnings`);
+      // Dispatch (RTO 1h) depends on Warehouse Inventory Management (RTO 8h)
+      assert.deepEqual(v.warnings.map((w) => w.code), p.name === 'Shipment Dispatch & Fleet Routing' ? ['UPSTREAM_SLOWER'] : [], `${p.name} warnings`);
     }
+  });
+  test('owner validation, process-to-process dependencies and its own financial scale', () => {
+    assert.equal(state.processes.filter(ownerValidated).length, 4);
+    assert.deepEqual(state.settings.descriptors.financial, ['<25K', '25K–100K', '100K–500K', '500K–2M', '>2M']);
+    const gaps = upstreamGaps(state.processes, s);
+    assert.deepEqual(gaps.map((g) => [g.process.name, g.upstream.name, g.rto, g.upstreamRto]), [['Shipment Dispatch & Fleet Routing', 'Warehouse Inventory Management', 1, 8]]);
   });
   test('demo realism: MBCO, rationale, override reason, not all reach 5', () => {
     for (const p of state.processes) assert.ok(p.mbco.trim() && p.rationale.trim(), p.name);
@@ -173,7 +180,8 @@ describe('Second demo: Al-Wadi Retail Bank (fictional)', () => {
     ]);
     for (const p of bank.processes) {
       const v = validateProcess(p, bank);
-      assert.deepEqual([v.errors, v.warnings], [[], []], p.name);
+      // mada authorisation (RTO 0.5h) depends on core banking (RTO 1h)
+      assert.deepEqual([v.errors, v.warnings.map((w) => w.code)], [[], p.name === 'Card payments (mada) authorisation' ? ['UPSTREAM_SLOWER'] : []], p.name);
       assert.ok(p.mbco.trim() && p.rationale.trim(), p.name);
     }
     assert.deepEqual(validateImport(JSON.parse(JSON.stringify(bank))), { ok: true, errors: [], issues: [] });
@@ -210,7 +218,8 @@ describe('Demos are stored in English and Arabic', () => {
       const flags = (st) =>
         dependencySummary(st.processes, st.settings, st.resources).map((t) => t.rows.map((r) => [r.count, r.spof, r.shared, r.possibleSpof, r.gap, r.alternative].join()).sort());
       assert.deepEqual(flags(ar), flags(en));
-      for (const p of ar.processes) assert.deepEqual(validateProcess(p, ar).warnings, [], p.name);
+      assert.deepEqual(ar.processes.map((p) => validateProcess(p, ar).warnings.map((w) => w.code)), en.processes.map((p) => validateProcess(p, en).warnings.map((w) => w.code)));
+      assert.notDeepEqual(ar.settings.descriptors.financial, en.settings.descriptors.financial, 'financial scale in each language');
     });
   }
 });

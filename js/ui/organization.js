@@ -8,12 +8,19 @@ import { h, clear, icon, pageHeader, confirmDialog } from './components.js';
 import { t, tIssue } from '../i18n/index.js';
 import { consumeStartHint } from '../actions.js';
 
+/** Required once the status is "Approved". */
+const APPROVER_FIELDS = ['approvedBy', 'approverRole', 'approvalDate'];
+
 export function renderOrganization(container) {
   const org0 = getState().organization;
   const draft = { ...org0, approval: { ...defaultApproval(org0.assessmentDate), ...(org0.approval || {}) } };
   let dirty = false;
   const msgs = {};
   const inputs = {};
+  // errors show for a field only once it was touched (edited or left), or for all
+  // fields once a save was blocked; nothing is flagged red on first load
+  const touched = new Set();
+  let showAll = false;
   setDraftStatus(null);
 
   function changed() {
@@ -52,14 +59,14 @@ export function renderOrganization(container) {
     for (const w of v.warnings) if (w.field === 'approval.nextReviewDate') reviewMsg.append(h('p', { class: 'field-warning' }, icon('warning'), tIssue(w)));
     for (const [field, el] of Object.entries(msgs)) {
       clear(el);
-      const errs = v.errors.filter((e) => e.field === field);
+      const errs = touched.has(field) || showAll ? v.errors.filter((e) => e.field === field) : [];
       for (const e of errs) el.append(h('p', { class: 'field-error' }, icon('error'), tIssue(e)));
       if (field !== 'approval.nextReviewDate') for (const w of v.warnings.filter((x) => x.field === field)) el.append(h('p', { class: 'field-warning' }, icon('warning'), tIssue(w)));
       if (errs.length) inputs[field].setAttribute('aria-invalid', 'true');
       else inputs[field].removeAttribute('aria-invalid');
     }
     clear(summary);
-    if (v.errors.length) {
+    if (v.errors.length && dirty) {
       summary.append(
         h('p', { class: 'field-error' }, icon('error'), dirty ? t('org.notSaved', { n: v.errors.length }) : t('org.pleaseComplete'), ' ', v.errors.map((e) => tIssue(e)).join(' '))
       );
@@ -81,6 +88,7 @@ export function renderOrganization(container) {
       );
       input.addEventListener('change', () => {
         draft[key] = input.value;
+        touched.add(key);
         changed();
       });
     } else {
@@ -90,9 +98,15 @@ export function renderOrganization(container) {
       input.value = draft[key] || '';
       input.addEventListener('input', () => {
         draft[key] = input.value;
+        touched.add(key);
         changed();
       });
     }
+    input.addEventListener('blur', () => {
+      if (touched.has(key)) return;
+      touched.add(key);
+      refresh();
+    });
     inputs[key] = input;
     return h(
       'div',
@@ -121,6 +135,9 @@ export function renderOrganization(container) {
         draft.approval[key] = input.value;
         // choosing a status again ends "changed since approval"
         delete draft.approval.changedSince;
+        touched.add(`approval.${key}`);
+        // "Approved" needs these at once: flag them right away
+        if (draft.approval.status === 'approved') for (const f of APPROVER_FIELDS) touched.add(`approval.${f}`);
         syncStatus();
         changed();
       });
@@ -129,9 +146,15 @@ export function renderOrganization(container) {
       input.value = draft.approval[key] || '';
       input.addEventListener('input', () => {
         draft.approval[key] = input.value;
+        touched.add(`approval.${key}`);
         changed();
       });
     }
+    input.addEventListener('blur', () => {
+      if (touched.has(`approval.${key}`)) return;
+      touched.add(`approval.${key}`);
+      refresh();
+    });
     inputs[`approval.${key}`] = input;
     return h('div', { class: 'field' }, h('label', { for: id }, label), input, hint ? h('p', { class: 'hint', id: `${id}-hint` }, hint) : null, msg, extra);
   }
@@ -181,6 +204,9 @@ export function renderOrganization(container) {
     isDirty: () => dirty,
     async canLeave() {
       if (!dirty) return true;
+      // leaving with unsaved changes counts as "submit": flag every missing field
+      showAll = true;
+      refresh();
       const ok = await confirmDialog(t('ed.discardTitle'), t('org.discardText'), {
         confirmLabel: t('ed.discardBtn'),
         danger: true

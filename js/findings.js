@@ -1,7 +1,7 @@
 // Plain-language findings and explanations generated from the data.
 // PURE module: structured findings + text through a translator (UI language or English for the PDF).
 
-import { rankProcesses, computeMetrics, validateProcess, validateOrganization, dependencySummary } from './engine.js';
+import { rankProcesses, computeMetrics, validateProcess, validateOrganization, dependencySummary, upstreamGaps, ownerValidated } from './engine.js';
 import { CATEGORY_KEYS } from './constants.js';
 
 /** Structured key findings for the current state. today (yyyy-mm-dd) enables the review-date check. */
@@ -27,11 +27,14 @@ export function keyFindings(state, today = null) {
   if (spofs.length) out.push({ type: 'spof', items: spofs });
   const gaps = rows.filter((r) => r.gap).map((r) => ({ name: r.name, capabilityHours: r.capabilityHours, requiredHours: r.minRto }));
   if (gaps.length) out.push({ type: 'gaps', items: gaps });
+  const upstream = upstreamGaps(state.processes, s).map((g) => ({ name: g.process.name, upstream: g.upstream.name, rtoHours: g.rto, upstreamRtoHours: g.upstreamRto }));
+  if (upstream.length) out.push({ type: 'upstream', items: upstream });
   if (ranked.length) {
     const counts = [0, 0, 0, 0];
     for (const e of ranked) counts[e.metrics.tier - 1] += 1;
     out.push({ type: 'tiers', counts });
   }
+  out.push({ type: 'validated', n: state.processes.filter(ownerValidated).length, total: state.processes.length });
   if (incomplete.length) out.push({ type: 'incomplete', n: incomplete.length });
   const withIssues = state.processes.filter((p) => {
     const v = validateProcess(p, state);
@@ -65,6 +68,12 @@ export function findingText(f, tr) {
       return tr('find.gaps', {
         list: joinList(f.items.map((g) => tr('find.gapItem', { name: g.name, cap: tr.hours(g.capabilityHours), need: tr.hours(g.requiredHours) })), tr)
       });
+    case 'upstream':
+      return tr('find.upstream', {
+        list: joinList(f.items.map((g) => tr('find.upstreamItem', { upstream: g.upstream, upRto: tr.hours(g.upstreamRtoHours), name: g.name, rto: tr.hours(g.rtoHours) })), tr)
+      });
+    case 'validated':
+      return tr('find.validated', { n: f.n, total: f.total });
     case 'review':
       return tr('v.reviewOverdue', { date: f.date });
     case 'tiers': {

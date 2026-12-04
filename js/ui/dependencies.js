@@ -3,7 +3,7 @@
 import { parseNumberInput } from '../i18n/format.js';
 import { dependencySummary, ALTERNATIVES, isValidHours } from '../engine.js';
 import { t, fmtHours } from '../i18n/index.js';
-import { h, tierBadge, incompleteBadge, icon } from './components.js';
+import { h, tierBadge, incompleteBadge, icon, emptyState } from './components.js';
 import { update } from '../store.js';
 
 /**
@@ -76,8 +76,22 @@ export function watchOutsView(state) {
 }
 
 /** One collapsible section per dependency type (collapsed by default on small screens). */
+/** Table columns; IT systems also show the required data recovery point (strictest RPO). */
+export function depColumns(typeKey) {
+  const cols = ['deps.col.dependency', 'deps.col.count', 'deps.col.tier', 'deps.col.rto', 'deps.col.alt', 'deps.col.cap', 'deps.col.gap', 'deps.col.processes'];
+  if (typeKey === 'itSystems') cols.splice(4, 0, 'deps.col.rpo');
+  return cols;
+}
+
 export function dependencySummaryView(state) {
   const summary = dependencySummary(state.processes, state.settings, state.resources);
+  if (summary.every((type) => !type.rows.length)) {
+    return emptyState({
+      title: t('deps.emptyTitle'),
+      text: t('deps.emptyText'),
+      actions: state.processes.length ? [h('a', { class: 'btn', href: '#/processes' }, t('dash.goProcesses'))] : []
+    });
+  }
   const wrap = h('div', { class: 'dep-summary' });
   const open = !isMobile();
   for (const type of summary) {
@@ -108,7 +122,7 @@ export function dependencySummaryView(state) {
             h(
               'thead',
               {},
-              h('tr', {}, ['deps.col.dependency', 'deps.col.count', 'deps.col.tier', 'deps.col.rto', 'deps.col.alt', 'deps.col.cap', 'deps.col.gap', 'deps.col.processes'].map((k) => h('th', { scope: 'col' }, t(k))))
+              h('tr', {}, depColumns(type.key).map((k) => h('th', { scope: 'col' }, t(k))))
             ),
             h(
               'tbody',
@@ -157,6 +171,8 @@ export function dependencySummaryView(state) {
                   h('td', { 'data-label': t('deps.col.count'), class: 'num' }, String(r.count)),
                   h('td', { 'data-label': t('deps.col.tier') }, r.highestTier ? tierBadge(r.highestTier) : '–'),
                   h('td', { 'data-label': t('deps.col.rto') }, r.minRto === null ? '–' : fmtHours(r.minRto)),
+                  // IT systems: the strictest RPO of the processes that use it (C2)
+                  type.key === 'itSystems' ? h('td', { 'data-label': t('deps.col.rpo') }, r.minRpo === null ? '–' : fmtHours(r.minRpo)) : null,
                   h('td', { 'data-label': t('deps.col.alt').replace('/', '/\u200b') }, alt),
                   h('td', { 'data-label': t('deps.col.cap') }, cap, msg),
                   h(

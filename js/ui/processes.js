@@ -31,6 +31,7 @@ export async function duplicateProcess(id) {
   copy.name = copyName(src.name, state.processes.map((p) => p.name));
   copy.createdAt = now;
   copy.updatedAt = now;
+  delete copy.ownerValidation; // a copy has not been validated by its owner
   update((s) => ({ ...s, processes: [...s.processes, copy] }));
   toast(t('proc.duplicated', { name: copy.name }));
 }
@@ -40,7 +41,13 @@ export async function deleteProcess(id) {
   if (!p) return false;
   const ok = await confirmDialog(t('proc.deleteTitle'), t('proc.deleteText', { name: p.name }), { confirmLabel: t('common.delete'), danger: true });
   if (!ok) return false;
-  update((s) => ({ ...s, processes: s.processes.filter((x) => x.id !== id) }));
+  // other processes no longer depend on the deleted one
+  update((s) => ({
+    ...s,
+    processes: s.processes
+      .filter((x) => x.id !== id)
+      .map((x) => (Array.isArray(x.dependsOn) && x.dependsOn.includes(id) ? { ...x, dependsOn: x.dependsOn.filter((d) => d !== id) } : x))
+  }));
   toast(t('proc.deleted', { name: p.name }));
   return true;
 }
@@ -59,7 +66,7 @@ async function deleteFromList(id) {
 }
 
 // Module-level UI state so sorting and filters survive re-renders.
-const ui = { sortKey: 'rank', sortDir: 'ascending', dept: '', tier: '' };
+const ui = { sortKey: 'rank', sortDir: 'ascending', dept: '', tier: '', filtersOpen: null };
 
 const COLUMNS = [
   { key: 'rank', label: 'col.rank', value: (e) => e.rank },
@@ -321,7 +328,18 @@ export function renderProcesses(container) {
       );
     }
 
-    container.append(h('section', { class: 'card', 'aria-label': t('proc.filters') }, filters, ranked.length ? sortControls : null), rankedSection);
+    // Phones: filters and sorting fold into one "Filter and sort" line (open when a filter is active)
+    const phone = window.matchMedia && window.matchMedia('(max-width: 599px)').matches;
+    const active = Number(Boolean(ui.dept)) + Number(Boolean(ui.tier));
+    const open = ui.filtersOpen !== null ? ui.filtersOpen : !phone || active > 0;
+    const details = h(
+      'details',
+      { class: 'filter-details', open: open || null, ontoggle: (e) => { if (e.currentTarget.open !== open) ui.filtersOpen = e.currentTarget.open; } },
+      h('summary', {}, t('proc.filterSort'), active ? h('span', { class: 'filter-count' }, ` (${active})`) : null),
+      filters,
+      ranked.length ? sortControls : null
+    );
+    container.append(h('section', { class: 'card filter-card', 'aria-label': t('proc.filters') }, details), rankedSection);
 
     if (incomplete.length) {
       container.append(

@@ -3,8 +3,9 @@
 // are pure and tested in Node. Browser APIs are only touched inside the
 // load/save/download functions, never at import time.
 
-import { STORAGE_KEY, SCHEMA_VERSION, CURRENCY, DEFAULT_THRESHOLD, DEFAULT_BUCKETS, DEFAULT_DESCRIPTORS, DEFAULT_TIER_THRESHOLDS, CATEGORY_KEYS, DEPENDENCY_KEYS } from './constants.js';
-import { validateImport, slugify, addMonths, ALTERNATIVES, APPROVAL_STATUSES, isValidHours, tierThresholds } from './engine.js';
+import { STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION, CURRENCY, DEFAULT_THRESHOLD, DEFAULT_BUCKETS, DEFAULT_DESCRIPTORS, DEFAULT_TIER_THRESHOLDS, CATEGORY_KEYS, DEPENDENCY_KEYS } from './constants.js';
+import { validateImport, enMessage, slugify, addMonths, ALTERNATIVES, APPROVAL_STATUSES, isValidHours, tierThresholds } from './engine.js';
+import { migrate } from './migrate.js';
 
 export function todayISO(date = new Date()) {
   const y = date.getFullYear();
@@ -89,8 +90,22 @@ function cleanResources(res) {
 }
 
 /** Keeps only the documented input fields (computed metrics are never stored). */
+/** dependsOn: only ids of other processes that exist; left out when empty. */
+function cleanDependsOn(p, ids) {
+  const list = Array.isArray(p.dependsOn) ? [...new Set(p.dependsOn)].filter((id) => id !== p.id && ids.has(id)) : [];
+  return list.length ? { dependsOn: list } : {};
+}
+
+/** ownerValidation: kept when ticked or partly filled in; left out otherwise. */
+function cleanOwnerValidation(v) {
+  if (!v || typeof v !== 'object') return {};
+  const out = { validated: v.validated === true, by: typeof v.by === 'string' ? v.by : '', date: typeof v.date === 'string' ? v.date : '' };
+  return out.validated || out.by || out.date ? { ownerValidation: out } : {};
+}
+
 export function cleanState(state) {
   const o = state.organization;
+  const ids = new Set(state.processes.map((p) => p.id));
   return {
     schemaVersion: SCHEMA_VERSION,
     organization: {
@@ -119,12 +134,15 @@ export function cleanState(state) {
       rtoOverride: p.rtoOverride,
       rtoReason: typeof p.rtoReason === 'string' ? p.rtoReason : '',
       rpoHours: p.rpoHours,
+      ...(p.rpoUnsure === true && p.rpoHours === null ? { rpoUnsure: true } : {}),
       mbco: p.mbco,
       rationale: typeof p.rationale === 'string' ? p.rationale : '',
       notes: p.notes,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
-      dependencies: Object.fromEntries(DEPENDENCY_KEYS.map((k) => [k, [...p.dependencies[k]]]))
+      dependencies: Object.fromEntries(DEPENDENCY_KEYS.map((k) => [k, [...p.dependencies[k]]])),
+      ...cleanDependsOn(p, ids),
+      ...cleanOwnerValidation(p.ownerValidation)
     })),
     resources: cleanResources(state.resources)
   };
@@ -134,7 +152,7 @@ export function serializeState(state) {
   return JSON.stringify(cleanState(state), null, 2);
 }
 
-/** Parses and validates JSON text. Returns { ok, errors, state }. */
+/** Parses, migrates (older schemaVersion -> current) and validates JSON text. Returns { ok, errors, state, migratedFrom }. */
 export function parseImportText(text) {
   let json;
   try {
@@ -142,16 +160,26 @@ export function parseImportText(text) {
   } catch (e) {
     return { ok: false, errors: ['The file is not valid JSON.'], issues: [{ where: '', key: 'imp.notJson', params: {} }], state: null };
   }
-  const result = validateImport(json);
+  const m = migrate(json);
+  if (!m.ok && m.reason === 'newerVersion') {
+    const issue = { where: '', key: 'imp.newerVersion', params: { expected: SCHEMA_VERSION, found: JSON.stringify(m.from) } };
+    return { ok: false, errors: [enMessage(issue.key, issue.params)], issues: [issue], state: null };
+  }
+  const result = validateImport(m.ok ? m.json : json);
   if (!result.ok) return { ok: false, errors: result.errors, issues: result.issues, state: null };
-  return { ok: true, errors: [], issues: [], state: cleanState(json) };
+  return { ok: true, errors: [], issues: [], state: cleanState(m.json), migratedFrom: m.from === SCHEMA_VERSION ? null : m.from };
 }
 
 // ---------------------------------------------------------------------------
 // Browser-only functions
 // ---------------------------------------------------------------------------
 
-/** Returns { state, error } where error is null, 'unavailable' or 'corrupt'. */
+/**
+ * Returns { state, error } where error is null, 'unavailable' or 'corrupt'.
+ * Saved data that fails to load is never thrown away: its raw text is copied
+ * to BACKUP_KEY first. If that copy fails (or a different backup is already
+ * there), { saveBlocked: true } tells the store not to autosave over it.
+ */
 export function loadState() {
   let text = null;
   try {
@@ -161,8 +189,37 @@ export function loadState() {
   }
   if (!text) return { state: createInitialState(todayISO()), error: null, fresh: true };
   const parsed = parseImportText(text);
-  if (!parsed.ok) return { state: createInitialState(todayISO()), error: 'corrupt', details: parsed.errors };
-  return { state: parsed.state, error: null };
+  if (!parsed.ok) {
+    let backedUp = false;
+    try {
+      const existing = window.localStorage.getItem(BACKUP_KEY);
+      if (existing === null || existing === text) {
+        window.localStorage.setItem(BACKUP_KEY, text);
+        backedUp = true;
+      }
+    } catch (e) {
+      /* storage full: keep the original in place instead */
+    }
+    return { state: createInitialState(todayISO()), error: 'corrupt', details: parsed.errors, saveBlocked: !backedUp };
+  }
+  return { state: parsed.state, error: null, migratedFrom: parsed.migratedFrom };
+}
+
+/** The raw text of saved data that could not be loaded (backup first, else the unreadable original). */
+export function readBackupText() {
+  try {
+    return window.localStorage.getItem(BACKUP_KEY) || window.localStorage.getItem(STORAGE_KEY);
+  } catch (e) {
+    return null;
+  }
+}
+
+export function hasBackup() {
+  try {
+    return window.localStorage.getItem(BACKUP_KEY) !== null;
+  } catch (e) {
+    return false;
+  }
 }
 
 /** Returns true on success, false when storage is full or unavailable. */

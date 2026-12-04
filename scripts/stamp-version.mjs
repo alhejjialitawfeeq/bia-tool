@@ -1,5 +1,5 @@
 // Cache-busting for GitHub Pages: stamps a version on every asset URL in index.html.
-// - css/styles.css, lib/chart.umd.min.js and js/app.js get ?v=<version>
+// - css/styles.css and js/app.js get ?v=<version> (lib/*.js are lazy-loaded by js/lib-loader.js with the same version)
 // - an import map gives every ES module (js/**/*.js) the same ?v=<version>, so the
 //   browser never mixes old and new modules after a deploy
 // - <html data-version> lets pdf.js version the lazily loaded jsPDF scripts
@@ -8,6 +8,7 @@
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -31,6 +32,34 @@ export function listModules(dir = root) {
     .sort();
 }
 
+/**
+ * Content Security Policy (D2). No inline scripts: the only inline <script> is
+ * the generated import map, allowed by its exact SHA-256 hash (browsers cannot
+ * load an import map from a file). Inline styles are allowed because the
+ * print report (a sandboxed srcdoc iframe, which inherits this policy) carries
+ * its own <style> and per-cell colours; no script can run there.
+ */
+export function cspContent(importMapHash) {
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'sha256-${importMapHash}'`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "frame-src 'self'",
+    "worker-src 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'none'"
+  ].join('; ');
+}
+
+/** SHA-256 (base64) of a script element's exact text, as CSP hashes it. */
+export function scriptHash(text) {
+  return createHash('sha256').update(text, 'utf8').digest('base64');
+}
+
 /** index.html with every asset URL and an import map stamped with `version`. PURE. */
 export function stampHtml(html, modules, version) {
   const importMap = { imports: Object.fromEntries(modules.map((m) => [m, `${m}?v=${version}`])) };
@@ -43,8 +72,12 @@ export function stampHtml(html, modules, version) {
     .split('\n')
     .map((l) => `  ${l}`)
     .join('\n')}\n  </script>\n  <!-- importmap:end -->`;
-  if (out.includes('<!-- importmap:start')) return out.replace(/<!-- importmap:start[\s\S]*?<!-- importmap:end -->/, block);
-  return out.replace('<script type="module"', `${block}\n  <script type="module"`);
+  if (out.includes('<!-- importmap:start')) out = out.replace(/<!-- importmap:start[\s\S]*?<!-- importmap:end -->/, block);
+  else out = out.replace('<script type="module"', `${block}\n  <script type="module"`);
+  const mapText = /<script type="importmap">([\s\S]*?)<\/script>/.exec(out)[1];
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${cspContent(scriptHash(mapText))}">`;
+  if (/<meta http-equiv="Content-Security-Policy"[^>]*>/.test(out)) return out.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, meta);
+  return out.replace(/(<meta charset="[^"]*">)/i, `$1\n  ${meta}`).replace(/<head>(?![\s\S]*Content-Security-Policy)/, `<head>\n  ${meta}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

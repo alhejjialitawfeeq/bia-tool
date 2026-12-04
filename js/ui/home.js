@@ -6,7 +6,7 @@ import { CONTACTS } from '../constants.js';
 import { t, getLang } from '../i18n/index.js';
 import { h, icon } from './components.js';
 import { workflowStatus, stepNumber } from '../workflow.js';
-import { startOwnBia, showSample, wasExported, exportReport, navigate } from '../actions.js';
+import { startOwnBia, showSample, wasExported, exportReport, navigate, ownData } from '../actions.js';
 import { startTour } from './tour.js';
 
 function featureCard(iconName, titleKey, textKey) {
@@ -36,7 +36,8 @@ export function renderHome(container) {
         'div',
         { class: 'home-ctas' },
         h('button', { type: 'button', class: 'btn btn-primary btn-big', id: 'home-sample', onclick: showSample }, t('home.ctaSample')),
-        h('button', { type: 'button', class: 'btn btn-start btn-big', id: 'home-start', onclick: startOwnBia }, t('start.button'))
+        // on their own data, no start-over prompt here (Data menu: New analysis)
+        ownData() ? null : h('button', { type: 'button', class: 'btn btn-start btn-big', id: 'home-start', onclick: startOwnBia }, t('start.button'))
       ),
       h(
         'p',

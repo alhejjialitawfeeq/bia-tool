@@ -2,9 +2,9 @@
 // banners and the guided tour.
 
 import { normalizeDigits } from './i18n/format.js';
-import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus } from './store.js';
-import { h, clear, icon, showBanner, hideBanner } from './ui/components.js';
-import { exportJson, sampleActive, setSample, startOwnBia, navigate, markExported, translateDemoIfUnchanged } from './actions.js';
+import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus, isSaveBlocked } from './store.js';
+import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
+import { exportJson, downloadBackup, sampleActive, setSample, startOwnBia, navigate, markExported, translateDemoIfUnchanged } from './actions.js';
 import { renderHome } from './ui/home.js';
 import { nextStepBar } from './ui/nextstep.js';
 import { stepNumber } from './workflow.js';
@@ -22,7 +22,7 @@ import { renderWizard } from './ui/wizard.js';
 import { renderOrganization } from './ui/organization.js';
 import { renderSettings } from './ui/settings.js';
 import { renderAbout } from './ui/about.js';
-import { startTour, maybeAutoStartTour } from './ui/tour.js';
+import { startTour, maybeAutoStartTour, refreshTourChip } from './ui/tour.js';
 
 // Home first, then the workflow in order (numbered), then the reference pages.
 const NAV = [
@@ -188,6 +188,13 @@ function buildShell() {
             },
             t('footer.readDisclaimer')
           )
+        ),
+        // Recruiters on phones see the author without opening the tour or the menu.
+        h(
+          'div',
+          { class: 'footer-author', role: 'group', 'aria-label': t('footer.authorLinks') },
+          h('span', {}, t('home.by')),
+          contactLinks(['linkedin', 'portfolio'], { cls: 'footer-links' })
         )
       )
     ),
@@ -349,6 +356,7 @@ async function switchLanguage(code) {
   if (current.view && current.view.destroy) current.view.destroy();
   current.view = null;
   buildShell();
+  refreshTourChip();
   renderRoute(currentRoute(), { focus: false });
   sampleBanner();
   hideBanner('approval');
@@ -385,8 +393,11 @@ async function start() {
   if (err === 'corrupt') {
     showBanner('corrupt', {
       kind: 'warning',
-      text: t('banner.corrupt'),
-      actions: [{ label: t('common.dismiss'), onClick: () => hideBanner('corrupt') }]
+      text: t(isSaveBlocked() ? 'banner.corruptBlocked' : 'banner.corrupt'),
+      actions: [
+        { label: t('banner.downloadBackup'), primary: true, onClick: downloadBackup },
+        { label: t('common.dismiss'), onClick: () => hideBanner('corrupt') }
+      ]
     });
   }
 

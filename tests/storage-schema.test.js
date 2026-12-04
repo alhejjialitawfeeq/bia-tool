@@ -32,7 +32,7 @@ describe('Import schema validation', () => {
 
   test('wrong schemaVersion is rejected', () => {
     const s = demo();
-    s.schemaVersion = 2;
+    s.schemaVersion = 99;
     assert.equal(validateImport(s).ok, false);
     delete s.schemaVersion;
     assert.equal(validateImport(s).ok, false);

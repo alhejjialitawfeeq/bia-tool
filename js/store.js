@@ -10,6 +10,7 @@ let state = null;
 let saveTimer = null;
 let storageOk = true;
 let loadError = null;
+let saveBlocked = false; // unreadable saved data with no backup copy: never autosave over it
 let draftErrors = null; // error count while an editor draft has errors (not saved)
 
 export function initStore() {
@@ -17,6 +18,8 @@ export function initStore() {
   state = loaded.state;
   loadError = loaded.error;
   storageOk = loaded.error !== 'unavailable';
+  saveBlocked = Boolean(loaded.saveBlocked);
+  if (saveBlocked) storageOk = false;
   return loaded;
 }
 
@@ -26,6 +29,17 @@ export function getState() {
 
 export function isStorageOk() {
   return storageOk;
+}
+
+export function isSaveBlocked() {
+  return saveBlocked;
+}
+
+/** Called once the user has downloaded the unreadable data: autosave may replace it now. */
+export function unblockSave() {
+  saveBlocked = false;
+  storageOk = true;
+  emitStatus(currentStatus());
 }
 
 export function getLoadError() {
@@ -66,6 +80,10 @@ function scheduleSave() {
 
 export function flushSave() {
   clearTimeout(saveTimer);
+  if (saveBlocked) {
+    emitStatus(currentStatus());
+    return;
+  }
   const ok = saveState(state);
   storageOk = ok;
   emitStatus(currentStatus());

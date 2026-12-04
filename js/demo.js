@@ -21,6 +21,11 @@ const L = (en, ar) => ({ en, ar });
 const DEMOS = {
   logistics: {
     idPrefix: '00000000-0000-4000-8000-00000000000',
+    // SAR bands sized for a mid-size logistics company
+    financial: L(['<25K', '25K–100K', '100K–500K', '500K–2M', '>2M'], ['أقل من 25 ألف', '25 – 100 ألف', '100 – 500 ألف', '500 ألف – 2 مليون', 'أكثر من 2 مليون']),
+    // process number -> process numbers it depends on (1-based)
+    dependsOn: { 1: [3], 4: [1] },
+    validated: [1, 2, 3, 4],
     org: {
       name: L('Najd Horizon Logistics Co.', 'شركة نجد هورايزن للخدمات اللوجستية'),
       sector: 'Logistics',
@@ -194,6 +199,10 @@ const DEMOS = {
 
   bank: {
     idPrefix: '00000000-0000-4000-8000-0000000000b',
+    // SAR bands sized for a retail bank
+    financial: L(['<1M', '1M–10M', '10M–50M', '50M–250M', '>250M'], ['أقل من مليون', '1 – 10 ملايين', '10 – 50 مليون', '50 – 250 مليون', 'أكثر من 250 مليون']),
+    dependsOn: { 3: [1], 5: [1] },
+    validated: [1, 3, 4],
     org: {
       name: L('Al-Wadi Retail Bank (fictional)', 'مصرف الوادي للأفراد (خيالي)'),
       sector: 'Banking',
@@ -416,7 +425,7 @@ export function buildDemoData(todayISO, { demo = 'logistics', lang = 'en' } = {}
       threshold: DEFAULT_THRESHOLD,
       buckets: [...DEFAULT_BUCKETS],
       tierThresholds: [...DEFAULT_TIER_THRESHOLDS],
-      descriptors: JSON.parse(JSON.stringify(DEFAULT_DESCRIPTORS))
+      descriptors: { ...JSON.parse(JSON.stringify(DEFAULT_DESCRIPTORS)), financial: [...pick(d.financial)] }
     },
     processes: d.processes.map((p, i) => ({
       id: `${d.idPrefix}${i + 1}`,
@@ -440,7 +449,9 @@ export function buildDemoData(todayISO, { demo = 'logistics', lang = 'en' } = {}
       notes: '',
       createdAt: stamp,
       updatedAt: stamp,
-      dependencies: Object.fromEntries(Object.entries(p.deps).map(([k, list]) => [k, list.map(pick)]))
+      dependencies: Object.fromEntries(Object.entries(p.deps).map(([k, list]) => [k, list.map(pick)])),
+      ...(d.dependsOn[i + 1] ? { dependsOn: d.dependsOn[i + 1].map((n) => `${d.idPrefix}${n}`) } : {}),
+      ...(d.validated.includes(i + 1) ? { ownerValidation: { validated: true, by: pick(p.owner), date: todayISO } } : {})
     })),
     resources
   };

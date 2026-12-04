@@ -138,6 +138,22 @@ test('"Start your own BIA" offers a backup, clears everything and opens the Orga
     const button = page.locator('#banner-sample button.btn-primary');
     assert.equal(await button.innerText(), lang === 'ar' ? 'ابدأ تحليلك الخاص ←' : 'Start your own BIA →');
 
+    // An untouched demo is cleared straight away (B1) — checked once, in English
+    if (lang === 'en') {
+      await button.click();
+      await page.waitForFunction(() => location.hash === '#/organization');
+      assert.equal(await page.locator('dialog[open]').count(), 0, 'no warning for an untouched demo');
+      await page.goto(`${base}#/dashboard`);
+      await page.click('main .menu-wrap > button >> nth=0');
+      await page.click('.menu-item:has-text("Load demo: Logistics")');
+      await page.waitForSelector('.findings-list li');
+    }
+    // Edited demo data: the warning comes back
+    await page.goto(`${base}#/organization`);
+    await page.fill('#org-assessor', 'Edited by me');
+    await page.goto(`${base}#/dashboard`);
+    await page.waitForSelector('.findings-list li');
+
     // Cancel keeps the data
     await button.click();
     await page.click('dialog[open] [data-action="start-cancel"]');
@@ -342,7 +358,7 @@ test('Home is the landing page: hero, stepper from the data, numbered nav and Ne
     assert.match(await page.locator('#page-title').innerText(), lang === 'en' ? /^Business Impact Analysis Tool$/ : /^أداة تحليل أثر الأعمال$/);
     assert.equal(await page.locator('.nav-list a').first().getAttribute('data-key'), 'home');
     const nums = await page.locator('.nav-list .nav-num').allInnerTexts();
-    assert.deepEqual(nums, lang === 'en' ? ['1', '2', '3'] : ['١', '٢', '٣']);
+    assert.deepEqual(nums, ['1', '2', '3'], 'Western digits in both languages (Round 4 B8)');
     assert.match(await page.locator('.nav-list a[data-key="dashboard"]').innerText(), lang === 'en' ? /Results/ : /النتائج/);
     // The sample is complete, so steps 1-3 are done and Export is next
     assert.equal(await page.locator('.home-steps .step.done').count(), 3);
@@ -404,6 +420,16 @@ test('tour on a phone: no auto-start, a chip offers it instead', async () => {
   await page.goto(base);
   await page.waitForSelector('#tour-chip');
   assert.equal(await page.locator('dialog.tour').count(), 0);
+  // B6: in the page flow below the content, not floating over it
+  assert.ok(await page.evaluate(() => {
+    const chip = document.getElementById('tour-chip');
+    return getComputedStyle(chip).position === 'static' && Boolean(document.querySelector('main').compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }), 'tour chip sits after the main content');
+  // switching language redraws it in Arabic
+  await page.click('.lang-btn[lang="ar"]');
+  await page.waitForFunction(() => /الجولة|جولة/.test(document.querySelector('#tour-chip .tour-chip-btn')?.textContent || ''));
+  await page.click('.lang-btn[lang="en"]');
+  await page.waitForFunction(() => /tour/i.test(document.querySelector('#tour-chip .tour-chip-btn')?.textContent || ''));
   const sw = await page.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(sw <= 390, `chip causes overflow (${sw})`);
   await page.click('#tour-chip .tour-chip-btn');
@@ -563,7 +589,7 @@ test('Round 3 / Part D: sample PDF from Data ▾, one-line footer, intro collaps
 
 test('Round 3 / Part E: Quick add with every template; switching template and Back keep the user\'s choices; dependency chips follow the language', async () => {
   const { ctx, page, problems } = await freshPage();
-  const ids = ['customerService', 'payroll', 'itWebsite', 'salesPayments', 'warehouse', 'finance'];
+  const ids = ['customerService', 'payroll', 'itWebsite', 'salesPayments', 'warehouse', 'finance', 'healthcare'];
   for (const id of ids) {
     await page.goto(`${base}#/processes/quick`);
     await page.waitForSelector('#wiz-name');
@@ -622,7 +648,7 @@ test('Round 3 / Part E: Quick add with every template; switching template and Ba
 
 test('basic accessibility check (axe-core, offline): no serious or critical violations on the main pages, English and Arabic', async () => {
   const axeSource = await readFile(join(root, 'node_modules/axe-core/axe.min.js'), 'utf8');
-  const { ctx, page } = await freshPage();
+  const { ctx, page } = await freshPage({ bypassCSP: true }); // axe is injected inline, which the app's CSP rightly blocks
   const routes = ['#/home', '#/dashboard', '#/processes', '#/processes/quick', '#/dependencies', '#/organization', '#/settings', '#/about'];
   const found = [];
   for (const lang of ['en', 'ar']) {
@@ -645,5 +671,181 @@ test('basic accessibility check (axe-core, offline): no serious or critical viol
     }
   }
   assert.deepEqual(found, []);
+  await ctx.close();
+});
+
+test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick add toast, info notes, translated dialogs, phone filters', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.findings-list li');
+  // B1: the untouched demo clears without a dialog
+  await page.click('#banner-sample button.btn-primary');
+  await page.waitForFunction(() => location.hash === '#/organization');
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  // B3: nothing flagged on first load; a field shows its error once left empty
+  await page.waitForSelector('#org-name');
+  assert.equal(await page.locator('.field-error').count(), 0, 'no errors on first load');
+  await page.focus('#org-name');
+  await page.focus('#org-sector');
+  await page.waitForSelector('#org-name-msg .field-error');
+  await page.fill('#org-name', 'Gulf Dental Clinics');
+  await page.selectOption('#org-sector', { index: 1 });
+  await page.fill('#org-location', 'Khobar');
+  await page.fill('#org-assessor', 'Ali');
+  await page.fill('#org-scope', 'All clinics');
+  // B4: Quick add -> back to the list with a toast; "Not sure" RPO is a note, not a warning
+  await page.goto(`${base}#/processes/quick`);
+  await page.fill('#wiz-name', 'Patient appointments');
+  await page.fill('#wiz-department', 'Front desk');
+  await page.fill('#wiz-owner', 'Clinic manager');
+  await page.check('input[name="wiz-template"][value="healthcare"]');
+  await page.click('#wiz-next');
+  await page.click('#wiz-next');
+  // no dependencies, to see the empty dependency summary later
+  while (await page.locator('.chip-toggle[aria-pressed="true"]').count()) await page.locator('.chip-toggle[aria-pressed="true"]').first().click();
+  await page.click('#wiz-next');
+  await page.waitForSelector('#wiz-summary');
+  assert.ok(await page.locator('#wiz-rpo-note').isVisible(), 'RPO "Not sure" info note');
+  assert.ok(await page.locator('#wiz-mbco-note').isVisible(), 'MBCO info note on a Tier 1/2 result');
+  await page.click('#wiz-save');
+  await page.waitForFunction(() => location.hash === '#/processes');
+  assert.match(await page.locator('.toast').last().innerText(), /^Process saved — Tier [12], recover within \d+h\.$/);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bia-tool-v1')).processes[0]);
+  assert.equal(saved.rpoUnsure, true);
+  await page.click('a:has-text("Patient appointments")');
+  await page.click('[role="tab"]:has-text("Objectives")');
+  await page.waitForSelector('#msg-rpoHours .field-info');
+  assert.equal(await page.locator('#msg-rpoHours .field-warning').count(), 0, 'no "RPO is not set" warning');
+  // B2: own data -> no sample banner, no "Start your own BIA"; Data menu offers "New analysis"
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('#page-title');
+  assert.equal(await page.locator('#banner-sample').count(), 0);
+  assert.equal(await page.locator('#start-own-bia').count(), 0);
+  await page.click('main .menu-wrap > button >> nth=0');
+  assert.equal(await page.locator('.menu-item:has-text("New analysis")').count(), 1);
+  await page.keyboard.press('Escape');
+  // B8: helpful empty state for the dependency summary
+  assert.match(await page.locator('section[aria-labelledby="d-deps"]').innerText(), /Add dependencies to see shared resources and single points of failure\./);
+  await page.goto(`${base}#/home`);
+  assert.equal(await page.locator('#home-start').count(), 0);
+  // B5: dialog buttons follow the language
+  await page.click('.lang-btn[lang="ar"]');
+  await page.waitForFunction(() => document.documentElement.lang === 'ar');
+  // B8: Western digits in the numbered nav
+  assert.deepEqual(await page.locator('.nav-num').allInnerTexts(), ['1', '2', '3']);
+  await page.goto(`${base}#/processes`);
+  await page.click('button.btn-danger-outline >> nth=0');
+  await page.waitForSelector('dialog[open]');
+  assert.deepEqual(await page.locator('dialog[open] .dialog-actions .btn').allInnerTexts(), ['إلغاء', 'حذف']);
+  await page.click('dialog[open] .dialog-actions .btn >> nth=0');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('Round 4 / Part B: Processes filters fold away on a phone', async () => {
+  const { ctx, page, problems } = await freshPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await page.goto(`${base}#/processes`);
+  await page.waitForSelector('.filter-details');
+  assert.equal(await page.locator('.filter-details').getAttribute('open'), null, 'closed on a phone');
+  await page.click('.filter-details > summary');
+  await page.selectOption('.filter-details select >> nth=1', '1');
+  await page.waitForSelector('.filter-details[open] .filter-count');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('Round 4 / Part C: depends-on, owner validation, IT RPO, CSV export, finance hint', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.findings-list li');
+  const findings = await page.locator('.findings-list').innerText();
+  assert.match(findings, /Recovery order conflict: Warehouse Inventory Management \(RTO 8h\) recovers after Shipment Dispatch & Fleet Routing needs it \(RTO 1h\)\./);
+  assert.match(findings, /4 of 6 processes validated by owners\./);
+  // C3: validate one more process in the editor
+  const id = '00000000-0000-4000-8000-000000000005';
+  await page.goto(`${base}#/processes/${id}`);
+  await page.click('[role="tab"]:has-text("Details")');
+  await page.check('#f-ownerValidated');
+  await page.fill('#f-validatedBy', 'Owner Five');
+  await page.fill('#f-validatedDate', '2026-12-01');
+  // C1: depends on another process
+  await page.click('[role="tab"]:has-text("Dependencies")');
+  await page.locator('input[name="dependsOn"]').first().check();
+  await page.waitForTimeout(400);
+  const p5 = await page.evaluate((pid) => JSON.parse(localStorage.getItem('bia-tool-v1')).processes.find((p) => p.id === pid), id);
+  assert.deepEqual(p5.ownerValidation, { validated: true, by: 'Owner Five', date: '2026-12-01' });
+  assert.equal(p5.dependsOn.length, 1);
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.findings-list li');
+  assert.match(await page.locator('.findings-list').innerText(), /5 of 6 processes validated by owners\./);
+  // C2: IT systems show the required data recovery point
+  await page.waitForSelector('.dep-table');
+  assert.ok((await page.locator('.dep-table th').allInnerTexts()).includes('Required data recovery point'));
+  // C4 / C6
+  await page.goto(`${base}#/settings`);
+  assert.match(await page.locator('#fin-scale-hint').innerText(), /Set these to your organisation's size/);
+  await page.goto(`${base}#/about`);
+  assert.match(await page.locator('#about-rto-granularity').innerText(), /Suggested RTO is the previous time step/);
+  // C1 in Quick add step 3
+  await page.goto(`${base}#/processes/quick`);
+  await page.fill('#wiz-name', 'Returns handling');
+  await page.fill('#wiz-department', 'Ops');
+  await page.fill('#wiz-owner', 'Ops lead');
+  await page.check('input[name="wiz-template"][value="warehouse"]');
+  await page.click('#wiz-next');
+  await page.click('#wiz-next');
+  await page.waitForSelector('.wiz-depends-on input[name="wiz-depends-on"]', { state: 'attached' });
+  await page.goto(`${base}#/dashboard`);
+  if (await page.locator('dialog[open]').count()) await page.click('dialog[open] .dialog-actions .btn-danger, dialog[open] .dialog-actions .btn:last-child');
+  // C5: CSV in both languages, with BOM
+  for (const lang of ['en', 'ar']) {
+    if (lang === 'ar') {
+      await page.click('.lang-btn[lang="ar"]');
+      await page.waitForFunction(() => /لوحة النتائج/.test(document.getElementById('page-title')?.textContent || ''));
+    }
+    await page.click('main .menu-wrap > button >> nth=0');
+    const label = lang === 'en' ? 'Export to Excel (CSV)' : 'تصدير إلى Excel';
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click(`.menu-item:has-text("${label}")`)]);
+    assert.match(download.suggestedFilename(), /^bia-.*\.csv$/);
+    const fs = await import('node:fs/promises');
+    const buf = await fs.readFile(await download.path());
+    assert.deepEqual([...buf.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'UTF-8 BOM');
+    const text = buf.toString('utf8');
+    assert.ok(text.includes(lang === 'en' ? '"Prioritised processes"' : '"العمليات حسب الأولوية"'));
+  }
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('Round 4 / Part D1: unreadable saved data is kept as a backup and can be downloaded', async () => {
+  const { ctx, page, problems } = await freshPage();
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.findings-list li');
+  const broken = '{"schemaVersion":2,"organization":{"name":"Mine"},"processes":[{"name":"half';
+  await page.evaluate((text) => localStorage.setItem('bia-tool-v1', text), broken);
+  await page.reload();
+  await page.waitForSelector('#banner-corrupt');
+  assert.match(await page.locator('#banner-corrupt').innerText(), /Saved data could not be loaded — download backup/);
+  assert.equal(await page.evaluate(() => localStorage.getItem('bia-tool-v1-backup')), broken);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#banner-corrupt button:has-text("Download backup")')]);
+  const fs = await import('node:fs/promises');
+  assert.equal(await fs.readFile(await download.path(), 'utf8'), broken);
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('Round 4 / Part D4: Chart.js is only downloaded on pages with charts', async () => {
+  const { ctx, page, problems, requests } = await freshPage();
+  for (const route of ['#/home', '#/organization', '#/processes', '#/settings', '#/about']) {
+    await page.goto(`${base}${route}`);
+    await page.waitForSelector('#page-title');
+  }
+  assert.ok(!requests.some((u) => u.includes('chart.umd')), 'no Chart.js on pages without charts');
+  await page.goto(`${base}#/dashboard`);
+  await page.waitForSelector('.chart-doughnut canvas');
+  await page.waitForFunction(() => !!window.Chart && document.querySelectorAll('.chart-box canvas').length > 0);
+  assert.equal(requests.filter((u) => u.includes('chart.umd')).length, 1, 'loaded once, versioned');
+  assert.ok(requests.some((u) => /lib\/chart\.umd\.min\.js\?v=/.test(u)));
+  assert.deepEqual(problems, []);
   await ctx.close();
 });

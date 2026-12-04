@@ -13,7 +13,9 @@ test('demo key findings (English) are generated from the data', () => {
   assert.equal(lines[0], 'Recover Shipment Dispatch & Fleet Routing first: it becomes intolerable after 4h (target recovery 1h).');
   assert.equal(lines[1], '2 shared critical dependencies: Telecom provider MPLS/4G (4 processes) and Second Industrial City Warehouse (2 processes).');
   assert.ok(lines.includes('1 Critical, 2 High and 3 Medium priority activities.'), lines.join(' | '));
-  assert.ok(lines.includes('No validation warnings to review.'));
+  assert.ok(lines.includes('1 activity has warnings to review.'), lines.join(' | '));
+  assert.ok(lines.includes('Recovery order conflict: Warehouse Inventory Management (RTO 8h) recovers after Shipment Dispatch & Fleet Routing needs it (RTO 1h).'), lines.join(' | '));
+  assert.ok(lines.includes('4 of 6 processes validated by owners.'), lines.join(' | '));
   assert.ok(lines.includes('Single points of failure: Telecom provider MPLS/4G, Customs compliance lead (1) and TMS have no alternative or workaround.'), lines.join(' | '));
   assert.ok(lines.includes('Recovery capability gap: Telecom provider MPLS/4G can be restored in 4h but is needed within 1h.'));
   assert.equal(keyFindings(state, '2026-12-02').filter((f) => f.type === 'review').length, 0);
@@ -26,9 +28,9 @@ test('findings update with the data (warnings, incomplete)', () => {
   state.processes[4].ratings.financial[0] = 0; // incomplete
   const lines = keyFindings(state).map((f) => findingText(f, en));
   assert.ok(lines.includes('1 activity still needs ratings before it can be ranked.'), lines.join(' | '));
-  assert.ok(lines.includes('1 activity has warnings to review.'), lines.join(' | '));
+  assert.ok(lines.includes('2 activities have warnings to review.'), lines.join(' | '));
   state.processes[3].rpoHours = null;
-  assert.ok(keyFindings(state).map((f) => findingText(f, en)).includes('2 activities have warnings to review.'));
+  assert.ok(keyFindings(state).map((f) => findingText(f, en)).includes('3 activities have warnings to review.'));
   assert.ok(lines.includes('1 Critical, 2 High and 2 Medium priority activities.'), lines.join(' | '));
 });
 

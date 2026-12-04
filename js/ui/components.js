@@ -48,6 +48,8 @@ export function clear(el) {
 const ICONS = {
   warning:
     '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 1.5 19 18H1L10 1.5Zm0 4.2L4.3 16h11.4L10 5.7ZM9.1 8h1.8v4.2H9.1V8Zm0 5.4h1.8v1.8H9.1v-1.8Z"/></svg>',
+  info:
+    '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 1a9 9 0 1 1 0 18 9 9 0 0 1 0-18Zm0 1.8a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4ZM9.1 8.6h1.8V15H9.1V8.6Zm0-3.6h1.8v1.8H9.1V5Z"/></svg>',
   error:
     '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 1a9 9 0 1 1 0 18 9 9 0 0 1 0-18Zm0 1.8a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4ZM9.1 5h1.8v6.2H9.1V5Zm0 7.6h1.8v1.8H9.1v-1.8Z"/></svg>',
   check:
@@ -245,13 +247,13 @@ export function openDialog({ title, body, actions = [], requireText = null, wide
   });
 }
 
-export async function confirmDialog(title, message, { confirmLabel = 'Confirm', danger = false, requireText = null } = {}) {
+export async function confirmDialog(title, message, { confirmLabel = t('common.confirm'), danger = false, requireText = null } = {}) {
   const r = await openDialog({
     title,
     body: message,
     requireText,
     actions: [
-      { label: 'Cancel', value: false },
+      { label: t('common.cancel'), value: false },
       { label: confirmLabel, value: true, kind: danger ? 'danger' : 'primary' }
     ]
   });
@@ -259,7 +261,7 @@ export async function confirmDialog(title, message, { confirmLabel = 'Confirm', 
 }
 
 export function messageDialog(title, body) {
-  return openDialog({ title, body, actions: [{ label: 'Close', value: true, kind: 'primary' }] });
+  return openDialog({ title, body, actions: [{ label: t('common.close'), value: true, kind: 'primary' }] });
 }
 
 // ---------------------------------------------------------------------------

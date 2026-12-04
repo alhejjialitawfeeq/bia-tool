@@ -1,15 +1,45 @@
 // Chart.js wrappers: per-process impact-over-time line chart (with T line and
 // MTPD marker drawn by a small inline plugin) and the tier doughnut.
-// Uses the global window.Chart loaded from /lib.
+// Uses the global window.Chart from /lib, loaded only when a page draws a chart (D4).
 
 import { CATEGORIES, CATEGORY_STYLES, TIERS } from '../constants.js';
 import { computeMetrics } from '../engine.js';
 import { translator, getLang } from '../i18n/index.js';
 import { h } from './components.js';
+import { loadScript, libUrl } from '../lib-loader.js';
 
 function ChartLib() {
   if (!window.Chart) throw new Error('Chart.js failed to load.');
   return window.Chart;
+}
+
+/** Downloads Chart.js the first time a chart is drawn; resolves with window.Chart. */
+export async function loadChartJs() {
+  if (!window.Chart) {
+    await loadScript(libUrl('chart.umd.min.js'));
+    ChartLib().defaults.font.family = getLang() === 'ar' ? AR_FONT : FONT;
+  }
+  return ChartLib();
+}
+
+/** Draws a chart once Chart.js is loaded and the canvas is on the page; shows a short note if loading fails. */
+function drawWhenReady(canvas, makeConfig, onChart) {
+  let cancelled = false;
+  requestAnimationFrame(() => {
+    loadChartJs().then(
+      (Chart) => {
+        if (cancelled || !canvas.isConnected) return;
+        onChart(new Chart(canvas, makeConfig()));
+      },
+      () => {
+        if (cancelled || !canvas.isConnected) return;
+        canvas.replaceWith(h('p', { class: 'empty-inline' }, cur()('chart.loadFailed')));
+      }
+    );
+  });
+  return () => {
+    cancelled = true;
+  };
 }
 
 export function prefersReducedMotion() {
@@ -181,13 +211,11 @@ export function impactChart(process, settings) {
   const el = h('figure', { class: 'chart-figure' }, h('div', { class: 'chart-box chart-line' }, canvas), ratingsTable(process, settings));
   let chart = null;
   // Create after insertion so the responsive size is known.
-  requestAnimationFrame(() => {
-    if (!canvas.isConnected) return;
-    chart = new (ChartLib())(canvas, impactChartConfig(process, settings));
-  });
+  const cancel = drawWhenReady(canvas, () => impactChartConfig(process, settings), (c) => (chart = c));
   return {
     el,
     destroy() {
+      cancel();
       if (chart) chart.destroy();
     }
   };
@@ -242,11 +270,14 @@ export function doughnutChart(counts) {
     )
   );
   let chart = null;
-  requestAnimationFrame(() => {
-    if (!canvas.isConnected) return;
-    chart = new (ChartLib())(canvas, doughnutConfig(counts));
-  });
-  return { el, destroy: () => chart && chart.destroy() };
+  const cancel = drawWhenReady(canvas, () => doughnutConfig(counts), (c) => (chart = c));
+  return {
+    el,
+    destroy() {
+      cancel();
+      if (chart) chart.destroy();
+    }
+  };
 }
 
 /**

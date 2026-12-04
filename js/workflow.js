@@ -33,7 +33,8 @@ export function nextStepAfter(pageId) {
   return i === -1 || i === WORKFLOW.length - 1 ? null : { ...WORKFLOW[i + 1], n: i + 2 };
 }
 
-/** Workflow numbers in the UI language: 1 2 3 4 or ١ ٢ ٣ ٤. */
+/** Workflow numbers: Western digits in both languages, like every other number in the app. */
+// eslint-disable-next-line no-unused-vars
 export function stepNumber(n, lang) {
-  return lang === 'ar' ? String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]) : String(n);
+  return String(n);
 }
