@@ -2,10 +2,13 @@
 
 import { getState, replaceState, resetState, flushSave, isSaveBlocked, unblockSave } from './store.js';
 import { buildDemoData, unchangedDemo, DEMO_ORG_NAMES } from './demo.js';
-import { exportJSON, parseImportText, readFileText, todayISO, clearStorage, downloadBlob, exportFileName, readBackupText } from './storage.js';
+import { exportJSON, parseImportText, readFileText, todayISO, downloadBlob, exportFileName, readBackupText } from './storage.js';
 import { h, confirmDialog, messageDialog, openDialog, toast, menuButton, hideBanner } from './ui/components.js';
 import { t, tIssue, getLang, translator } from './i18n/index.js';
 import { loadFeature } from './safe-import.js';
+import { navigate } from './router.js';
+import { SAMPLE_KEY, EXPORTED_KEY, sampleFlag, setSampleFlag, exportedFlag, setExportedFlag } from './flags.js';
+import { toastUndo } from './ui/undo.js';
 
 function hasData(state) {
   const o = state.organization;
@@ -22,10 +25,7 @@ export function ownData(state = getState()) {
   return hasData(state) && !isDemoData(state);
 }
 
-export function navigate(hash) {
-  if (location.hash === hash) window.dispatchEvent(new HashChangeEvent('hashchange'));
-  else location.hash = hash;
-}
+export { navigate };
 
 /** Load one of the fictional demos (logistics or retail bank) in the UI language. */
 export async function loadDemo(demo = 'logistics') {
@@ -38,10 +38,10 @@ export async function loadDemo(demo = 'logistics') {
     if (!ok) return;
   }
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
-  setSample(true); // before the re-render, so the sample banner shows
-  replaceState(buildDemoData(todayISO(), { demo, lang: getLang() }));
+  // flags are set after the undo snapshot and before the re-render (the sample banner shows)
+  replaceState(buildDemoData(todayISO(), { demo, lang: getLang() }), { label: { key: 'undo.l.demo' }, flags: { sample: true, exported: false } });
   flushSave();
-  toast(t('act.demoLoaded'));
+  toastUndo(t('act.demoLoaded'));
   navigate('#/dashboard');
 }
 
@@ -52,7 +52,8 @@ export async function loadDemo(demo = 'logistics') {
 export function translateDemoIfUnchanged(toLang) {
   const found = unchangedDemo(getState());
   if (!found || found.lang === toLang) return false;
-  replaceState(buildDemoData(getState().organization.assessmentDate, { demo: found.demo, lang: toLang }));
+  // not a user change: no undo step
+  replaceState(buildDemoData(getState().organization.assessmentDate, { demo: found.demo, lang: toLang }), { noHistory: true });
   flushSave();
   return true;
 }
@@ -98,9 +99,9 @@ export function importJson() {
     );
     if (!ok) return;
     window.dispatchEvent(new CustomEvent('bia:data-replaced'));
-    replaceState(result.state);
+    replaceState(result.state, { label: { key: 'undo.l.import' }, flags: { sample: false, exported: false } });
     flushSave();
-    toast(t('act.imported'));
+    toastUndo(t('act.imported'));
     navigate('#/dashboard');
   });
   document.body.append(input);
@@ -109,23 +110,14 @@ export function importJson() {
 
 // "4 Export the report" counts as done once a report was exported for the
 // current data (cleared when the data is replaced or reset).
-export const EXPORTED_KEY = 'bia-tool-exported';
+export { EXPORTED_KEY };
 
 export function wasExported() {
-  try {
-    return window.localStorage.getItem(EXPORTED_KEY) === '1';
-  } catch (e) {
-    return false;
-  }
+  return exportedFlag();
 }
 
 export function markExported(on = true) {
-  try {
-    if (on) window.localStorage.setItem(EXPORTED_KEY, '1');
-    else window.localStorage.removeItem(EXPORTED_KEY);
-  } catch (e) {
-    /* ignore */
-  }
+  setExportedFlag(on);
 }
 
 /** The report for the current UI language (Arabic: print report; English: PDF). */
@@ -217,10 +209,9 @@ export async function resetAll() {
   });
   if (!second) return;
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
-  clearStorage();
-  resetState();
+  resetState({ label: { key: 'undo.l.reset' }, flags: { sample: false, exported: false } });
   flushSave();
-  toast(t('act.resetDone'));
+  toastUndo(t('act.resetDone'));
   navigate('#/dashboard');
 }
 
@@ -254,22 +245,14 @@ export function dataActions({ includeDemo = true } = {}) {
 // Sample company shown on the very first visit
 // ---------------------------------------------------------------------------
 
-export const SAMPLE_KEY = 'bia-tool-sample';
+export { SAMPLE_KEY };
 
 export function sampleActive() {
-  try {
-    return window.localStorage.getItem(SAMPLE_KEY) === '1';
-  } catch (e) {
-    return false;
-  }
+  return sampleFlag();
 }
 
 export function setSample(on) {
-  try {
-    window.localStorage.setItem(SAMPLE_KEY, on ? '1' : '0');
-  } catch (e) {
-    /* ignore */
-  }
+  setSampleFlag(on);
   if (!on) hideBanner('sample');
 }
 
@@ -307,12 +290,10 @@ export async function startOwnBia() {
     if (choice !== true) return;
   }
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
-  clearStorage();
-  resetState();
+  resetState({ label: { key: 'undo.l.start' }, flags: { sample: false, exported: false } });
   flushSave();
-  setSample(false);
   startHintPending = true;
-  toast(t(needsWarning ? 'start.done' : 'start.doneDemo'));
+  toastUndo(t(needsWarning ? 'start.done' : 'start.doneDemo'));
   navigate('#/organization');
 }
 

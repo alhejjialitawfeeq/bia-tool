@@ -112,7 +112,7 @@ export function renderEditor(container, route) {
   // Commit cycle
   // -------------------------------------------------------------------------
 
-  function changed() {
+  function changed(field = 'details') {
     const v = validateProcess(draft, ctxState());
     if (v.errors.length === 0) {
       draft.updatedAt = new Date().toISOString();
@@ -126,7 +126,11 @@ export function renderEditor(container, route) {
           ...s,
           processes: wasCommitted ? s.processes.map((p) => (p.id === saved.id ? saved : p)) : [...s.processes, saved]
         }),
-        { source: 'editor' }
+        {
+          source: 'editor',
+          label: { key: wasCommitted ? 'undo.l.edit' : 'undo.l.add', params: { name: saved.name } },
+          coalesceKey: wasCommitted ? `ed:${saved.id}:${field}` : null
+        }
       );
       if (!wasCommitted) {
         replaceHash(`#/processes/${encodeURIComponent(saved.id)}`);
@@ -229,7 +233,7 @@ export function renderEditor(container, route) {
     input.addEventListener('input', () => {
       onInput ? onInput(input.value) : (draft[field] = input.value);
       if (field === 'name') renderTitle();
-      changed();
+      changed(field);
     });
     inputs[field] = input;
     return h(
@@ -268,7 +272,7 @@ export function renderEditor(container, route) {
     const ov = () => draft.ownerValidation || { validated: false, by: '', date: '' };
     const set = (patch) => {
       draft.ownerValidation = { ...ov(), ...patch };
-      changed();
+      changed('ownerValidation');
     };
     const box = h('input', { type: 'checkbox', id: 'f-ownerValidated', checked: ov().validated || null, onchange: (e) => set({ validated: e.target.checked }) });
     const by = h('input', { type: 'text', id: 'f-validatedBy', dir: 'auto', autocomplete: 'off', value: ov().by, oninput: (e) => set({ by: e.target.value }) });
@@ -307,7 +311,7 @@ export function renderEditor(container, route) {
                   if (e.target.checked) c.add(o.id);
                   else c.delete(o.id);
                   draft.dependsOn = others.map((x) => x.id).filter((id) => c.has(id));
-                  changed();
+                  changed('dependsOn');
                 }
               }),
               h('span', { dir: 'auto' }, o.name)
@@ -340,7 +344,7 @@ export function renderEditor(container, route) {
           hint: dt.key === 'people' ? t('ed.peopleHint') : null,
           onChange: (vals) => {
             draft.dependencies[dt.key] = vals;
-            changed();
+            changed(`dep.${dt.key}`);
           }
         })
       )
@@ -385,7 +389,7 @@ export function renderEditor(container, route) {
     draft.ratings[cat][b] = v;
     styleCell(cat, b);
     if (b + 1 < settings().buckets.length) styleCell(cat, b + 1);
-    changed();
+    changed('ratings');
   }
 
   function focusCell(ci, b) {
@@ -515,7 +519,7 @@ export function renderEditor(container, route) {
             for (const c of CATEGORIES) for (let b = 0; b < settings().buckets.length; b += 1) styleCell(c.key, b);
             const same = before === JSON.stringify(draft.ratings);
             gridLive.textContent = same ? t('ed.nothingToFill') : t('ed.filled');
-            if (!same) changed();
+            if (!same) changed('ratings');
           }
         },
         t('ed.fillForward')

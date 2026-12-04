@@ -29,3 +29,9 @@ export function replaceHash(hash) {
   if (typeof history !== 'undefined' && history.replaceState) history.replaceState(null, '', hash);
   routerState.hash = hash;
 }
+
+/** Go to a page; the same hash re-renders it. */
+export function navigate(hash) {
+  if (location.hash === hash) window.dispatchEvent(new HashChangeEvent('hashchange'));
+  else location.hash = hash;
+}

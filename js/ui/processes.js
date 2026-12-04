@@ -6,7 +6,8 @@ import { rankProcesses, validateProcess, copyName, compareNames } from '../engin
 import { t, fmtHours, tMtpd } from '../i18n/index.js';
 import { TIERS } from '../constants.js';
 import { infoTip } from './components.js';
-import { h, clear, tierBadge, incompleteBadge, issueCounts, confirmDialog, toast, emptyState, pageHeader, visuallyHidden, nextId } from './components.js';
+import { h, clear, tierBadge, incompleteBadge, issueCounts, emptyState, pageHeader, visuallyHidden, nextId } from './components.js';
+import { toastUndo } from './undo.js';
 import { addProcess, loadDemo } from '../actions.js';
 
 export function newId() {
@@ -32,23 +33,22 @@ export async function duplicateProcess(id) {
   copy.createdAt = now;
   copy.updatedAt = now;
   delete copy.ownerValidation; // a copy has not been validated by its owner
-  update((s) => ({ ...s, processes: [...s.processes, copy] }));
-  toast(t('proc.duplicated', { name: copy.name }));
+  update((s) => ({ ...s, processes: [...s.processes, copy] }), { label: { key: 'undo.l.duplicate', params: { name: src.name } } });
+  toastUndo(t('proc.duplicated', { name: copy.name }));
 }
 
 export async function deleteProcess(id) {
   const p = getState().processes.find((x) => x.id === id);
   if (!p) return false;
-  const ok = await confirmDialog(t('proc.deleteTitle'), t('proc.deleteText', { name: p.name }), { confirmLabel: t('common.delete'), danger: true });
-  if (!ok) return false;
+  // No confirmation: the toast's Undo (and the header Undo) bring it back.
   // other processes no longer depend on the deleted one
   update((s) => ({
     ...s,
     processes: s.processes
       .filter((x) => x.id !== id)
       .map((x) => (Array.isArray(x.dependsOn) && x.dependsOn.includes(id) ? { ...x, dependsOn: x.dependsOn.filter((d) => d !== id) } : x))
-  }));
-  toast(t('proc.deleted', { name: p.name }));
+  }), { label: { key: 'undo.l.delete', params: { name: p.name } } });
+  toastUndo(t('proc.deleted', { name: p.name }));
   return true;
 }
 
@@ -116,7 +116,7 @@ function rowActions(p) {
     { class: 'row-actions' },
     h('a', { class: 'btn btn-small', href: `#/processes/${encodeURIComponent(p.id)}` }, t('common.edit'), visuallyHidden(` ${p.name}`)),
     h('button', { type: 'button', class: 'btn btn-small', onclick: () => duplicateProcess(p.id) }, t('common.duplicate'), visuallyHidden(` ${p.name}`)),
-    h('button', { type: 'button', class: 'btn btn-small btn-danger-outline', onclick: () => deleteFromList(p.id) }, t('common.delete'), visuallyHidden(` ${p.name}`))
+    h('button', { type: 'button', class: 'btn btn-small btn-danger-outline', 'data-action': 'delete', onclick: () => deleteFromList(p.id) }, t('common.delete'), visuallyHidden(` ${p.name}`))
   );
 }
 

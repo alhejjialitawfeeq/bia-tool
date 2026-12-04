@@ -23,12 +23,16 @@ export function renderOrganization(container) {
   let showAll = false;
   setDraftStatus(null);
 
-  function changed() {
+  function changed(fieldKey = 'details') {
     const v = validateOrganization(draft, todayISO());
     if (!v.errors.length) {
       dirty = false;
       setDraftStatus(null);
-      update((s) => ({ ...s, organization: { ...draft, currency: CURRENCY } }), { source: 'organization' });
+      update((s) => ({ ...s, organization: { ...draft, approval: { ...draft.approval }, currency: CURRENCY } }), {
+        source: 'organization',
+        label: { key: 'undo.l.org' },
+        coalesceKey: `org:${fieldKey}`
+      });
       // An approved BIA whose content changed is now a draft: show that here too.
       const ap = getState().organization.approval;
       if (ap && ap.status !== draft.approval.status) {
@@ -89,7 +93,7 @@ export function renderOrganization(container) {
       input.addEventListener('change', () => {
         draft[key] = input.value;
         touched.add(key);
-        changed();
+        changed(key);
       });
     } else {
       input = multiline
@@ -99,7 +103,7 @@ export function renderOrganization(container) {
       input.addEventListener('input', () => {
         draft[key] = input.value;
         touched.add(key);
-        changed();
+        changed(key);
       });
     }
     input.addEventListener('blur', () => {
@@ -139,7 +143,7 @@ export function renderOrganization(container) {
         // "Approved" needs these at once: flag them right away
         if (draft.approval.status === 'approved') for (const f of APPROVER_FIELDS) touched.add(`approval.${f}`);
         syncStatus();
-        changed();
+        changed(`approval.${key}`);
       });
     } else {
       input = h('input', { id, type, dir: type === 'date' ? null : 'auto', autocomplete: 'off', 'aria-describedby': desc });
@@ -147,7 +151,7 @@ export function renderOrganization(container) {
       input.addEventListener('input', () => {
         draft.approval[key] = input.value;
         touched.add(`approval.${key}`);
-        changed();
+        changed(`approval.${key}`);
       });
     }
     input.addEventListener('blur', () => {

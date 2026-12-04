@@ -896,3 +896,28 @@ html[dir="rtl"] .heat-scroll.more-end { box-shadow: inset 14px 0 10px -10px var(
 .boot-banner { position: fixed; inset-inline: 0.75rem; bottom: 0.75rem; z-index: 1000; display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; justify-content: space-between; max-width: 40rem; margin-inline: auto; padding: 0.75rem 1rem; border-radius: var(--radius, 8px); background: var(--c-primary); color: #FFFFFF; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2); font: inherit; }
 .boot-banner-error { background: var(--c-surface); color: var(--c-text); border: 2px solid var(--c-error); }
 .boot-banner .btn { flex: none; }
+
+/* ------------------------------------------------ Round 5: Undo, toasts with an action */
+.undo-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+  min-height: var(--touch); min-width: var(--touch); padding: 0 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.5); border-radius: var(--radius);
+  background: transparent; color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+}
+.undo-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
+.undo-btn:disabled { opacity: 0.5; cursor: default; }
+.undo-icon { font-size: 1.15rem; line-height: 1; }
+html[dir="rtl"] .undo-icon { transform: scaleX(-1); }
+@media (min-width: 1100px) { .undo-btn { order: 3; } }
+@media (max-width: 767px) {
+  .undo-btn { padding: 0; }
+  .undo-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+.toast { display: flex; align-items: center; gap: 0.75rem; }
+.toast-text { flex: 1 1 auto; min-width: 0; }
+.toast-action {
+  flex: none; min-height: var(--touch); padding: 0 0.9rem; border-radius: var(--radius);
+  border: 1px solid rgba(255, 255, 255, 0.7); background: transparent; color: #fff; font: inherit; font-weight: 700; cursor: pointer;
+}
+.toast-action:hover { background: rgba(255, 255, 255, 0.15); }
+.toast-action:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

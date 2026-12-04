@@ -7,6 +7,7 @@ import { validateSettings, emptyRatings, tierThresholds, tierThresholdsValid } f
 import { t, fmtHours, tIssue, descriptorText, getLang } from '../i18n/index.js';
 import { h, clear, icon, pageHeader, confirmDialog, toast } from './components.js';
 import { dataActions, resetAll } from '../actions.js';
+import { toastUndo } from './undo.js';
 
 function anyRatings(state) {
   return state.processes.some((p) => Object.values(p.ratings).some((row) => row.some((v) => v > 0)));
@@ -26,8 +27,8 @@ export function renderSettings(container) {
       const label = t(`scale.${tv}`);
       const input = h('input', { type: 'radio', name: 'threshold', id, value: String(tv), checked: state.settings.threshold === tv });
       input.addEventListener('change', () => {
-        update((s) => ({ ...s, settings: { ...s.settings, threshold: tv } }), { source: 'settings' });
-        toast(t('set.tToast', { t: tv, label }));
+        update((s) => ({ ...s, settings: { ...s.settings, threshold: tv } }), { source: 'settings', label: { key: 'undo.l.settings' } });
+        toastUndo(t('set.tToast', { t: tv, label }));
       });
       return h('label', { for: id, class: 'radio' }, input, ` ${t('set.tOption', { t: tv, label })}${tv === DEFAULT_THRESHOLD ? ` ${t('set.tDefault')}` : ''}`);
     })
@@ -49,7 +50,7 @@ export function renderSettings(container) {
   function tierCommit() {
     const nums = tierCheck();
     if (!nums || JSON.stringify(nums) === JSON.stringify(tierThresholds(getState().settings))) return;
-    update((s) => ({ ...s, settings: { ...s.settings, tierThresholds: nums } }), { source: 'settings' });
+    update((s) => ({ ...s, settings: { ...s.settings, tierThresholds: nums } }), { source: 'settings', label: { key: 'undo.l.settings' }, coalesceKey: 'set:tiers' });
     t4Note.textContent = t('set.tierT4', { hours: fmtHours(nums[2]) });
   }
   const t4Note = h('p', { class: 'hint', id: 'tier-t4' }, t('set.tierT4', { hours: fmtHours(tierThresholds(state.settings)[2]) }));
@@ -171,8 +172,8 @@ export function renderSettings(container) {
       ...s,
       settings: { ...s.settings, buckets: next },
       processes: s.processes.map((p) => ({ ...p, ratings: emptyRatings(next.length), updatedAt: new Date().toISOString() }))
-    }));
-    toast(t('set.bucketsUpdated', { list: next.map(fmtHours).join(getLang() === 'ar' ? '، ' : ', ') }));
+    }), { label: { key: 'undo.l.settings' } });
+    toastUndo(t('set.bucketsUpdated', { list: next.map(fmtHours).join(getLang() === 'ar' ? '، ' : ', ') }));
   }
 
   // ---------------- Descriptors ----------------
@@ -201,7 +202,7 @@ export function renderSettings(container) {
                     descriptors: { ...s.settings.descriptors, [c.key]: s.settings.descriptors[c.key].map((x, j) => (j === i ? value : x)) }
                   }
                 }),
-                { source: 'settings' }
+                { source: 'settings', label: { key: 'undo.l.settings' }, coalesceKey: `set:desc:${c.key}:${i}` }
               );
             });
             const msg = h('div', { class: 'field-msgs', id: `${id}-msg`, 'aria-live': 'polite' });
@@ -245,7 +246,7 @@ export function renderSettings(container) {
                 tierInputs[i].value = String(v);
               });
               tierCommit();
-              toast(t('set.tiersRestored'));
+              toastUndo(t('set.tiersRestored'));
             }
           },
           t('set.tiersRestore')
@@ -285,8 +286,8 @@ export function renderSettings(container) {
             onclick: async () => {
               const ok = await confirmDialog(t('set.restoreTitle'), t('set.restoreText'), { confirmLabel: t('set.restore') });
               if (!ok) return;
-              update((s) => ({ ...s, settings: { ...s.settings, threshold: DEFAULT_THRESHOLD, descriptors: JSON.parse(JSON.stringify(DEFAULT_DESCRIPTORS)) } }));
-              toast(t('set.restored'));
+              update((s) => ({ ...s, settings: { ...s.settings, threshold: DEFAULT_THRESHOLD, descriptors: JSON.parse(JSON.stringify(DEFAULT_DESCRIPTORS)) } }), { label: { key: 'undo.l.settings' } });
+              toastUndo(t('set.restored'));
             }
           },
           t('set.restore')

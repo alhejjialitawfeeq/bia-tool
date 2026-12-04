@@ -31,7 +31,7 @@ function saveResource(typeKey, tagKey, patch, focusId) {
     group[tagKey] = { ...cur, ...patch };
     resources[typeKey] = group;
     return { ...s, resources };
-  });
+  }, { label: { key: 'undo.l.change' } });
   requestAnimationFrame(() => {
     const el = document.getElementById(focusId);
     if (el) {

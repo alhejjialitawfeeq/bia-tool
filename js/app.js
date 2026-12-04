@@ -24,6 +24,7 @@ import { renderOrganization } from './ui/organization.js';
 import { renderSettings } from './ui/settings.js';
 import { renderAbout } from './ui/about.js';
 import { startTour, maybeAutoStartTour, refreshTourChip } from './ui/tour.js';
+import { undoButton, onUndoKey } from './ui/undo.js';
 
 // Home first, then the workflow in order (numbered), then the reference pages.
 const NAV = [
@@ -131,6 +132,7 @@ function buildShell() {
           h('a', { href: CONTACTS.portfolio, class: 'brand-by', target: '_blank', rel: 'noopener', id: 'header-author' }, t('home.by'))
         ),
         statusEl,
+        undoButton(),
         langSwitch(),
         h(
           'button',
@@ -211,7 +213,10 @@ function buildShell() {
 
 function sampleBanner() {
   const org = getState().organization;
-  if (!sampleActive() || !DEMO_ORG_NAMES.includes(org.name)) return;
+  if (!sampleActive() || !DEMO_ORG_NAMES.includes(org.name)) {
+    hideBanner('sample');
+    return;
+  }
   showBanner('sample', {
     kind: 'info',
     text: t('sample.text'),
@@ -373,15 +378,16 @@ async function start() {
   const loaded = initStore();
   if (loaded.fresh) {
     // Very first visit (empty storage): show a finished sample BIA straight away.
-    replaceState(buildDemoData(todayISO(), { lang: getLang() }));
-    flushSave();
     setSample(true);
+    replaceState(buildDemoData(todayISO(), { lang: getLang() }), { noHistory: true });
+    flushSave();
   }
   await ensureFont();
   applyChartDefaults();
   buildShell();
 
   onStatus(renderStatus);
+  document.addEventListener('keydown', onUndoKey);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && navList && navList.classList.contains('open')) {
       closeNav();
@@ -439,10 +445,6 @@ async function start() {
     }
   });
 
-  window.addEventListener('bia:data-replaced', () => {
-    setSample(false);
-    markExported(false);
-  });
 
   routerState.hash = location.hash || DEFAULT_HASH;
   renderRoute(parseRoute(routerState.hash), { focus: false });

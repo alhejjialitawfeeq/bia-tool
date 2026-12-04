@@ -710,7 +710,7 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   assert.ok(await page.locator('#wiz-mbco-note').isVisible(), 'MBCO info note on a Tier 1/2 result');
   await page.click('#wiz-save');
   await page.waitForFunction(() => location.hash === '#/processes');
-  assert.match(await page.locator('.toast').last().innerText(), /^Process saved — Tier [12], recover within \d+h\.$/);
+  assert.match(await page.locator('.toast .toast-text').last().innerText(), /^Process saved — Tier [12], recover within \d+h\.$/);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bia-tool-v1')).processes[0]);
   assert.equal(saved.rpoUnsure, true);
   await page.click('a:has-text("Patient appointments")');
@@ -734,11 +734,13 @@ test('Round 4 / Part B: own data hides sample actions, quiet form errors, Quick 
   await page.waitForFunction(() => document.documentElement.lang === 'ar');
   // B8: Western digits in the numbered nav
   assert.deepEqual(await page.locator('.nav-num').allInnerTexts(), ['1', '2', '3']);
+  // Round 5: delete asks nothing; the toast's Undo follows the language
   await page.goto(`${base}#/processes`);
-  await page.click('button.btn-danger-outline >> nth=0');
-  await page.waitForSelector('dialog[open]');
-  assert.deepEqual(await page.locator('dialog[open] .dialog-actions .btn').allInnerTexts(), ['إلغاء', 'حذف']);
-  await page.click('dialog[open] .dialog-actions .btn >> nth=0');
+  await page.click('[data-action="delete"] >> nth=0');
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  assert.equal(await page.locator('#toast-region .toast-action').last().innerText(), 'تراجع');
+  await page.locator('#toast-region .toast-action').last().click();
+  await page.waitForSelector('.process-link');
   assert.deepEqual(problems, []);
   await ctx.close();
 });

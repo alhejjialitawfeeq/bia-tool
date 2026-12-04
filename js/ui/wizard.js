@@ -10,6 +10,7 @@ import { tierExplanation } from '../findings.js';
 import { h, clear, icon, tierBadge, confirmDialog, toast, nextId, infoTip } from './components.js';
 import { blankProcess } from './editor.js';
 import { navigate } from '../actions.js';
+import { toastUndo } from './undo.js';
 import {
   TEMPLATES,
   RPO_CHOICES,
@@ -561,10 +562,10 @@ export function renderWizard(container) {
       showErrors(v.errors.map((e) => tIssue(e)));
       return;
     }
-    update((st) => ({ ...st, processes: [...st.processes.filter((x) => x.id !== p.id), p] }), { source: 'wizard' });
+    update((st) => ({ ...st, processes: [...st.processes.filter((x) => x.id !== p.id), p] }), { source: 'wizard', label: { key: 'undo.l.add', params: { name: p.name } } });
     flushSave();
     const m = computeMetrics(p, settings());
-    toast(m.complete ? t('wiz.savedTier', { tier: m.tier, rtoHours: m.effectiveRto }) : t('wiz.savedIncomplete'), 'success');
+    toastUndo(m.complete ? t('wiz.savedTier', { tier: m.tier, rtoHours: m.effectiveRto }) : t('wiz.savedIncomplete'), 'success');
     pending = null;
     if (then === 'another') {
       s = freshState();

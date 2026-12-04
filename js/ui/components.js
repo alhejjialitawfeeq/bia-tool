@@ -147,12 +147,53 @@ export function issueCounts(errors, warnings, compact = false) {
 // Toasts and banners
 // ---------------------------------------------------------------------------
 
-export function toast(message, kind = 'info') {
+/**
+ * Short message in the #toast-region (role=status). With an action
+ * ({ label, onClick }, e.g. Undo) it stays 8 s instead of 4.5 s, and does not
+ * close while it has focus or the pointer is over it.
+ */
+export function toast(message, kind = 'info', { action = null, duration = null } = {}) {
   const region = document.getElementById('toast-region');
-  if (!region) return;
-  const t = h('div', { class: `toast toast-${kind}` }, message);
-  region.append(t);
-  setTimeout(() => t.remove(), 4500);
+  if (!region) return null;
+  const el = h('div', { class: `toast toast-${kind}${action ? ' toast-has-action' : ''}` }, h('span', { class: 'toast-text' }, message));
+  const ms = duration || (action ? 8000 : 4500);
+  let timer = null;
+  let held = 0;
+  const remove = () => {
+    clearTimeout(timer);
+    el.remove();
+  };
+  const arm = () => {
+    clearTimeout(timer);
+    if (!held) timer = setTimeout(remove, ms);
+  };
+  if (action) {
+    el.append(
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'toast-action',
+          onclick: () => {
+            remove();
+            action.onClick();
+          }
+        },
+        action.label
+      )
+    );
+    const hold = (d) => () => {
+      held = Math.max(0, held + d);
+      arm();
+    };
+    el.addEventListener('mouseenter', hold(1));
+    el.addEventListener('mouseleave', hold(-1));
+    el.addEventListener('focusin', hold(1));
+    el.addEventListener('focusout', hold(-1));
+  }
+  region.append(el);
+  arm();
+  return el;
 }
 
 export function showBanner(id, { kind = 'error', text, actions = [] }) {
