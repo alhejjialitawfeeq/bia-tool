@@ -13,12 +13,12 @@ import { navigate } from '../actions.js';
 import {
   TEMPLATES,
   RPO_CHOICES,
-  templateOverall,
-  templateDependencies,
+  switchTemplate,
   minAllowed,
   answerOverall,
   overallComplete,
   buildRatings,
+  templateProfile,
   durationParts,
   pluralForm
 } from '../wizard.js';
@@ -28,6 +28,11 @@ const STEPS = ['basics', 'impact', 'deps', 'result'];
 // Wizard answers survive a re-render of the same view (language switch, a save
 // status change); they are cleared on save, on discard and when data is replaced.
 let pending = null;
+
+/** Shown text of a Quick add dependency: template keys are translated at render time (E1). */
+function depLabel(d) {
+  return d.key ? t(`tpl.dep.${d.key}`) : d.label;
+}
 
 function freshState() {
   return {
@@ -40,6 +45,7 @@ function freshState() {
     areas: [],
     deps: [], // { type, label, on }
     rpo: undefined,
+    impactEdited: false, // answers or areas changed by hand (switching template then asks)
     touched: false
   };
 }
@@ -87,8 +93,11 @@ export function renderWizard(container) {
     p.name = s.name.trim();
     p.department = s.department.trim();
     p.owner = s.owner.trim();
-    if (overallComplete(s.overall)) p.ratings = buildRatings(s.overall, s.areas);
-    for (const d of s.deps) if (d.on && !p.dependencies[d.type].some((x) => normalizeTag(x) === normalizeTag(d.label))) p.dependencies[d.type].push(d.label);
+    if (overallComplete(s.overall)) p.ratings = buildRatings(s.overall, s.areas, templateProfile(s.template));
+    for (const d of s.deps) {
+      const label = depLabel(d);
+      if (d.on && !p.dependencies[d.type].some((x) => normalizeTag(x) === normalizeTag(label))) p.dependencies[d.type].push(label);
+    }
     p.rpoHours = s.rpo === undefined ? null : s.rpo;
     if (overallComplete(s.overall)) {
       const b = settings().buckets;
@@ -188,16 +197,15 @@ export function renderWizard(container) {
   // Step 1: basics and template
   // -------------------------------------------------------------------------
 
-  function applyTemplate(id) {
-    s.template = id;
+  async function applyTemplate(id) {
+    let keepAnswers = false;
+    if (id && s.impactEdited) {
+      // the user already changed the answers: ask before replacing them
+      keepAnswers = !(await confirmDialog(t('wiz.tplReplaceTitle'), t('wiz.tplReplaceText', { name: t(`tpl.${id}`) }), { confirmLabel: t('wiz.tplReplace') }));
+    }
+    Object.assign(s, switchTemplate(s, id, settings().buckets, { keepAnswers }));
+    if (id && !keepAnswers) s.impactEdited = false;
     touch();
-    if (!id) return;
-    s.overall = templateOverall(id, settings().buckets);
-    const tpl = TEMPLATES.find((x) => x.id === id);
-    s.areas = [...tpl.areas];
-    const extras = s.deps.filter((d) => d.extra);
-    const deps = templateDependencies(id);
-    s.deps = [...DEPENDENCY_TYPES.flatMap((dt) => deps[dt.key].map((k) => ({ type: dt.key, label: t(`tpl.dep.${k}`), on: true }))), ...extras];
   }
 
   function renderBasics() {
@@ -261,8 +269,9 @@ export function renderWizard(container) {
     const live = h('p', { class: 'visually-hidden', 'aria-live': 'polite' });
 
     function sync() {
-      questions.forEach(({ inputs, note }, b) => {
+      questions.forEach(({ inputs, note, chosen }, b) => {
         const min = minAllowed(s.overall, b);
+        chosen.textContent = s.overall[b] ? `${s.overall[b]} · ${t(`scale.${s.overall[b]}`)}` : '';
         inputs.forEach((input, i) => {
           const v = i + 1;
           input.checked = s.overall[b] === v;
@@ -280,10 +289,12 @@ export function renderWizard(container) {
         const noteId = `wiz-q-${b}-note`;
         const inputs = [];
         const note = h('p', { class: 'hint wiz-min-note', id: noteId, hidden: true });
+        // phones: the options shrink to 1–5 buttons, so the chosen level is shown beside the question
+        const chosen = h('span', { class: 'wiz-q-chosen', 'aria-hidden': 'true' });
         const fs = h(
           'fieldset',
           { class: 'wiz-q', 'aria-describedby': noteId },
-          h('legend', {}, t('wiz.question', { dur: durationWords(hours) })),
+          h('legend', {}, h('span', { class: 'wiz-q-long' }, t('wiz.question', { dur: durationWords(hours) })), h('span', { class: 'wiz-q-short', 'aria-hidden': 'true' }, t('wiz.questionShort', { dur: durationWords(hours) })), ' ', chosen),
           h(
             'div',
             { class: 'wiz-scale' },
@@ -295,6 +306,7 @@ export function renderWizard(container) {
                 onchange: () => {
                   const before = s.overall.slice(b + 1).join();
                   s.overall = answerOverall(s.overall, b, sc.value);
+                  s.impactEdited = true;
                   touch();
                   sync();
                   if (s.overall.slice(b + 1).join() !== before) live.textContent = t('wiz.raised');
@@ -306,7 +318,7 @@ export function renderWizard(container) {
           ),
           note
         );
-        questions.push({ inputs, note });
+        questions.push({ inputs, note, chosen });
         return fs;
       })
     );
@@ -330,6 +342,7 @@ export function renderWizard(container) {
               checked: s.areas.includes(k),
               onchange: (e) => {
                 s.areas = CATEGORY_KEYS.filter((c) => (c === k ? e.target.checked : s.areas.includes(c)));
+                s.impactEdited = true;
                 touch();
               }
             }),
@@ -339,7 +352,8 @@ export function renderWizard(container) {
       )
     );
 
-    const body = h('div', { class: 'wiz-body' }, h('p', { class: 'muted' }, t('wiz.impactIntro')), list, areas, live);
+    const key = h('p', { class: 'wiz-scale-key', 'aria-hidden': 'true' }, SCALE.map((sc) => h('span', {}, h('b', {}, String(sc.value)), ` ${t(`scale.${sc.value}`)}`)));
+    const body = h('div', { class: 'wiz-body' }, h('p', { class: 'muted' }, t('wiz.impactIntro')), key, list, areas, live);
     sync();
     return body;
   }
@@ -379,7 +393,7 @@ export function renderWizard(container) {
                     }
                   },
                   h('span', { class: 'chip-check', 'aria-hidden': 'true' }, '✓'),
-                  d.label
+                  depLabel(d)
                 )
               )
             )
@@ -404,7 +418,7 @@ export function renderWizard(container) {
       const label = nameInput.value.trim();
       if (!label) return;
       const type = typeSel.value;
-      const existing = s.deps.find((d) => d.type === type && normalizeTag(d.label) === normalizeTag(label));
+      const existing = s.deps.find((d) => d.type === type && normalizeTag(depLabel(d)) === normalizeTag(label));
       if (existing) existing.on = true;
       else s.deps.push({ type, label, on: true, extra: true });
       touch();

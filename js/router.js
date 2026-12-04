@@ -7,7 +7,8 @@ export const routerState = { hash: null };
 export function parseRoute(hash) {
   const parts = String(hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
   const [first, second] = parts;
-  if (!first || first === 'dashboard') return { key: 'dashboard' };
+  if (!first || first === 'home') return { key: 'home' };
+  if (first === 'dashboard') return { key: 'dashboard' };
   if (first === 'processes' && second === 'quick') return { key: 'wizard' };
   if (first === 'processes' && second) return { key: 'editor', id: decodeURIComponent(second) };
   if (['processes', 'organization', 'settings', 'about'].includes(first)) return { key: first };

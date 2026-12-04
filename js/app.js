@@ -1,10 +1,15 @@
 // Bootstrap: app shell, hash router, navigation, language switch, save status,
 // banners and the guided tour.
 
+import { normalizeDigits } from './i18n/format.js';
 import { initStore, subscribe, onStatus, isStorageOk, getLoadError, currentStatus } from './store.js';
-import { h, clear, icon, showBanner, hideBanner, contactLinks } from './ui/components.js';
-import { exportJson, sampleActive, setSample, startOwnBia, navigate } from './actions.js';
-import { buildDemoData } from './demo.js';
+import { h, clear, icon, showBanner, hideBanner } from './ui/components.js';
+import { exportJson, sampleActive, setSample, startOwnBia, navigate, markExported, translateDemoIfUnchanged } from './actions.js';
+import { renderHome } from './ui/home.js';
+import { nextStepBar } from './ui/nextstep.js';
+import { stepNumber } from './workflow.js';
+import { CONTACTS } from './constants.js';
+import { buildDemoData, DEMO_ORG_NAMES } from './demo.js';
 import { todayISO } from './storage.js';
 import { replaceState, flushSave, getState } from './store.js';
 import { HERO_KEY } from './ui/dashboard.js';
@@ -19,13 +24,19 @@ import { renderSettings } from './ui/settings.js';
 import { renderAbout } from './ui/about.js';
 import { startTour, maybeAutoStartTour } from './ui/tour.js';
 
+// Home first, then the workflow in order (numbered), then the reference pages.
 const NAV = [
-  { hash: '#/dashboard', key: 'dashboard' },
-  { hash: '#/processes', key: 'processes' },
-  { hash: '#/organization', key: 'organization' },
+  { hash: '#/home', key: 'home' },
+  { hash: '#/organization', key: 'organization', step: 1 },
+  { hash: '#/processes', key: 'processes', step: 2 },
+  { hash: '#/dashboard', key: 'dashboard', step: 3 },
+  { sep: true },
   { hash: '#/settings', key: 'settings' },
   { hash: '#/about', key: 'about' }
 ];
+const DEFAULT_HASH = '#/home';
+// Pages that end with a "Next step" bar, and their workflow step id.
+const NEXT_STEP_PAGES = { organization: 'organization', processes: 'processes', dashboard: 'results' };
 
 const UI_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const AR_FONT = `"IBM Plex Sans Arabic", ${UI_FONT}`;
@@ -80,7 +91,11 @@ function buildShell() {
   navList = h(
     'ul',
     { id: 'nav-list', class: 'nav-list' },
-    NAV.map((n) => h('li', {}, h('a', { href: n.hash, 'data-key': n.key }, t(`nav.${n.key}`)))),
+    NAV.map((n) =>
+      n.sep
+        ? h('li', { class: 'nav-sep', 'aria-hidden': 'true' })
+        : h('li', {}, h('a', { href: n.hash, 'data-key': n.key }, n.step ? h('span', { class: 'nav-num', 'aria-hidden': 'true' }, stepNumber(n.step, getLang())) : null, n.step ? h('span', { class: 'visually-hidden' }, `${n.step}. `) : null, t(`nav.${n.key}`)))
+    ),
     h(
       'li',
       { class: 'nav-tour' },
@@ -108,7 +123,12 @@ function buildShell() {
       h(
         'div',
         { class: 'header-inner' },
-        h('a', { href: '#/dashboard', class: 'brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'BIA'), h('span', { class: 'brand-name' }, t('app.name'))),
+        h(
+          'div',
+          { class: 'brand-wrap' },
+          h('a', { href: '#/home', class: 'brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'BIA'), h('span', { class: 'brand-name' }, t('app.name'))),
+          h('a', { href: CONTACTS.portfolio, class: 'brand-by', target: '_blank', rel: 'noopener', id: 'header-author' }, t('home.by'))
+        ),
         statusEl,
         langSwitch(),
         h(
@@ -124,9 +144,9 @@ function buildShell() {
               } catch (e) {
                 /* ignore */
               }
-              if (current.key === 'dashboard') renderRoute(currentRoute(), { focus: false });
-              else navigate('#/dashboard');
-              setTimeout(() => document.getElementById('hero-title')?.focus(), 50);
+              // The introduction lives on Home.
+              if (current.key === 'home') document.getElementById('page-title')?.focus();
+              else navigate('#/home');
             }
           },
           '?'
@@ -143,14 +163,32 @@ function buildShell() {
       h(
         'div',
         { class: 'footer-inner' },
-        h('p', { class: 'disclaimer' }, h('strong', {}, t('footer.disclaimer')), ' ', t('disclaimer')),
+        // One line; the full disclaimer is on the Methodology page.
         h(
-          'div',
-          { class: 'footer-author' },
-          h('p', { class: 'built-by' }, t('footer.builtBy', { name: t('author.name') })),
-          contactLinks(['linkedin', 'email', 'portfolio'], { compact: true })
-        ),
-        h('p', { class: 'muted' }, t('footer.meta'))
+          'p',
+          { class: 'footer-line' },
+          t('footer.short'),
+          ' ',
+          h(
+            'a',
+            {
+              href: '#/about',
+              id: 'footer-disclaimer',
+              onclick: (e) => {
+                e.preventDefault();
+                navigate('#/about');
+                const t0 = performance.now();
+                const go = () => {
+                  const el = document.getElementById('a-disc');
+                  if (el) el.scrollIntoView({ block: 'start' });
+                  else if (performance.now() - t0 < 2000) requestAnimationFrame(go);
+                };
+                requestAnimationFrame(go);
+              }
+            },
+            t('footer.readDisclaimer')
+          )
+        )
       )
     ),
     h('div', { id: 'toast-region', class: 'toast-region', role: 'status', 'aria-live': 'polite' })
@@ -165,13 +203,45 @@ function buildShell() {
 
 function sampleBanner() {
   const org = getState().organization;
-  if (!sampleActive() || org.name !== 'Najd Horizon Logistics Co.') return;
+  if (!sampleActive() || !DEMO_ORG_NAMES.includes(org.name)) return;
   showBanner('sample', {
     kind: 'info',
     text: t('sample.text'),
     actions: [
       { label: t('sample.clear'), onClick: startOwnBia, primary: true },
-      { label: t('common.dismiss'), onClick: () => setSample(false) }
+      {
+        label: t('common.dismiss'),
+        onClick: () => {
+          setSample(false);
+          if (current.key === 'dashboard') renderRoute(currentRoute(), { focus: false });
+        }
+      }
+    ]
+  });
+}
+
+let approvalBannerDismissed = null;
+
+/** "Changed since approval": shown while an approved BIA that was changed is a draft. */
+function approvalBanner() {
+  const ap = getState().organization.approval || {};
+  if (ap.status !== 'draft' || !ap.changedSince || approvalBannerDismissed === ap.changedSince) {
+    hideBanner('approval');
+    return;
+  }
+  if (document.getElementById('banner-approval')) return;
+  showBanner('approval', {
+    kind: 'warning',
+    text: t('banner.approvalChanged', { v: ap.changedSince }),
+    actions: [
+      { label: t('banner.approvalOpen'), onClick: () => navigate('#/organization'), primary: true },
+      {
+        label: t('common.dismiss'),
+        onClick: () => {
+          approvalBannerDismissed = ap.changedSince;
+          hideBanner('approval');
+        }
+      }
     ]
   });
 }
@@ -193,6 +263,7 @@ function setActiveNav(key) {
 }
 
 const VIEWS = {
+  home: renderHome,
   dashboard: renderDashboard,
   processes: renderProcesses,
   editor: renderEditor,
@@ -201,7 +272,7 @@ const VIEWS = {
   settings: renderSettings,
   about: renderAbout,
   notfound: (container) => {
-    container.append(h('div', { class: 'page-header' }, h('h1', { tabindex: '-1', id: 'page-title' }, t('title.notfound'))), h('p', {}, h('a', { href: '#/dashboard' }, t('notfound.link'))));
+    container.append(h('div', { class: 'page-header' }, h('h1', { tabindex: '-1', id: 'page-title' }, t('title.notfound'))), h('p', {}, h('a', { href: '#/home' }, t('notfound.link'))));
     return {};
   }
 };
@@ -214,6 +285,10 @@ function renderRoute(route, { focus = true } = {}) {
   current.key = route.key;
   current.route = route;
   current.view = VIEWS[route.key](container, route) || {};
+  if (NEXT_STEP_PAGES[route.key]) {
+    const bar = nextStepBar(NEXT_STEP_PAGES[route.key]);
+    if (bar) container.append(bar);
+  }
   setActiveNav(route.key);
   document.title = `${t(`title.${route.key}`)} – ${t('app.name')}`;
   if (focus) {
@@ -224,7 +299,7 @@ function renderRoute(route, { focus = true } = {}) {
 }
 
 async function onHashChange() {
-  const hash = location.hash || '#/dashboard';
+  const hash = location.hash || DEFAULT_HASH;
   if (current.view && current.view.canLeave && hash !== routerState.hash) {
     const ok = await current.view.canLeave();
     if (!ok) {
@@ -232,7 +307,7 @@ async function onHashChange() {
       return;
     }
   }
-  routerState.hash = location.hash || '#/dashboard';
+  routerState.hash = location.hash || DEFAULT_HASH;
   renderRoute(parseRoute(hash));
 }
 
@@ -254,6 +329,12 @@ async function ensureFont() {
   }
 }
 
+// The tour's language toggle asks the app to switch (the tour cannot import app.js).
+window.addEventListener('bia:set-lang', (e) => {
+  const { code, done } = e.detail || {};
+  switchLanguage(code).then(() => done && done());
+});
+
 async function switchLanguage(code) {
   if (code === getLang()) return;
   // An editor draft with errors cannot survive a re-render: ask first.
@@ -262,6 +343,7 @@ async function switchLanguage(code) {
     if (!ok) return;
   }
   setLang(code);
+  translateDemoIfUnchanged(code);
   await ensureFont();
   applyChartDefaults();
   if (current.view && current.view.destroy) current.view.destroy();
@@ -269,6 +351,8 @@ async function switchLanguage(code) {
   buildShell();
   renderRoute(currentRoute(), { focus: false });
   sampleBanner();
+  hideBanner('approval');
+  approvalBanner();
   const pressed = root.querySelector(`.lang-btn[lang="${code}"]`);
   if (pressed) pressed.focus();
 }
@@ -280,7 +364,7 @@ async function start() {
   const loaded = initStore();
   if (loaded.fresh) {
     // Very first visit (empty storage): show a finished sample BIA straight away.
-    replaceState(buildDemoData(todayISO()));
+    replaceState(buildDemoData(todayISO(), { lang: getLang() }));
     flushSave();
     setSample(true);
   }
@@ -307,6 +391,8 @@ async function start() {
   }
 
   subscribe((state, meta) => {
+    approvalBanner();
+    if (meta.replaced) sampleBanner();
     if (meta.storageOnly) {
       if (current.view && current.view.onSaved) current.view.onSaved();
       return;
@@ -319,6 +405,21 @@ async function start() {
   });
 
   window.addEventListener('hashchange', onHashChange);
+  // Numeric fields accept Arabic-Indic digits (٠١٢…٩): shown and stored as Western digits.
+  document.addEventListener(
+    'input',
+    (e) => {
+      const el = e.target;
+      if (!(el instanceof HTMLInputElement) || el.inputMode !== 'decimal') return;
+      const fixed = normalizeDigits(el.value);
+      if (fixed !== el.value) {
+        const pos = el.selectionStart === null ? null : el.selectionStart - (el.value.length - fixed.length);
+        el.value = fixed;
+        if (pos !== null) el.setSelectionRange(pos, pos);
+      }
+    },
+    true
+  );
   window.addEventListener('beforeunload', (e) => {
     if (current.view && current.view.isDirty && current.view.isDirty()) {
       e.preventDefault();
@@ -326,11 +427,15 @@ async function start() {
     }
   });
 
-  window.addEventListener('bia:data-replaced', () => setSample(false));
+  window.addEventListener('bia:data-replaced', () => {
+    setSample(false);
+    markExported(false);
+  });
 
-  routerState.hash = location.hash || '#/dashboard';
+  routerState.hash = location.hash || DEFAULT_HASH;
   renderRoute(parseRoute(routerState.hash), { focus: false });
   sampleBanner();
+  approvalBanner();
   maybeAutoStartTour();
 }
 

@@ -16,6 +16,7 @@ import {
   compareNames
 } from '../engine.js';
 import { infoTip } from './components.js';
+import { normalizeDigits, parseNumberInput } from '../i18n/format.js';
 import { tierExplanation } from '../findings.js';
 import { translator, getLang } from '../i18n/index.js';
 import { h, clear, tabs, tagInput, tierBadge, incompleteBadge, issueCounts, confirmDialog, icon, visuallyHidden, toast, nextId } from './components.js';
@@ -65,9 +66,7 @@ export function blankProcess(state) {
 }
 
 function parseHoursInput(text) {
-  const t = String(text).trim();
-  if (t === '') return null;
-  return Number(t);
+  return parseNumberInput(text);
 }
 
 function gridMode() {
@@ -376,15 +375,18 @@ export function renderEditor(container, route) {
                   setCell(c.key, b, v);
                 });
                 control.addEventListener('keydown', (e) => {
-                  if (/^[0-5]$/.test(e.key)) {
+                  const key = normalizeDigits(e.key); // Arabic keyboards send ٠–٥
+                  // Arrow keys follow the visual direction: in RTL, later buckets are to the left.
+                  const rtlDir = document.documentElement.dir === 'rtl' ? -1 : 1;
+                  if (/^[0-5]$/.test(key)) {
                     e.preventDefault();
-                    setCell(c.key, b, Number(e.key));
+                    setCell(c.key, b, Number(key));
                   } else if (e.key === 'ArrowRight') {
                     e.preventDefault();
-                    focusCell(ci, b + 1);
+                    focusCell(ci, b + rtlDir);
                   } else if (e.key === 'ArrowLeft') {
                     e.preventDefault();
-                    focusCell(ci, b - 1);
+                    focusCell(ci, b - rtlDir);
                   } else if (e.key === 'ArrowDown') {
                     e.preventDefault();
                     focusCell(ci + 1, b);
@@ -663,7 +665,7 @@ export function renderEditor(container, route) {
   container.append(header, summary, whyEl, validationBox, tabsApi.root);
   // A stored process can have errors (e.g. after T changed): show it at once.
   const initial = validateProcess(draft, ctxState());
-  if (committed && initial.errors.length) setDraftStatus(initial.errors.length);
+  if (initial.errors.length) setDraftStatus(initial.errors.length);
   refresh(initial);
 
   const onReplaced = () => {

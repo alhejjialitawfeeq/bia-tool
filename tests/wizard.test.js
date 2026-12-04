@@ -9,11 +9,13 @@ import {
   RPO_CHOICES,
   templateOverall,
   templateDependencies,
+  switchTemplate,
   minAllowed,
   answerOverall,
   enforceNonDecreasing,
   overallComplete,
   buildRatings,
+  templateProfile,
   durationParts,
   pluralForm
 } from '../js/wizard.js';
@@ -21,21 +23,38 @@ import { settings } from './helpers.js';
 
 const nonDecreasing = (row) => row.every((v, i) => i === 0 || v >= row[i - 1]);
 
-test('selected areas get the overall rating, the others max(1, overall - 2)', () => {
+test('selected areas get the overall rating, unselected categories are 1', () => {
   const overall = [1, 2, 3, 4, 5, 5, 5];
   const r = buildRatings(overall, ['customer', 'financial']);
   assert.deepEqual(Object.keys(r), CATEGORY_KEYS);
   assert.deepEqual(r.customer, [1, 2, 3, 4, 5, 5, 5]);
   assert.deepEqual(r.financial, [1, 2, 3, 4, 5, 5, 5]);
-  for (const k of ['operational', 'reputational', 'legal', 'healthSafety']) assert.deepEqual(r[k], [1, 1, 1, 2, 3, 3, 3]);
+  for (const k of ['operational', 'reputational', 'legal', 'healthSafety']) assert.deepEqual(r[k], [1, 1, 1, 1, 1, 1, 1]);
 });
 
-test('every area selected copies the overall row; none selected lowers every row', () => {
+test('every area selected copies the overall row; none selected rates every row 1', () => {
   const overall = [3, 3, 4, 5, 5, 5, 5];
   const all = buildRatings(overall, CATEGORY_KEYS);
   for (const k of CATEGORY_KEYS) assert.deepEqual(all[k], overall);
   const none = buildRatings(overall, []);
-  for (const k of CATEGORY_KEYS) assert.deepEqual(none[k], [1, 1, 2, 3, 3, 3, 3]);
+  for (const k of CATEGORY_KEYS) assert.deepEqual(none[k], [1, 1, 1, 1, 1, 1, 1]);
+});
+
+test('a template profile gives unselected categories max(1, overall + offset); selected ones keep the overall', () => {
+  const overall = [1, 2, 3, 4, 5, 5, 5];
+  const r = buildRatings(overall, ['financial', 'legal'], templateProfile('payroll'));
+  assert.deepEqual(templateProfile('payroll'), { reputational: -1, operational: -2 });
+  assert.deepEqual(r.financial, overall);
+  assert.deepEqual(r.reputational, [1, 1, 2, 3, 4, 4, 4]);
+  assert.deepEqual(r.operational, [1, 1, 1, 2, 3, 3, 3]);
+  assert.deepEqual(r.customer, [1, 1, 1, 1, 1, 1, 1]);
+  // a profiled category the user selects gets the overall rating
+  assert.deepEqual(buildRatings(overall, ['reputational'], templateProfile('payroll')).reputational, overall);
+  assert.deepEqual(templateProfile(''), {});
+  assert.deepEqual(templateProfile('nope'), {});
+  for (const tpl of TEMPLATES) for (const [k, off] of Object.entries(tpl.profile || {})) {
+    assert.ok(CATEGORY_KEYS.includes(k) && !tpl.areas.includes(k) && off < 0, `${tpl.id} ${k}`);
+  }
 });
 
 test('the built matrix is complete and the unchanged engine scores it', () => {
@@ -86,7 +105,7 @@ test('every template gives complete, non-decreasing ratings for default and cust
       assert.equal(o.length, buckets.length);
       assert.ok(overallComplete(o), `${tpl.id} ${buckets}`);
       assert.ok(nonDecreasing(o), `${tpl.id} ${buckets}`);
-      const r = buildRatings(o, tpl.areas);
+      const r = buildRatings(o, tpl.areas, templateProfile(tpl.id));
       for (const k of CATEGORY_KEYS) assert.ok(nonDecreasing(r[k]));
       const m = computeMetrics({ ratings: r, rtoOverride: null }, settings({ buckets }));
       assert.ok(m.complete);
@@ -136,9 +155,40 @@ test('duration words: units and plural forms', () => {
 });
 
 test('the Methodology page documents the same mapping the wizard uses', () => {
-  assert.match(en['about.quickRule'], /max\(1, overall − 2\)/);
-  assert.match(ar['about.quickRule'], /max\(1, الإجمالي − 2\)/);
-  // "max(1, overall − 2)" for every overall value 1..5, as documented
+  assert.match(en['about.quickRule'], /other categories are rated 1/);
+  assert.match(en['about.quickRule'], /max\(1, overall \+ offset\)/);
+  assert.match(ar['about.quickRule'], /max\(1, الإجمالي \+ الإزاحة\)/);
+  // unselected -> 1 without a template, for every overall value 1..5, as documented
   const r = buildRatings([1, 2, 3, 4, 5], ['financial']);
-  assert.deepEqual(r.operational, [1, 2, 3, 4, 5].map((v) => Math.max(1, v - 2)));
+  assert.deepEqual(r.operational, [1, 1, 1, 1, 1]);
+});
+
+test('switchTemplate: canonical dependency keys, extras kept, earlier on/off kept, answers replaced or kept', () => {
+  const buckets = [1, 4, 24, 72, 168, 336, 720];
+  let w = { template: '', overall: [0, 0, 0, 0, 0, 0, 0], areas: [], deps: [] };
+  w = switchTemplate(w, 'payroll', buckets);
+  assert.deepEqual(w.areas, ['financial', 'legal']);
+  assert.ok(w.deps.every((d) => d.key && !d.label), 'template dependencies are stored as keys, not translated text');
+  assert.deepEqual(w.deps.find((d) => d.type === 'suppliers'), { type: 'suppliers', key: 'bank', on: true });
+  // the user unticks Bank, adds their own, and edits the answers
+  w.deps.find((d) => d.key === 'bank').on = false;
+  w.deps.push({ type: 'people', label: 'Ahmed', on: true, extra: true });
+  w.overall = [3, 3, 3, 4, 5, 5, 5];
+  w.areas = ['financial'];
+  // finance also lists the bank: the earlier "off" survives; the extra is kept
+  const kept = switchTemplate(w, 'finance', buckets, { keepAnswers: true });
+  assert.equal(kept.deps.find((d) => d.key === 'bank').on, false);
+  assert.ok(kept.deps.some((d) => d.label === 'Ahmed'));
+  assert.ok(!kept.deps.some((d) => d.key === 'payrollTeam'), 'previous template dependencies are removed');
+  assert.deepEqual(kept.overall, [3, 3, 3, 4, 5, 5, 5]);
+  assert.deepEqual(kept.areas, ['financial']);
+  const replaced = switchTemplate(w, 'finance', buckets);
+  assert.deepEqual(replaced.overall, templateOverall('finance', buckets));
+  assert.deepEqual(replaced.areas, ['financial', 'legal']);
+  // "No template": template dependencies go, answers and extras stay
+  const none = switchTemplate(w, '', buckets);
+  assert.equal(none.template, '');
+  assert.deepEqual(none.deps, [{ type: 'people', label: 'Ahmed', on: true, extra: true }]);
+  assert.deepEqual(none.overall, w.overall);
+  assert.equal(w.deps.length, 5, 'input is not mutated');
 });

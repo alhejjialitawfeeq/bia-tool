@@ -5,14 +5,14 @@ import { getState } from '../store.js';
 import { TIERS, HEAT_COLORS } from '../constants.js';
 import { rankProcesses, contrastText } from '../engine.js';
 import { t, fmtHours } from '../i18n/index.js';
-import { h, clear, emptyState, pageHeader, tierBadge, nextId, contactLinks, infoTip } from './components.js';
+import { h, clear, emptyState, pageHeader, tierBadge, nextId, infoTip } from './components.js';
 import { keyFindings, findingText } from '../findings.js';
 import { todayISO } from '../storage.js';
 import { translator, getLang } from '../i18n/index.js';
 import { startTour } from './tour.js';
 import { doughnutChart, tierCounts, impactChart } from './charts.js';
 import { dependencySummaryView, watchOutsView } from './dependencies.js';
-import { dataActions, addProcess, loadDemo, pdfNote, startOwnButton } from '../actions.js';
+import { dataActions, addProcess, loadDemo, startOwnButton, sampleActive } from '../actions.js';
 
 let selectedProcessId = null;
 
@@ -26,7 +26,20 @@ function heroHidden() {
   }
 }
 
-/** Dismissible intro card; the "?" button in the header shows it again. */
+function markHeroSeen() {
+  try {
+    window.localStorage.setItem(HERO_KEY, '1');
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+/** The introduction collapsed to one line, with a link to Home. */
+function introLine() {
+  return h('p', { class: 'intro-line muted' }, t('hero.line'), ' ', h('a', { href: '#/home' }, t('hero.more')));
+}
+
+/** Introduction card, shown on the first visit only. */
 function heroCard(onHide) {
   return h(
     'section',
@@ -39,11 +52,7 @@ function heroCard(onHide) {
         'aria-label': t('hero.hide'),
         title: t('hero.hide'),
         onclick: () => {
-          try {
-            window.localStorage.setItem(HERO_KEY, '1');
-          } catch (e) {
-            /* ignore */
-          }
+          markHeroSeen();
           onHide();
         }
       },
@@ -51,7 +60,7 @@ function heroCard(onHide) {
     ),
     h('h2', { id: 'hero-title', tabindex: '-1' }, t('hero.title')),
     h('p', { class: 'hero-text' }, t('hero.text')),
-    h('div', { class: 'hero-actions' }, contactLinks(['linkedin', 'portfolio']), h('button', { type: 'button', class: 'btn', onclick: () => startTour() }, t('hero.tour')))
+    h('div', { class: 'hero-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => startTour() }, t('hero.tour')), h('a', { href: '#/home' }, t('hero.more')))
   );
 }
 
@@ -108,23 +117,63 @@ export function heatMap(ranked, buckets) {
       )
     )
   );
-  return [h('p', { class: 'scroll-hint', 'aria-hidden': 'true' }, t('dash.scrollHint')), wrap];
+  return [scrollControls(wrap), wrap];
+}
+
+/**
+ * Phones: hint plus "Earlier / Later periods" buttons. Swiping alone is easy to
+ * miss, and right-to-left horizontal scrolling with a sticky column is
+ * unreliable in some mobile browsers, so the buttons scroll by one column in
+ * the reading direction (RTL: later periods are to the left).
+ */
+export function scrollControls(region) {
+  const rtl = () => getComputedStyle(region).direction === 'rtl';
+  const step = () => Math.max(60, Math.round(region.clientWidth * 0.6));
+  // towards = +1 for later periods (inline end), -1 for earlier ones
+  const by = (towards) => region.scrollBy({ left: towards * (rtl() ? -1 : 1) * step(), behavior: 'smooth' });
+  const update = () => {
+    const max = region.scrollWidth - region.clientWidth;
+    const pos = Math.abs(region.scrollLeft);
+    region.classList.toggle('more-end', max - pos > 2);
+    region.classList.toggle('more-start', pos > 2);
+  };
+  region.addEventListener('scroll', update, { passive: true });
+  requestAnimationFrame(() => {
+    region.scrollLeft = 0; // the start of the table in both directions
+    update();
+  });
+  return h(
+    'div',
+    { class: 'scroll-hint' },
+    h('span', { 'aria-hidden': 'true' }, t('dash.scrollHint')),
+    h(
+      'span',
+      { class: 'scroll-btns' },
+      h('button', { type: 'button', class: 'btn btn-small scroll-earlier', onclick: () => by(-1) }, h('span', { class: 'arrow-start', 'aria-hidden': 'true' }), t('dash.earlier')),
+      h('button', { type: 'button', class: 'btn btn-small scroll-later', onclick: () => by(1) }, t('dash.later'), h('span', { class: 'arrow-end', 'aria-hidden': 'true' }))
+    )
+  );
 }
 
 export function renderDashboard(container) {
   const state = getState();
   const handles = [];
   const org = state.organization;
-  container.append(pageHeader(t('title.dashboard'), startOwnButton(), ...dataActions()));
-  if (!heroHidden()) {
+  // While the sample banner is shown it carries "Start your own BIA": no second button here.
+  container.append(pageHeader(t('title.dashboard'), sampleActive() ? null : startOwnButton(), ...dataActions()));
+  // First visit: a short introduction card; afterwards one line (the full introduction is on Home).
+  // On phones the one line is used straight away, so Key findings fit on the first screen.
+  const phone = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
+  if (!heroHidden() && !phone) {
     const hero = heroCard(() => {
-      hero.remove();
+      hero.replaceWith(introLine());
       document.getElementById('page-title')?.focus();
     });
     container.append(hero);
+    markHeroSeen();
+  } else {
+    container.append(introLine());
   }
-  const note = pdfNote();
-  if (note) container.append(note);
 
   if (org.name) {
     container.append(
@@ -134,7 +183,7 @@ export function renderDashboard(container) {
         h('strong', { dir: 'auto' }, org.name),
         org.sector ? ` · ${t(`sector.${org.sector}`)}` : '',
         org.location ? [' · ', h('bdi', {}, org.location)] : '',
-        org.assessmentDate ? ` · ${t('dash.assessmentDate', { date: org.assessmentDate })}` : '',
+        org.assessmentDate ? [' · ', t('dash.assessmentDateLabel'), ' ', h('span', { dir: 'ltr' }, org.assessmentDate)] : '',
         ` · ${t('dash.threshold', { t: state.settings.threshold })}`
       )
     );
@@ -161,6 +210,10 @@ export function renderDashboard(container) {
   const { ranked, incomplete } = rankProcesses(state.processes, state.settings);
   const counts = tierCounts(ranked);
 
+  // Key findings first, then the figures, then the charts.
+  const findings = findingsCard(state);
+  if (findings) container.append(findings);
+
   container.append(
     h(
       'section',
@@ -175,9 +228,6 @@ export function renderDashboard(container) {
       )
     )
   );
-
-  const findings = findingsCard(state);
-  if (findings) container.append(findings);
 
   if (!ranked.length) {
     const empty = () => emptyState({ title: t('proc.rateToSee'), text: t('dash.resultsEmptyText'), actions: [h('a', { class: 'btn btn-primary', href: '#/processes' }, t('dash.goProcesses'))] });

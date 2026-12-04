@@ -1,6 +1,7 @@
 // Application state store with subscribe/notify and debounced autosave.
 
 import { loadState, saveState, createInitialState, todayISO } from './storage.js';
+import { approvalAfterChange } from './engine.js';
 
 const listeners = new Set();
 const statusListeners = new Set();
@@ -73,7 +74,10 @@ export function flushSave() {
 
 /** Replace state via an updater (state => newState). Notifies and autosaves. */
 export function update(updater, meta = {}) {
+  const prev = state;
   state = updater(state);
+  // An approved BIA that changes becomes a draft again (not when data is replaced wholesale).
+  if (!meta.replaced) state = approvalAfterChange(prev, state);
   for (const fn of listeners) fn(state, meta);
   scheduleSave();
 }

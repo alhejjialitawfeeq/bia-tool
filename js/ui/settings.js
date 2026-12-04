@@ -1,11 +1,12 @@
 // Settings: threshold T, time buckets, rating descriptors and data actions.
 
+import { parseNumberInput } from '../i18n/format.js';
 import { getState, update } from '../store.js';
-import { CATEGORIES, SCALE, THRESHOLD_OPTIONS, DEFAULT_BUCKETS, DEFAULT_DESCRIPTORS, MIN_BUCKETS, MAX_BUCKETS, DEFAULT_THRESHOLD } from '../constants.js';
-import { validateSettings, emptyRatings } from '../engine.js';
+import { CATEGORIES, SCALE, THRESHOLD_OPTIONS, DEFAULT_BUCKETS, DEFAULT_DESCRIPTORS, MIN_BUCKETS, MAX_BUCKETS, DEFAULT_THRESHOLD, DEFAULT_TIER_THRESHOLDS } from '../constants.js';
+import { validateSettings, emptyRatings, tierThresholds, tierThresholdsValid } from '../engine.js';
 import { t, fmtHours, tIssue, descriptorText, getLang } from '../i18n/index.js';
 import { h, clear, icon, pageHeader, confirmDialog, toast } from './components.js';
-import { dataActions, resetAll, pdfNote } from '../actions.js';
+import { dataActions, resetAll } from '../actions.js';
 
 function anyRatings(state) {
   return state.processes.some((p) => Object.values(p.ratings).some((row) => row.some((v) => v > 0)));
@@ -32,13 +33,51 @@ export function renderSettings(container) {
     })
   );
 
+  // ---------------- Tier thresholds ----------------
+  // Saved as soon as the three values are valid (positive, ascending).
+  const tierDraft = tierThresholds(state.settings).map(String);
+  const tierMsgs = h('div', { class: 'field-msgs', 'aria-live': 'polite', id: 'tier-msgs' });
+  const tierInputs = [];
+  function tierCheck() {
+    const nums = tierDraft.map((v) => parseNumberInput(v) ?? NaN);
+    clear(tierMsgs);
+    const ok = tierThresholdsValid(nums);
+    if (!ok) tierMsgs.append(h('p', { class: 'field-error' }, icon('error'), t('s.tiersInvalid')));
+    tierInputs.forEach((el) => (ok ? el.removeAttribute('aria-invalid') : el.setAttribute('aria-invalid', 'true')));
+    return ok ? nums : null;
+  }
+  function tierCommit() {
+    const nums = tierCheck();
+    if (!nums || JSON.stringify(nums) === JSON.stringify(tierThresholds(getState().settings))) return;
+    update((s) => ({ ...s, settings: { ...s.settings, tierThresholds: nums } }), { source: 'settings' });
+    t4Note.textContent = t('set.tierT4', { hours: fmtHours(nums[2]) });
+  }
+  const t4Note = h('p', { class: 'hint', id: 'tier-t4' }, t('set.tierT4', { hours: fmtHours(tierThresholds(state.settings)[2]) }));
+  const tierFields = h(
+    'div',
+    { class: 'tier-fields' },
+    [0, 1, 2].map((i) => {
+      const id = `tier-${i + 1}`;
+      const input = h('input', { id, type: 'text', inputmode: 'decimal', dir: 'ltr', value: tierDraft[i], class: 'bucket-input', 'aria-describedby': 'tier-msgs tier-t4' });
+      input.addEventListener('input', () => {
+        tierDraft[i] = input.value;
+        tierCommit();
+      });
+      tierInputs.push(input);
+      return h('div', { class: 'field field-compact' }, h('label', { for: id }, t('set.tierLabel', { tier: t(`tier.${i + 1}`) })), input);
+    })
+  );
+
   // ---------------- Buckets ----------------
   let bucketDraft = state.settings.buckets.map(String);
   const bucketList = h('ol', { class: 'bucket-list' });
   const bucketMsgs = h('div', { class: 'field-msgs', 'aria-live': 'polite', id: 'bucket-msgs' });
 
   function parsedBuckets() {
-    return bucketDraft.map((v) => (String(v).trim() === '' ? NaN : Number(v)));
+    return bucketDraft.map((v) => {
+      const n = parseNumberInput(v);
+      return n === null ? NaN : n;
+    });
   }
 
   function bucketErrors() {
@@ -54,12 +93,12 @@ export function renderSettings(container) {
     clear(bucketList);
     bucketDraft.forEach((val, i) => {
       const id = `bucket-${i}`;
-      const n = Number(val);
+      const n = parseNumberInput(val) ?? NaN;
       const preview = h('span', { class: 'bucket-preview', 'aria-live': 'off' }, String(val).trim() !== '' && Number.isFinite(n) && n > 0 ? `= ${fmtHours(n)}` : '');
       const input = h('input', { id, type: 'text', inputmode: 'decimal', dir: 'ltr', value: val, 'aria-describedby': 'bucket-msgs', class: 'bucket-input' });
       input.addEventListener('input', () => {
         bucketDraft[i] = input.value;
-        const x = Number(input.value);
+        const x = parseNumberInput(input.value) ?? NaN;
         preview.textContent = input.value.trim() !== '' && Number.isFinite(x) && x > 0 ? `= ${fmtHours(x)}` : '';
         renderBucketMsgs();
       });
@@ -183,6 +222,36 @@ export function renderSettings(container) {
     h('section', { class: 'card', 'aria-labelledby': 's-t' }, h('h2', { id: 's-t' }, t('set.threshold')), tFieldset, tNote),
     h(
       'section',
+      { class: 'card', 'aria-labelledby': 's-tiers' },
+      h('h2', { id: 's-tiers' }, t('set.tiers')),
+      h('p', { class: 'muted' }, t('set.tiersIntro')),
+      tierFields,
+      t4Note,
+      tierMsgs,
+      h(
+        'div',
+        { class: 'button-row' },
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn',
+            id: 'tier-restore',
+            onclick: () => {
+              DEFAULT_TIER_THRESHOLDS.forEach((v, i) => {
+                tierDraft[i] = String(v);
+                tierInputs[i].value = String(v);
+              });
+              tierCommit();
+              toast(t('set.tiersRestored'));
+            }
+          },
+          t('set.tiersRestore')
+        )
+      )
+    ),
+    h(
+      'section',
       { class: 'card', 'aria-labelledby': 's-b' },
       h('h2', { id: 's-b' }, t('set.buckets')),
       h('p', { class: 'muted' }, t('set.bucketsIntro', { min: MIN_BUCKETS, max: MAX_BUCKETS })),
@@ -227,8 +296,7 @@ export function renderSettings(container) {
       { class: 'card', 'aria-labelledby': 's-data' },
       h('h2', { id: 's-data' }, t('set.data')),
       h('p', { class: 'muted' }, t('set.dataIntro')),
-      h('div', { class: 'button-row' }, dataActions(), h('button', { type: 'button', class: 'btn btn-danger', onclick: resetAll }, t('act.reset'))),
-      pdfNote()
+      h('div', { class: 'button-row' }, dataActions(), h('button', { type: 'button', class: 'btn btn-danger', onclick: resetAll }, t('act.reset')))
     )
   );
   renderBuckets();

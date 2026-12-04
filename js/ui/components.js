@@ -1,7 +1,8 @@
 // Shared UI building blocks: element helper, dialogs, banners, toasts,
 // badges, validation icons and the tag input with autocomplete.
 
-import { tierInfo, normalizeTag } from '../engine.js';
+import { tierInfo, normalizeTag, tierParams } from '../engine.js';
+import { getState } from '../store.js';
 import { t, tCount } from '../i18n/index.js';
 import { CONTACTS } from '../constants.js';
 
@@ -51,6 +52,12 @@ const ICONS = {
     '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 1a9 9 0 1 1 0 18 9 9 0 0 1 0-18Zm0 1.8a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4ZM9.1 5h1.8v6.2H9.1V5Zm0 7.6h1.8v1.8H9.1v-1.8Z"/></svg>',
   check:
     '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="m8 13.6-3.6-3.6-1.3 1.3L8 16.2l9-9-1.3-1.3z"/></svg>',
+  clock:
+    '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm1 3v4.6l3.4 2-1 1.7L11 12.7V7h2Z"/></svg>',
+  tiers:
+    '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 4h18v4H3V4Zm2 6h14v4H5v-4Zm3 6h8v4H8v-4Z"/></svg>',
+  report:
+    '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6 2h9l5 5v15H6a2 2 0 0 1-2-2V4c0-1.1.9-2 2-2Zm8 1.5V8h4.5L14 3.5ZM8 12h8v2H8v-2Zm0 4h8v2H8v-2Zm0-8h4v2H8V8Z"/></svg>',
   menu:
     '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M2 4h16v2H2zm0 5h16v2H2zm0 5h16v2H2z"/></svg>',
   portfolio:
@@ -461,7 +468,7 @@ export function infoTip(term) {
       'aria-label': t('info.what', { term: t(TERM_LABEL[term]) }),
       'aria-expanded': 'false',
       'aria-controls': id,
-      title: t(`term.${term}`)
+      title: t(`term.${term}`, tierParams(getState().settings))
     },
     'i'
   );
@@ -476,7 +483,7 @@ export function infoTip(term) {
     if (!pop.hidden) return close();
     // Setting text after un-hiding makes screen readers announce it.
     pop.hidden = false;
-    pop.textContent = t(`term.${term}`);
+    pop.textContent = t(`term.${term}`, tierParams(getState().settings));
     btn.setAttribute('aria-expanded', 'true');
   });
   btn.addEventListener('keydown', (e) => {

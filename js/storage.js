@@ -3,8 +3,8 @@
 // are pure and tested in Node. Browser APIs are only touched inside the
 // load/save/download functions, never at import time.
 
-import { STORAGE_KEY, SCHEMA_VERSION, CURRENCY, DEFAULT_THRESHOLD, DEFAULT_BUCKETS, DEFAULT_DESCRIPTORS, CATEGORY_KEYS, DEPENDENCY_KEYS } from './constants.js';
-import { validateImport, slugify, addMonths, ALTERNATIVES, APPROVAL_STATUSES, isValidHours } from './engine.js';
+import { STORAGE_KEY, SCHEMA_VERSION, CURRENCY, DEFAULT_THRESHOLD, DEFAULT_BUCKETS, DEFAULT_DESCRIPTORS, DEFAULT_TIER_THRESHOLDS, CATEGORY_KEYS, DEPENDENCY_KEYS } from './constants.js';
+import { validateImport, slugify, addMonths, ALTERNATIVES, APPROVAL_STATUSES, isValidHours, tierThresholds } from './engine.js';
 
 export function todayISO(date = new Date()) {
   const y = date.getFullYear();
@@ -17,6 +17,7 @@ export function defaultSettings() {
   return {
     threshold: DEFAULT_THRESHOLD,
     buckets: [...DEFAULT_BUCKETS],
+    tierThresholds: [...DEFAULT_TIER_THRESHOLDS],
     descriptors: JSON.parse(JSON.stringify(DEFAULT_DESCRIPTORS))
   };
 }
@@ -64,7 +65,9 @@ function cleanApproval(a, assessmentDate) {
     approvedBy: str(src.approvedBy, d.approvedBy),
     approverRole: str(src.approverRole, d.approverRole),
     approvalDate: str(src.approvalDate, d.approvalDate),
-    nextReviewDate: str(src.nextReviewDate, d.nextReviewDate)
+    nextReviewDate: str(src.nextReviewDate, d.nextReviewDate),
+    // set when an approved BIA was changed: "Draft (changed since approval vX)"
+    ...(typeof src.changedSince === 'string' && src.changedSince && src.status !== 'approved' ? { changedSince: src.changedSince } : {})
   };
 }
 
@@ -103,6 +106,7 @@ export function cleanState(state) {
     settings: {
       threshold: state.settings.threshold,
       buckets: [...state.settings.buckets],
+      tierThresholds: [...tierThresholds(state.settings)],
       descriptors: Object.fromEntries(CATEGORY_KEYS.map((k) => [k, [...state.settings.descriptors[k]]]))
     },
     processes: state.processes.map((p) => ({

@@ -1,7 +1,7 @@
 // User-level data actions shared by several views.
 
 import { getState, replaceState, resetState, flushSave } from './store.js';
-import { buildDemoData } from './demo.js';
+import { buildDemoData, unchangedDemo } from './demo.js';
 import { exportJSON, parseImportText, readFileText, todayISO, clearStorage } from './storage.js';
 import { h, confirmDialog, messageDialog, openDialog, toast, menuButton, hideBanner } from './ui/components.js';
 import { t, tIssue, getLang } from './i18n/index.js';
@@ -16,7 +16,9 @@ export function navigate(hash) {
   else location.hash = hash;
 }
 
-export async function loadDemo() {
+/** Load one of the fictional demos (logistics or retail bank) in the UI language. */
+export async function loadDemo(demo = 'logistics') {
+  if (typeof demo !== 'string') demo = 'logistics';
   if (hasData(getState())) {
     const ok = await confirmDialog(t('act.demoTitle'), t('act.demoText'), {
       confirmLabel: t('act.demoBtn'),
@@ -25,10 +27,23 @@ export async function loadDemo() {
     if (!ok) return;
   }
   window.dispatchEvent(new CustomEvent('bia:data-replaced'));
-  replaceState(buildDemoData(todayISO()));
+  setSample(true); // before the re-render, so the sample banner shows
+  replaceState(buildDemoData(todayISO(), { demo, lang: getLang() }));
   flushSave();
   toast(t('act.demoLoaded'));
   navigate('#/dashboard');
+}
+
+/**
+ * Language switch: an unedited demo follows the UI language (it is stored in
+ * both); anything the user typed or changed stays exactly as entered.
+ */
+export function translateDemoIfUnchanged(toLang) {
+  const found = unchangedDemo(getState());
+  if (!found || found.lang === toLang) return false;
+  replaceState(buildDemoData(getState().organization.assessmentDate, { demo: found.demo, lang: toLang }));
+  flushSave();
+  return true;
 }
 
 export function exportJson() {
@@ -81,10 +96,67 @@ export function importJson() {
   input.click();
 }
 
+// "4 Export the report" counts as done once a report was exported for the
+// current data (cleared when the data is replaced or reset).
+export const EXPORTED_KEY = 'bia-tool-exported';
+
+export function wasExported() {
+  try {
+    return window.localStorage.getItem(EXPORTED_KEY) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+export function markExported(on = true) {
+  try {
+    if (on) window.localStorage.setItem(EXPORTED_KEY, '1');
+    else window.localStorage.removeItem(EXPORTED_KEY);
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+/** The report for the current UI language (Arabic: print report; English: PDF). */
+export function exportReport() {
+  return getLang() === 'ar' ? printArabic() : exportPdf();
+}
+
+/** "Print / Save as PDF": the HTML report in Arabic, through the browser's print dialog. */
+export async function printArabic() {
+  try {
+    const { printReport } = await import('./print.js');
+    await printReport(getState(), 'ar');
+    markExported();
+  } catch (e) {
+    console.error(e);
+    await messageDialog(t('act.printFailTitle'), t('act.pdfFailText', { error: e && e.message ? e.message : String(e) }));
+  }
+}
+
+/** "See a sample analysis": shows the demo, loading it first if needed. */
+export function showSample() {
+  if (sampleActive() && getState().processes.length) navigate('#/dashboard');
+  else loadDemo();
+}
+
+/** Data ▾ → "Download sample PDF report": the English PDF of the logistics demo (your data is untouched). */
+export async function downloadSamplePdf() {
+  try {
+    const { generatePdf } = await import('./pdf.js');
+    await generatePdf(buildDemoData(todayISO(), { demo: 'logistics', lang: 'en' }));
+    toast(t('act.pdfDone'));
+  } catch (e) {
+    console.error(e);
+    await messageDialog(t('act.pdfFailTitle'), t('act.pdfFailText', { error: e && e.message ? e.message : String(e) }));
+  }
+}
+
 export async function exportPdf() {
   try {
     const { generatePdf } = await import('./pdf.js');
     await generatePdf(getState());
+    markExported();
     toast(t('act.pdfDone'));
   } catch (e) {
     console.error(e);
@@ -121,11 +193,18 @@ export function addProcess() {
 export function dataActions({ includeDemo = true } = {}) {
   return [
     menuButton(t('menu.data'), [
-      includeDemo ? { label: t('act.loadDemo'), onClick: loadDemo } : null,
+      includeDemo ? { label: t('act.loadDemoLogistics'), onClick: () => loadDemo('logistics') } : null,
+      includeDemo ? { label: t('act.loadDemoBank'), onClick: () => loadDemo('bank') } : null,
       { label: t('act.importJson'), onClick: importJson },
-      { label: t('act.exportJson'), onClick: exportJson }
+      { label: t('act.exportJson'), onClick: exportJson },
+      { label: t('act.exportPdfEn'), onClick: exportPdf },
+      { label: t('act.samplePdf'), onClick: downloadSamplePdf },
+      { label: t('act.printAr'), onClick: printArabic }
     ]),
-    h('button', { type: 'button', class: 'btn btn-primary', onclick: exportPdf, 'aria-describedby': getLang() === 'ar' ? 'pdf-note' : null }, t('act.exportPdf'))
+    h('span', { class: 'export-wrap' },
+      h('button', { type: 'button', class: 'btn btn-primary', id: 'export-report', onclick: exportReport, 'aria-describedby': getLang() === 'ar' ? 'pdf-note' : null }, t(getLang() === 'ar' ? 'act.printReport' : 'act.exportPdf')),
+      pdfNote()
+    )
   ];
 }
 
@@ -192,8 +271,8 @@ export function startOwnButton() {
   return h('button', { type: 'button', class: 'btn btn-start', id: 'start-own-bia', onclick: startOwnBia }, t('start.button'));
 }
 
-/** Shown in the Arabic UI next to Export PDF: the report is always in English. */
+/** Arabic UI: a short note next to the export button (print dialog; English PDF in Data ▾). */
 export function pdfNote() {
   if (getLang() !== 'ar') return null;
-  return h('p', { class: 'pdf-note', id: 'pdf-note' }, t('pdf.note'));
+  return h('span', { class: 'pdf-note', id: 'pdf-note' }, t('pdf.note'));
 }

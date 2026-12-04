@@ -3,7 +3,7 @@
 
 import en from './en.js';
 import ar from './ar.js';
-import { interpolate, formatHoursUnits, formatMessage } from './format.js';
+import { interpolate, formatHoursUnits, formatMessage, pluralForm } from './format.js';
 import { DEFAULT_DESCRIPTORS } from '../constants.js';
 
 export const LANG_KEY = 'bia-tool-lang';
@@ -20,14 +20,21 @@ export function isRtl(l = lang) {
   return l === 'ar';
 }
 
-/** Reads the saved language (default English). */
+/** Language for a browser with no saved choice: Arabic when the browser prefers it. */
+export function preferredLang(navLanguage) {
+  return /^ar\b/i.test(String(navLanguage || '')) ? 'ar' : 'en';
+}
+
+/** Reads the saved language; without one, follows navigator.language (else English). */
 export function loadLang() {
+  let saved = null;
   try {
-    const saved = window.localStorage.getItem(LANG_KEY);
-    if (LANGS.includes(saved)) lang = saved;
+    saved = window.localStorage.getItem(LANG_KEY);
   } catch (e) {
-    /* storage unavailable: keep default */
+    /* storage unavailable */
   }
+  if (LANGS.includes(saved)) lang = saved;
+  else if (typeof navigator !== 'undefined') lang = preferredLang(navigator.language);
   return lang;
 }
 
@@ -53,10 +60,19 @@ export function applyDocumentLang() {
 export function translator(l) {
   const dict = DICTS[l] || en;
   const hours = (h) => formatHoursUnits(h, { h: dict['units.h'], d: dict['units.d'], w: dict['units.w'], inf: dict['units.inf'] });
-  const t = (key, params) => formatMessage(dict, key, params, hours);
+  // Arabic: ISO dates (yyyy-mm-dd) are isolated as LTR so they don't read reversed.
+  const iso = (params) => {
+    if (l !== 'ar' || !params) return params;
+    const out = { ...params };
+    for (const [k, v] of Object.entries(out)) if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) out[k] = `\u2066${v}\u2069`;
+    return out;
+  };
+  const t = (key, params) => formatMessage(dict, key, iso(params), hours);
   t.lang = l;
   t.hours = hours;
   t.rtl = l === 'ar';
+  /** Counted noun, e.g. cnt.proc + 2 -> "2 processes" / «عمليتان». */
+  t.count = (base, n) => t(`${base}.${pluralForm(n)}`, { n });
   t.raw = (key, params) => interpolate(dict[key] !== undefined ? dict[key] : en[key] !== undefined ? en[key] : key, params);
   return t;
 }

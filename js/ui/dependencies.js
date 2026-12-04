@@ -1,16 +1,25 @@
 // Dependency summary: one table per dependency type.
 
+import { parseNumberInput } from '../i18n/format.js';
 import { dependencySummary, ALTERNATIVES, isValidHours } from '../engine.js';
 import { t, fmtHours } from '../i18n/index.js';
 import { h, tierBadge, incompleteBadge, icon } from './components.js';
 import { update } from '../store.js';
 
-/** Badge for a shared critical dependency: SPOF, possible SPOF, or workaround available. */
+/**
+ * Badges for a resource: single point of failure (no alternative, supports a
+ * Tier 1/2 process) and/or shared critical dependency (>= 2 Tier 1/2
+ * processes; possible SPOF when the alternative is unknown). Can be both.
+ */
 export function flagBadge(r) {
-  if (r.spof) return h('span', { class: 'badge badge-spof-hard' }, t('spof'));
-  if (r.possibleSpof) return h('span', { class: 'badge badge-spof' }, t('spof.possible'));
-  if (r.shared) return h('span', { class: 'badge badge-shared' }, t('spof.shared'));
-  return null;
+  const out = [];
+  if (r.spof) out.push(h('span', { class: 'badge badge-spof-hard' }, t('spof')));
+  if (r.shared) {
+    if (r.spof) out.push(h('span', { class: 'badge badge-shared' }, t('spof.sharedOnly')));
+    else if (r.possibleSpof) out.push(h('span', { class: 'badge badge-spof' }, t('spof.possible')));
+    else out.push(h('span', { class: 'badge badge-shared' }, t(r.alternative === 'yes' ? 'spof.shared' : 'spof.sharedOnly')));
+  }
+  return out.length ? out : null;
 }
 
 /** Save one resource attribute, then put focus back on the same control after the re-render. */
@@ -37,7 +46,7 @@ const isMobile = () => typeof window !== 'undefined' && window.matchMedia && win
 /** Watch-outs: shared critical dependencies and recovery gaps, above the detailed tables. */
 export function watchOutsView(state) {
   const summary = dependencySummary(state.processes, state.settings, state.resources);
-  const items = summary.flatMap((type) => type.rows.filter((r) => r.shared || r.gap).map((r) => ({ type, r })));
+  const items = summary.flatMap((type) => type.rows.filter((r) => r.shared || r.spof || r.gap).map((r) => ({ type, r })));
   items.sort((a, b) => Number(b.r.spof) - Number(a.r.spof) || Number(b.r.gap) - Number(a.r.gap) || b.r.tier12Count - a.r.tier12Count);
   const card = h('section', { class: 'card watch-outs', 'aria-labelledby': 'd-watch' }, h('h2', { id: 'd-watch' }, t('watch.title')));
   if (!items.length) {
@@ -56,7 +65,7 @@ export function watchOutsView(state) {
           ` (${t(`dep.${type.key}`)}) `,
           flagBadge(r),
           ' ',
-          r.shared ? t('watch.item', { n: r.tier12Count, rto: fmtHours(r.minRto) }) : '',
+          r.shared ? t('watch.item', { n: r.tier12Count, rto: fmtHours(r.minRto) }) : r.spof ? t('watch.spofItem', { rto: fmtHours(r.minRto) }) : '',
           r.gap ? [' ', h('span', { class: 'gap-text' }, icon('warning'), t('watch.gap', { cap: fmtHours(r.capabilityHours), need: fmtHours(r.minRto) }))] : ''
         )
       )
@@ -73,7 +82,7 @@ export function dependencySummaryView(state) {
   const open = !isMobile();
   for (const type of summary) {
     const label = t(`dep.${type.key}`);
-    const flagged = type.rows.filter((r) => r.shared || r.gap).length;
+    const flagged = type.rows.filter((r) => r.shared || r.spof || r.gap).length;
     const section = h(
       'details',
       { class: 'dep-type', open },
@@ -133,7 +142,7 @@ export function dependencySummaryView(state) {
                 // Commit on change (leaving the field), not on every keystroke.
                 cap.addEventListener('change', () => {
                   const v = cap.value.trim();
-                  const n = v === '' ? null : Number(v);
+                  const n = parseNumberInput(v);
                   if (n !== null && !isValidHours(n)) {
                     msg.textContent = t('deps.capInvalid');
                     cap.setAttribute('aria-invalid', 'true');
@@ -148,7 +157,7 @@ export function dependencySummaryView(state) {
                   h('td', { 'data-label': t('deps.col.count'), class: 'num' }, String(r.count)),
                   h('td', { 'data-label': t('deps.col.tier') }, r.highestTier ? tierBadge(r.highestTier) : '–'),
                   h('td', { 'data-label': t('deps.col.rto') }, r.minRto === null ? '–' : fmtHours(r.minRto)),
-                  h('td', { 'data-label': t('deps.col.alt') }, alt),
+                  h('td', { 'data-label': t('deps.col.alt').replace('/', '/\u200b') }, alt),
                   h('td', { 'data-label': t('deps.col.cap') }, cap, msg),
                   h(
                     'td',

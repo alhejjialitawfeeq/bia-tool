@@ -4,9 +4,9 @@ A browser-only Business Impact Analysis (BIA) tool that derives MTPD, suggested 
 
 ## Overview
 
-BIA Tool helps you run a structured Business Impact Analysis in your browser, informed by ISO 22301:2019 clause 8.2.2, ISO/TS 22317:2021 and the BCI Good Practice Guidelines 2018 (Analysis). You rate how each activity's impact grows over time, and the tool calculates when the disruption becomes intolerable (MTPD), when the activity should be recovered (RTO), how critical it is (tier) and which shared resources are potential single points of failure.
+BIA Tool helps you run a structured Business Impact Analysis in your browser, informed by ISO 22301:2019 clause 8.2.2, ISO/TS 22317:2021 and the BCI Good Practice Guidelines 2018 (Analysis). You rate how each activity's impact grows over time, and the tool calculates when the disruption becomes intolerable (MTPD), when the activity should be recovered (RTO), how critical it is (tier) and which resources are single points of failure.
 
-It is built for BCM practitioners running quick BIAs for SMEs, for students learning the method, and for anyone who wants to see a finished BIA in under a minute: press **Load demo**.
+It is built for BCM practitioners running quick BIAs for SMEs, for students learning the method, and for anyone who wants to see a finished BIA in under a minute: open **Data ▾** and load one of the two fictional demos (a logistics company or a retail bank).
 
 It is a static site with no backend. All data stays in your browser.
 
@@ -15,7 +15,7 @@ It is a static site with no backend. All data stays in your browser.
 - **Organisation and scope**: name, sector, location, assessor, assessment date and scope (currency SAR).
 - **Processes**: add, edit, duplicate (" (copy)", " (copy 2)" …) and delete, with live validation.
 - **Process editor** with Details, Dependencies, Impact Ratings and Objectives tabs, and a sticky summary of the live MTPD, RTO and tier.
-- **Quick add wizard** (default for *Add process*): name, department, owner and an optional template (Customer service, Payroll, IT / Website, Sales & payments, Warehouse / Logistics, Finance), then one plain question per time bucket (1–5), the areas hit hardest, optional dependencies, and the result with MTPD, suggested RTO, tier and RPO. Selected areas get the overall rating, the others max(1, overall − 2); answers never decrease over time. *Advanced mode* opens the full editor.
+- **Quick add wizard** (default for *Add process*): name, department, owner and an optional template (Customer service, Payroll, Online sales & website operations, Sales & payments, Warehouse / Logistics, Finance), then one plain question per time bucket (1–5), the areas hit hardest, optional dependencies, and the result with MTPD, suggested RTO, tier and RPO. Selected areas get the overall rating; the others get 1, except where the template's profile says a category is typically affected (for example Payroll: Reputational = overall − 1); answers never decrease over time. On phones each question is one compact row of 1–5 buttons. *Advanced mode* opens the full editor.
 - **Ratings grid** (6 categories × time buckets), coloured with a heat palette, with descriptor tooltips and accessible labels, tap-to-cycle on mobile, a select on desktop, and a **Fill forward** button.
 - **Dependencies** (people, IT systems, suppliers, facilities, vital records) as tags with autocomplete. Tags match case-insensitively.
 - **Prioritized table**: sortable, filterable by department and tier, shown as cards on mobile. Incomplete processes are listed separately.
@@ -23,12 +23,12 @@ It is a static site with no backend. All data stays in your browser.
 - **Validation**: blocking errors and non-blocking warnings, shown inline, in a summary and in the process list.
 - **Settings**: threshold T (3/4/5), time buckets (5 to 8; changing them clears ratings after a confirmation) and editable rating descriptors with "Restore defaults".
 - **Data**: autosave to localStorage, JSON export/import with full schema validation, and a reset that requires typing `RESET`.
-- **PDF report** (A4): cover, scope and context, methodology, results (prioritized table, heat map, tier chart, dependency summary), one sheet per process with its chart, the validation appendix and the disclaimer, with page footers.
-- **English and Arabic**: an `EN | عربي` switch in the header translates the whole interface (navigation, buttons, headings, validation messages, the methodology page and the disclaimer). Arabic uses a full right-to-left layout, including tables, lists and charts, and a bundled Arabic font (IBM Plex Sans Arabic, no CDN). The choice is remembered in localStorage. The PDF report is always generated in English, because the standard jsPDF fonts cannot render Arabic; the app says so in the Arabic interface.
+- **Report** (A4): in English, a PDF (jsPDF) with a cover, scope and context, methodology, results (prioritized table, heat map, tier chart, dependency summary), one sheet per process with its chart, the validation appendix and the disclaimer, with page footers.
+- **English and Arabic**: an `EN | عربي` switch in the header translates the whole interface (navigation, buttons, headings, validation messages, the methodology page and the disclaimer). Arabic uses a full right-to-left layout, including tables, lists and charts, and a bundled Arabic font (IBM Plex Sans Arabic, no CDN). The choice is remembered in localStorage. In Arabic, **Print / Save as PDF** opens a print-ready Arabic report with the same sections (charts as images, A4 page header and footer) and the browser's *Save as PDF* produces real Arabic text; the English PDF is still available from **Data ▾**.
 - **Sample on first visit**: the very first visit opens a fictional sample company so you can explore a finished BIA; a banner lets you clear it and start your own.
 - **Key findings and executive summary**: plain-language findings generated from the data (what to recover first, shared critical dependencies, single points of failure, recovery capability gaps, tier counts, warnings), on the dashboard and as the PDF's Executive summary page.
 - **Plain-language help**: an intro card, "i" tips for MTPD, RTO, RPO, MBCO and Tier, and a "Why this tier?" explanation in the editor.
-- **Dependency resilience**: per resource, record whether an alternative/workaround exists and its current recovery capability. Resources supporting 2+ Tier 1/2 processes are shared critical dependencies; they are single points of failure only when there is no alternative (Unknown = possible SPOF), and a gap is shown when recovery capability is slower than required.
+- **Dependency resilience**: per resource, record whether an alternative/workaround exists and its current recovery capability. A resource with no alternative that supports any Tier 1/2 process is a single point of failure (Unknown = possible SPOF); resources supporting 2+ Tier 1/2 processes are also flagged as shared critical dependencies, and a gap is shown when recovery capability is slower than required.
 - **Governance**: approval and version record (shown on the PDF cover, with an overdue-review warning), rating rationale/assumptions per process, and a reason for any RTO override.
 - **Guided tour**: a short tour opens on the first visit and can be restarted from **Tour** in the navigation.
 - **Accessible and responsive**: keyboard operable throughout (tabs, grid, dialogs, sortable headers, tag inputs), live regions, chart text alternatives and reduced-motion support. Works from 360px wide.
@@ -44,9 +44,9 @@ Each process is rated 1 (Negligible) to 5 (Severe) in six categories (Financial,
 | MTPD | First bucket where `peak[b] >= T` (T defaults to 4). If none, `> 30d` (beyond the assessment horizon). |
 | Suggested RTO | The bucket before the MTPD; 50% of the first bucket if the MTPD is the first bucket; the last bucket if beyond the horizon. |
 | Effective RTO | The override if set (it must be below the MTPD), otherwise the suggestion. Tagged O or S. |
-| Tier | T1 Critical ≤ 4h · T2 High ≤ 24h · T3 Medium ≤ 1 week · T4 Low > 1 week |
+| Tier | T1 Critical ≤ 4h · T2 High ≤ 24h · T3 Medium ≤ 1 week · T4 Low > 1 week (defaults; editable in Settings) |
 | Ranking | MTPD (shortest first) → peak at the MTPD bucket → number of categories ≥ T at the MTPD bucket → cumulative score → name |
-| SPOF candidate | A resource that supports two or more Tier 1 or Tier 2 processes |
+| SPOF candidate | A resource with no alternative or workaround that supports at least one Tier 1 or Tier 2 process; a resource supporting two or more is a *shared critical dependency* |
 
 The full explanation is on the in-app **Methodology/About** page.
 
@@ -95,7 +95,7 @@ The unit tests use Node's built-in test runner (Node 18+) and import the pure mo
 npm test
 ```
 
-A browser smoke test (Playwright) loads the sample, opens a process, exports the PDF (must be under 2 MB), checks the new-process routing, switches language and checks 360/390 px layouts:
+A browser smoke test (Playwright) loads the sample, opens a process, exports the PDF (must be under 2 MB), runs Quick add with every template, the tour in both languages, *Start your own BIA* and the Arabic print report, checks 360/390 px layouts and runs a basic offline accessibility check (axe-core):
 
 ```bash
 npm install
@@ -113,7 +113,7 @@ GitHub Actions runs `npm test` and the smoke test on every pull request (`.githu
 
 ## Releasing (cache busting)
 
-GitHub Pages caches files, so `index.html` gives every asset a version (`?v=…`) and an import map applies the same version to every ES module. After changing any file, and before pushing a release, run:
+GitHub Pages caches files, so `index.html` gives every asset a version (`?v=…`) and an import map applies the same version to every ES module. This happens automatically: on every push to `main`, `.github/workflows/stamp.yml` stamps the commit SHA and commits `index.html`. After adding a new module, run it locally too so the tests pass:
 
 ```bash
 npm run stamp
@@ -156,10 +156,13 @@ index.html            app entry (loads lib/*.js, then js/app.js)
 css/styles.css        styles
 js/engine.js          pure calculations, ranking, validation, dependency summary
 js/constants.js       categories, buckets, descriptors, tiers, colours, disclaimer
-js/demo.js            demo dataset (fictional)
+js/demo.js            demo datasets (fictional logistics company and retail bank, English and Arabic)
 js/store.js           state, subscribe/notify, debounced autosave
 js/storage.js         localStorage, JSON import/export, schema handling
-js/pdf.js             PDF report (always English; jsPDF is loaded only on export)
+js/pdf.js             English PDF report (jsPDF is loaded only on export)
+js/report-html.js     print-ready HTML report (used for Arabic)
+js/print.js           prints the HTML report from a hidden frame
+js/wizard.js          Quick add templates and rules (pure, tested)
 js/findings.js        key findings and "Why this tier?" (pure, tested)
 js/router.js          hash routing
 js/i18n/en.js         English UI strings

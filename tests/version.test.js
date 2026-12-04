@@ -19,3 +19,23 @@ test('index.html versions every asset and maps every ES module (run npm run stam
   assert.ok(html.indexOf('type="importmap"') < html.indexOf('type="module"'), 'import map must come before module scripts');
   assert.ok(!/(src|href)="\//.test(html), 'paths must be relative for GitHub Pages');
 });
+
+test('stampHtml versions assets and rebuilds the import map; the stamp runs automatically on push to main', async () => {
+  const { stampHtml, defaultVersion } = await import('../scripts/stamp-version.mjs');
+  const html = '<html lang="en">\n<head><link rel="stylesheet" href="css/styles.css"><script src="lib/chart.umd.min.js"></script></head>\n<body><script type="module" src="js/app.js"></script></body></html>';
+  const once = stampHtml(html, ['./js/a.js', './js/app.js'], 'abc1234');
+  assert.match(once, /<html lang="en" data-version="abc1234">/);
+  assert.ok(once.includes('css/styles.css?v=abc1234') && once.includes('lib/chart.umd.min.js?v=abc1234') && once.includes('js/app.js?v=abc1234'));
+  assert.ok(once.includes('"./js/a.js": "./js/a.js?v=abc1234"'));
+  // re-stamping replaces (never duplicates) the version and the import map
+  const twice = stampHtml(once, ['./js/a.js', './js/app.js', './js/b.js'], 'def5678');
+  assert.equal((twice.match(/type="importmap"/g) || []).length, 1);
+  assert.ok(!twice.includes('abc1234'));
+  assert.ok(twice.includes('"./js/b.js": "./js/b.js?v=def5678"'));
+  assert.equal(stampHtml(twice, ['./js/a.js', './js/app.js', './js/b.js'], 'def5678'), twice, 'idempotent');
+  assert.equal(defaultVersion(new Date(Date.UTC(2026, 11, 3, 9, 5))), '202612030905');
+  const wf = readFileSync('.github/workflows/stamp.yml', 'utf8');
+  assert.match(wf, /push:\s*\n\s*branches: \[main\]/);
+  assert.match(wf, /scripts\/stamp-version\.mjs/);
+  assert.match(wf, /contents: write/);
+});
