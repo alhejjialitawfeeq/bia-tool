@@ -204,7 +204,7 @@ const DEMOS = {
     dependsOn: { 3: [1], 5: [1] },
     validated: [1, 3, 4],
     org: {
-      name: L('Al-Wadi Retail Bank (fictional)', 'مصرف الوادي للأفراد (خيالي)'),
+      name: L('Al-Wadi Retail Bank (fictional)', 'مصرف الوادي للأفراد (افتراضي)'),
       sector: 'Banking',
       location: L('Riyadh, Saudi Arabia', 'الرياض، المملكة العربية السعودية'),
       scope: L(
