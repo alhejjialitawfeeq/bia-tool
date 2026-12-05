@@ -23,7 +23,14 @@ function afterRestore() {
 }
 
 export function undoLast() {
-  window.dispatchEvent(new CustomEvent('bia:before-restore'));
+  // A form with an unsaved draft (with errors): Undo first throws that draft away, and stops there
+  const ev = new CustomEvent('bia:before-restore', { cancelable: true });
+  window.dispatchEvent(ev);
+  if (ev.defaultPrevented) {
+    window.dispatchEvent(new CustomEvent('bia:rerender'));
+    toast(t('undo.draftDone'));
+    return true;
+  }
   const label = undo();
   if (!label) {
     toast(t('undo.nothing'));

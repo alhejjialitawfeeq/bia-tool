@@ -11,6 +11,9 @@ import { goBack, navigate } from '../router.js';
 
 const stepName = (i) => t(`step.${i + 1}`);
 
+/** The open mobile step list's close function (one stepper is open at a time). */
+let dropOutside = null;
+
 /**
  * Desktop: ① Organization — ② Processes — ③ Results — ④ Report (links; the only step navigation).
  * Phone: "Step 2 of 4 · Processes" and a 4-part progress bar; tapping it
@@ -20,6 +23,8 @@ export function stepper(routeKey) {
   const cur = stepForRoute(routeKey);
   if (cur === null) return null;
   const status = workflowStatus(getState(), { exported: wasExported() });
+  // Results is something to look at, never "done" just because data exists (Report is done once downloaded)
+  status.steps = status.steps.map((s) => (s.id === 'results' ? { ...s, done: false } : s));
   const listId = nextId('steps');
   const list = h(
     'ol',
@@ -51,21 +56,25 @@ export function stepper(routeKey) {
     )
   );
   const nav = h('nav', { class: 'stepper-nav', 'aria-label': t('step.label') }, toggle, list);
+  // a re-render while the list is open: drop the old stepper's document listener
+  if (dropOutside) dropOutside();
   const close = (focus) => {
     if (!nav.classList.contains('open')) return;
     nav.classList.remove('open');
     toggle.setAttribute('aria-expanded', 'false');
     document.removeEventListener('click', outside, true);
+    dropOutside = null;
     if (focus) toggle.focus();
   };
   const outside = (e) => {
-    if (!nav.contains(e.target)) close(false);
+    if (!nav.isConnected || !nav.contains(e.target)) close(false);
   };
   toggle.addEventListener('click', () => {
     if (nav.classList.contains('open')) return close(true);
     nav.classList.add('open');
     toggle.setAttribute('aria-expanded', String(true));
     document.addEventListener('click', outside, true);
+    dropOutside = () => close(false);
   });
   nav.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && nav.classList.contains('open')) {

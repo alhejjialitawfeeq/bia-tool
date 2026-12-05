@@ -83,8 +83,8 @@ const DEMOS = {
         rpo: 1,
         rtoOverride: 8,
         rtoReason: L(
-          'Manual stock control bridges the first shift; the WMS vendor restore commitment is 8 hours, still well inside the 24h MTPD.',
-          'تغطي الرقابة اليدوية على المخزون الوردية الأولى؛ والتزام مورّد نظام إدارة المستودعات بالاستعادة 8 ساعات، وهو ضمن الحد الأقصى المقبول لفترة التعطل (24 ساعة).'
+          'Manual stock control covers the first 8 hours, so the business accepts an 8h RTO, well inside the 24h MTPD.',
+          'تغطي الرقابة اليدوية على المخزون أول 8 ساعات، لذا تقبل الإدارة هدف استعادة 8 ساعات، وهو ضمن الحد الأقصى المقبول لفترة التعطل (24 ساعة).'
         ),
         mbco: L('Process 50% of daily inbound and outbound volume with manual stock control', 'معالجة 50% من حجم الوارد والصادر اليومي برقابة يدوية على المخزون'),
         rationale: L(
@@ -134,8 +134,8 @@ const DEMOS = {
           'سداد مستحقات المورّدين الحرجين (مزوّد بطاقات الوقود والناقلون من الباطن) يدوياً عبر بوابة البنك'
         ),
         rationale: L(
-          'Rated around the weekly supplier payment run; hauliers stop accepting loads after about two weeks of late payment.',
-          'قُيّمت حول دورة السداد الأسبوعية للمورّدين؛ يتوقف الناقلون عن قبول الحمولات بعد نحو أسبوعين من تأخر السداد.'
+          'Rated around the weekly payment run; late-payment penalties become Major after a week, and hauliers stop accepting loads after two weeks.',
+          'قُيّمت حول دورة السداد الأسبوعية؛ تصبح غرامات التأخير كبيرة بعد أسبوع، ويتوقف الناقلون عن قبول الحمولات بعد أسبوعين.'
         ),
         deps: {
           people: [L('AP accountants (2)', 'محاسبو الحسابات الدائنة (2)')],
@@ -310,7 +310,7 @@ const DEMOS = {
         name: L('Customer contact centre', 'مركز اتصال العملاء'),
         department: L('Customer Experience', 'تجربة العملاء'),
         owner: L('Head of Customer Experience', 'رئيس تجربة العملاء'),
-        description: L('Handles customer calls, card blocking, complaints and fraud reports.', 'استقبال مكالمات العملاء وإيقاف البطاقات والشكاوى وبلاغات الاحتيال.'),
+        description: L('Handles customer calls, complaints and service requests.', 'استقبال مكالمات العملاء والشكاوى وطلبات الخدمة.'),
         r: { F: '1112333', O: '1123444', R: '1234455', L: '1112334', C: '1234555', H: '1111111' },
         rpo: 24,
         mbco: L(
@@ -415,9 +415,10 @@ export function buildDemoData(todayISO, { demo = 'logistics', lang = 'en' } = {}
         version: '1.0',
         status: 'review',
         preparedBy: assessor,
-        approvedBy: pick(L('Demo Approver', 'مُعتمِد تجريبي')),
+        // "In review": nobody has approved it yet (the approver's role is known)
+        approvedBy: '',
         approverRole: pick(d.org.approverRole),
-        approvalDate: todayISO,
+        approvalDate: '',
         nextReviewDate: addMonths(todayISO, 12)
       }
     },

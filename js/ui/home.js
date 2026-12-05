@@ -6,25 +6,11 @@ import { CONTACTS } from '../constants.js';
 import { t, getLang } from '../i18n/index.js';
 import { h, icon } from './components.js';
 import { workflowStatus, stepNumber } from '../workflow.js';
-import { startOwnBia, showSample, wasExported, navigate, ownData, readPrevious, restorePrevious, hasData, returnBannerShown } from '../actions.js';
-import { todayISO } from '../storage.js';
+import { startOrResumeOwn, startOwnLabels, showSample, wasExported, navigate, ownData } from '../actions.js';
 import { startTour } from './tour.js';
 
 function featureCard(iconName, titleKey, textKey) {
   return h('li', { class: 'home-feature' }, h('span', { class: 'home-feature-icon' }, icon(iconName)), h('h3', {}, t(titleKey)), h('p', {}, t(textKey)));
-}
-
-/** "Previous work: …, saved …. [Restore]" while the previous-work slot holds data. */
-function previousCard() {
-  const prev = readPrevious();
-  if (!prev || !hasData(prev.state) || returnBannerShown()) return null;
-  const date = prev.savedAt ? todayISO(new Date(prev.savedAt)) : '';
-  return h(
-    'section',
-    { class: 'card home-prev', id: 'home-prev', 'aria-label': t('home.prevRestore') },
-    h('p', {}, t('home.prevWork', { org: prev.orgName || t('ret.unnamed'), n: prev.count, date })),
-    h('button', { type: 'button', class: 'btn', id: 'home-prev-restore', onclick: restorePrevious }, t('home.prevRestore'))
-  );
 }
 
 export function renderHome(container) {
@@ -52,6 +38,7 @@ export function renderHome(container) {
       h('h1', { id: 'page-title', tabindex: '-1' }, t('home.title')),
       h('p', { class: 'home-subtitle' }, t('home.subtitle')),
       h('p', { class: 'home-by' }, h('a', { href: CONTACTS.portfolio, target: '_blank', rel: 'noopener' }, t('home.byLong'))),
+      h('p', { class: 'home-standards muted' }, t('home.standards')),
       h(
         'div',
         { class: 'home-ctas' },
@@ -59,7 +46,8 @@ export function renderHome(container) {
         own
           ? h('button', { type: 'button', class: 'btn btn-primary btn-big', id: 'home-continue', onclick: cont }, t('home.ctaContinue'))
           : h('button', { type: 'button', class: 'btn btn-primary btn-big', id: 'home-sample', onclick: showSample }, t('home.ctaSample')),
-        own ? null : h('button', { type: 'button', class: 'btn btn-big', id: 'home-start', onclick: startOwnBia }, t('home.ctaStart'))
+        // "Back to my BIA" when the user's own work waits in the previous-work slot
+        own ? null : h('button', { type: 'button', class: 'btn btn-big', id: 'home-start', onclick: startOrResumeOwn }, startOwnLabels()[0])
       ),
       h(
         'p',
@@ -72,7 +60,6 @@ export function renderHome(container) {
       )
     ),
 
-    previousCard() || '',
     h(
       'section',
       { class: 'card home-what', 'aria-labelledby': 'home-what-title' },

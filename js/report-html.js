@@ -136,7 +136,6 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
   )}
   <h3>${esc(tr('rep.rules'))}</h3>
   <ol class="rules">
-    <li><strong>${esc(tr('about.peak'))}</strong> <code dir="${tr.rtl ? 'rtl' : 'ltr'}">${esc(tr('about.peakFormula'))}</code></li>
     <li><strong>${esc(tr('about.mtpd'))}</strong> ${esc(tr('about.mtpdRule', { t: s.threshold, beyond: tr('mtpd.beyond', { lastHours: buckets[buckets.length - 1] }) }))}</li>
     <li><strong>${esc(tr('about.rto'))}</strong> ${esc(tr('about.rtoRule'))}<br><em>${esc(tr('about.rtoGranularity'))}</em></li>
     <li><strong>${esc(tr('about.tier'))}</strong> ${esc(tr('about.tierRule', tierParams(s)))}</li>
@@ -156,7 +155,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
     res.push(
       `<h3>${esc(tr('rep.prioritized'))}</h3>`,
       table(
-        [tr('col.rank'), tr('col.process'), tr('col.department'), tr('col.owner'), tr('col.mtpd'), tr('col.rto'), tr('col.rpo'), tr('col.tier'), tr('col.peak'), tr('col.cumulative')],
+        [tr('col.rank'), tr('col.process'), tr('col.department'), tr('col.owner'), tr('col.mtpd'), tr('col.rto'), tr('col.rpo'), tr('col.tier')],
         ranked.map((e) => [
           td(String(e.rank), 'class="num"'),
           td(user(e.process.name)),
@@ -165,13 +164,10 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
           td(esc(tMtpd(e.metrics, buckets, tr)), 'class="num"'),
           td(rtoText(tr, e.metrics), 'class="num"'),
           td(e.process.rpoHours === null ? '-' : esc(tr.hours(e.process.rpoHours)), 'class="num"'),
-          tierCell(tr, e.metrics.tier),
-          td(String(e.metrics.peakAtMtpd), 'class="num"'),
-          td(String(e.metrics.cumulative), 'class="num"')
+          tierCell(tr, e.metrics.tier)
         ]),
         'small'
-      ),
-      `<p class="small muted">${esc(tr('rep.rtoTag'))}</p>`
+      )
     );
   }
   if (incomplete.length) {

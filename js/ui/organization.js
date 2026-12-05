@@ -247,9 +247,10 @@ export function renderOrganization(container) {
   }
 
   // Undo/redo is about saved data: an unfinished draft of this form goes away with it.
-  const onRestore = () => {
+  const onRestore = (e) => {
     if (!dirty) return;
     dirty = false;
+    if (e.cancelable) e.preventDefault(); // Undo stops after discarding the draft
     clearDraft('org');
     setDraftStatus(null);
   };

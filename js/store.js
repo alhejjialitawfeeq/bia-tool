@@ -223,7 +223,7 @@ function snapshotOrNull(s) {
  * joins quick edits of one field into one undo step; meta.noHistory skips
  * the history; meta.flags ({ sample, exported }) are set after the snapshot
  * of the old data was taken. Listeners get meta.recorded = true when the
- * change was recorded (a real change by the user).
+ * change added a new undo step (typing coalesced into the last step does not).
  */
 export function update(updater, meta = {}) {
   const prev = state;
@@ -237,8 +237,8 @@ export function update(updater, meta = {}) {
     const changedData = !after || JSON.stringify(after.state) !== JSON.stringify(before.state);
     const changedFlags = meta.flags && Object.keys(meta.flags).some((k) => typeof meta.flags[k] === 'boolean' && meta.flags[k] !== before.flags[k]);
     if (changedData || changedFlags) {
-      history.record(before, meta.label, { coalesceKey: meta.coalesceKey || null });
-      recorded = true;
+      // typing coalesced into the last undo step is not a new change (the return banner counts steps)
+      recorded = history.record(before, meta.label, { coalesceKey: meta.coalesceKey || null });
     }
   }
   if (meta.flags) setFlags(meta.flags);

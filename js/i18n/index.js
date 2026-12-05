@@ -59,7 +59,9 @@ export function applyDocumentLang() {
 /** A translator bound to one language (the PDF always uses translator('en')). */
 export function translator(l) {
   const dict = DICTS[l] || en;
-  const hours = (h) => formatHoursUnits(h, { h: dict['units.h'], d: dict['units.d'], w: dict['units.w'], inf: dict['units.inf'] });
+  const fmt = (h) => formatHoursUnits(h, { h: dict['units.h'], d: dict['units.d'], w: dict['units.w'], inf: dict['units.inf'] });
+  // Arabic reads one week as «أسبوع», not «1 أسبوع»
+  const hours = l === 'ar' ? (h) => (h === 168 ? dict['units.w'].trim() : fmt(h)) : fmt;
   // Arabic: ISO dates (yyyy-mm-dd) are isolated as LTR so they don't read reversed.
   const iso = (params) => {
     if (l !== 'ar' || !params) return params;

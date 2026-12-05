@@ -161,7 +161,7 @@ export function issueCounts(errors, warnings, compact = false) {
 export function toast(message, kind = 'info', { action = null, duration = null } = {}) {
   const region = document.getElementById('toast-region');
   if (!region) return null;
-  const el = h('div', { class: `toast toast-${kind}${action ? ' toast-has-action' : ''}` }, h('span', { class: 'toast-text' }, message));
+  const el = h('div', { class: `toast toast-${kind}${action ? ' toast-has-action' : ''}`, 'data-born': String(Date.now()) }, h('span', { class: 'toast-text' }, message));
   const ms = duration || (action ? 8000 : 4500);
   let timer = null;
   let held = 0;
@@ -205,10 +205,16 @@ export function toast(message, kind = 'info', { action = null, duration = null }
 }
 
 /** On a route change: close the toast unless it offers Undo (an action). */
+/**
+ * Route change: toasts close, Undo toasts included (the header Undo still
+ * covers them). A toast shown by the action that changed the route (under a
+ * second old) stays.
+ */
 export function clearToasts() {
   const region = document.getElementById('toast-region');
   if (!region) return;
-  for (const el of region.querySelectorAll('.toast:not(.toast-has-action)')) el.remove();
+  const now = Date.now();
+  for (const el of region.querySelectorAll('.toast')) if (!(now - Number(el.dataset.born) < 1000)) el.remove();
 }
 
 export function showBanner(id, { kind = 'error', text, actions = [] }) {

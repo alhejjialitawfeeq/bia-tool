@@ -51,7 +51,7 @@ export function slugify(text) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
-  return slug || 'organisation';
+  return slug || 'organization';
 }
 
 /** Relative luminance per WCAG 2.x for a #RRGGBB colour. */
