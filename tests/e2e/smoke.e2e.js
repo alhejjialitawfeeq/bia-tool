@@ -295,8 +295,8 @@ test('Home is the landing page: hero, stepper from the data, numbered nav and Ne
     await page.goto(base);
     await page.waitForSelector('.home-steps .step');
     assert.match(await page.locator('#page-title').innerText(), lang === 'en' ? /^Business Impact Analysis Tool$/ : /^أداة تحليل أثر الأعمال$/);
-    // Round 7: the header menu holds no step links (the stepper is the one step navigation)
-    assert.equal(await page.locator('.nav-list a').count(), 0);
+    // Round 7: the header menu holds no step links (the stepper is the one step navigation), only Home
+    assert.deepEqual(await page.locator('.nav-list a').evaluateAll((as) => as.map((a) => a.getAttribute('href'))), ['#/home']);
     // Round 6: "How it works" explains the four steps with plain numbers (no ticks, no buttons)
     assert.deepEqual((await page.locator('.home-steps .step-num').allTextContents()).map((x) => x.trim()), ['1', '2', '3', '4']);
     assert.equal(await page.locator('.home-steps .step.done, .home-steps button').count(), 0);

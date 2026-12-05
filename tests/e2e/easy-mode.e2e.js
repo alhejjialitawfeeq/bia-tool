@@ -335,7 +335,8 @@ test('D: Next goes 1 -> 4, Back goes 4 -> 3; Next is never blocked', async () =>
   await page.waitForSelector('.findings-list li');
   await startOwn(page);
   await page.waitForSelector('#step-footer');
-  assert.equal(await page.locator('#step-footer .step-back').count(), 0, 'step 1 has no Back');
+  // step 1's Back goes Home
+  assert.equal(await page.locator('#step-footer .step-back').getAttribute('href'), '#/home');
   assert.equal(await page.locator('.step-later').count(), 0, 'Round 6: no "come back later" line');
   assert.match(await page.locator('#step-next').innerText(), /Next: Processes/);
   for (const [hash, title] of [['#/processes', /Processes/], ['#/dashboard', /Results/], ['#/report', /Report/]]) {

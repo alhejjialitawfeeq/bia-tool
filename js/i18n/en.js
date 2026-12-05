@@ -890,5 +890,6 @@ export default {
   'why.adv.customer': "for customers",
   'why.adv.healthSafety': "for health and safety",
   'why.grouped': "impact becomes {groups}",
-  'home.standards': "Informed by ISO 22301, ISO/TS 22317 and the BCI Good Practice Guidelines."
+  'home.standards': "Informed by ISO 22301, ISO/TS 22317 and the BCI Good Practice Guidelines.",
+  'nav.home': "Home"
 };

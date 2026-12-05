@@ -124,7 +124,14 @@ export function stepFooter(routeKey) {
         ' ',
         t('step.back', { step: stepName(cur - 1) })
       )
-    : null;
+    : // step 1 (Organization): back to Home
+      h(
+        'a',
+        { href: '#/home', class: 'btn step-back', id: 'step-home' },
+        h('span', { class: 'chev-start', 'aria-hidden': 'true' }),
+        ' ',
+        t('nav.home')
+      );
   const fwd = next
     ? h('a', { href: next.hash, class: 'btn btn-primary step-next', id: 'step-next' }, t('step.next', { step: stepName(cur + 1) }), ' ', h('span', { class: 'chev-end', 'aria-hidden': 'true' }))
     : h(

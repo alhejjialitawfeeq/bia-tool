@@ -1195,3 +1195,24 @@ html[data-route="home"] #banner-sample [data-action="sample-start"] { display: n
 }
 /* Round 7 / Part C: collapsed Advanced settings cards – the title row is centred, so the space above and below is even */
 .settings-section > summary { align-items: center; }
+
+/* ------------------------------------------------ Home button in the header (every page but Home) */
+.home-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+  min-height: var(--touch); min-width: var(--touch); padding: 0 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.5); border-radius: var(--radius);
+  color: #fff; text-decoration: none; font-weight: 600; white-space: nowrap;
+}
+.home-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+html[data-route="home"] .home-btn { display: none; }
+@media (min-width: 1100px) { .home-btn { order: 2; } }
+/* phones: the icon over a short label keeps the button narrow but still named */
+@media (max-width: 599px) {
+  .home-btn { flex-direction: column; gap: 0; padding: 0.1rem 0.35rem; font-size: 0.72rem; line-height: 1.1; }
+  .home-btn svg { width: 18px; height: 18px; }
+}
+.nav-home-link { gap: 0.5rem; }
+/* very narrow phones (360px): the badge alone, so Home, Undo, language and the menu fit on one row */
+@media (max-width: 379px) {
+  .brand-wrap .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
