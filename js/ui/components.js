@@ -60,6 +60,8 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 4h18v4H3V4Zm2 6h14v4H5v-4Zm3 6h8v4H8v-4Z"/></svg>',
   report:
     '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6 2h9l5 5v15H6a2 2 0 0 1-2-2V4c0-1.1.9-2 2-2Zm8 1.5V8h4.5L14 3.5ZM8 12h8v2H8v-2Zm0 4h8v2H8v-2Zm0-8h4v2H8V8Z"/></svg>',
+  home:
+    '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10 2 1.5 9.2l1.2 1.4L4 9.5V18h5v-5h2v5h5V9.5l1.3 1.1 1.2-1.4L10 2Zm4 14h-1v-5H7v5H6V7.8l4-3.4 4 3.4V16Z"/></svg>',
   menu:
     '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M2 4h16v2H2zm0 5h16v2H2zm0 5h16v2H2z"/></svg>',
   portfolio:

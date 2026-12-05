@@ -886,5 +886,6 @@ export default {
   'why.adv.customer': "على العملاء",
   'why.adv.healthSafety': "على الصحة والسلامة",
   'why.grouped': "يصبح الأثر {groups}",
-  'home.standards': "مبنية على مبادئ ISO 22301 وISO/TS 22317 وإرشادات BCI للممارسات الجيدة."
+  'home.standards': "مبنية على مبادئ ISO 22301 وISO/TS 22317 وإرشادات BCI للممارسات الجيدة.",
+  'nav.home': "الرئيسية"
 };

@@ -103,7 +103,8 @@ function buildShell() {
   navList = h(
     'ul',
     { id: 'nav-list', class: 'nav-list' },
-    // only the Help items: the stepper (its dropdown on phones) already lists the four steps
+    // Home first, then the Help items: the stepper (its dropdown on phones) already lists the four steps
+    h('li', { class: 'nav-phone-only' }, h('a', { href: '#/home', class: 'nav-home-link', 'data-action': 'nav-home' }, icon('home'), h('span', {}, t('nav.home')))),
     helpItems().map((it) =>
       h('li', { class: 'nav-phone-only' }, h('button', { type: 'button', class: 'nav-help-btn', 'data-action': it.action, onclick: () => { closeNav(); it.onClick(); } }, it.label))
     )
@@ -136,6 +137,8 @@ function buildShell() {
           h('a', { href: '#/home', class: 'brand' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }, 'BIA'), h('span', { class: 'brand-name' }, t('app.name'))),
           h('a', { href: CONTACTS.portfolio, class: 'brand-by', target: '_blank', rel: 'noopener', id: 'header-author' }, t('home.by'))
         ),
+        // a plain, visible way back to Home (hidden on Home itself); the logo still links there too
+        h('a', { href: '#/home', class: 'home-btn', id: 'header-home' }, icon('home'), h('span', { class: 'home-btn-text' }, t('nav.home'))),
         statusEl,
         undoButton(),
         langSwitch(),
