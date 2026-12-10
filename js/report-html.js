@@ -54,9 +54,10 @@ function rtoText(tr, m) {
  * Full HTML document for the report.
  * @param {object} state  app state
  * @param {Function} tr   translator(lang)
- * @param {object} opts   { today: 'yyyy-mm-dd', fontBase: URL for fonts/, charts: { doughnut, impact: { [processId]: dataUrl } } }
+ * @param {object} opts   { today: 'yyyy-mm-dd', fontBase: URL for fonts/, charts: { doughnut, impact: { [processId]: dataUrl } },
+ *                         printButton: label of a "Print" button on screen (the report in its own tab, on phones) }
  */
-export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts = {} } = {}) {
+export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts = {}, printButton = '' } = {}) {
   const s = state.settings;
   const org = state.organization;
   const buckets = s.buckets;
@@ -297,7 +298,7 @@ export function buildReportHtml(state, tr, { today, fontBase = 'fonts/', charts 
 <html lang="${tr.lang}" dir="${rtl ? 'rtl' : 'ltr'}">
 <head>
 <meta charset="utf-8">
-<title>${esc(`${title} - ${org.name || ''}`)}</title>
+${printButton ? '<meta name="viewport" content="width=device-width, initial-scale=1">\n' : ''}<title>${esc(`${title} - ${org.name || ''}`)}</title>
 <style>
 ${fontFace}
 @page {
@@ -353,10 +354,14 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 9pt; }
 .process { font-size: 8.5pt; }
 .process .kv th { width: 50mm; }
 @media screen { body { max-width: 190mm; margin: 0 auto; padding: 10mm; } }
+${printButton ? `.print-bar { position: sticky; top: 0; z-index: 1; display: flex; justify-content: center; padding: 3mm 0; background: #fff; border-bottom: 0.5pt solid #d9dde3; margin-bottom: 4mm; }
+.print-btn { font: 600 13pt 'IBM Plex Sans Arabic', system-ui, sans-serif; color: #fff; background: #1f3a5f; border: 0; border-radius: 6px; padding: 10px 22px; min-height: 44px; cursor: pointer; }
+@media screen { body { max-width: none; padding: 0 4mm 10mm; } table.grid { display: block; overflow-x: auto; } }
+@media print { .print-bar { display: none !important; } }` : ''}
 </style>
 </head>
 <body>
-${parts.join('\n')}
+${printButton ? `<div class="print-bar"><button type="button" class="print-btn" id="bia-print-btn">${esc(printButton)}</button></div>\n` : ''}${parts.join('\n')}
 </body>
 </html>`;
 }

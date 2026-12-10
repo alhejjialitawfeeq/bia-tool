@@ -240,15 +240,65 @@ export function clearStorage() {
   }
 }
 
-export function downloadBlob(blob, filename) {
+/** iPhone, iPad, iPod (iPadOS reports itself as a Mac with a touch screen). */
+export function isIOS(nav = globalThis.navigator) {
+  if (!nav) return false;
+  const ua = nav.userAgent || '';
+  return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && nav.maxTouchPoints > 1);
+}
+
+/**
+ * Phones and tablets. Their browsers cannot print from an iframe, so the
+ * Arabic report opens in a new tab there. Desktops (touch laptops included)
+ * keep the iframe.
+ */
+export function isMobileBrowser(nav = globalThis.navigator, matchMedia = globalThis.matchMedia) {
+  if (!nav) return false;
+  if (isIOS(nav) || (nav.userAgentData && nav.userAgentData.mobile)) return true;
+  if (/Android|Mobile|Silk|Kindle|Opera Mini|IEMobile/i.test(nav.userAgent || '')) return true;
+  // a tablet asking for the desktop site: touch only, no mouse
+  try {
+    return Boolean(matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches);
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * iOS: a tab for a file that is still being made. Call it inside the tap,
+ * before any await, or it is blocked as a pop-up. Elsewhere: undefined
+ * (downloadBlob saves the file directly).
+ */
+export function openDownloadTab() {
+  if (!isIOS()) return undefined;
+  try {
+    return window.open('', '_blank') || undefined;
+  } catch (e) {
+    return undefined;
+  }
+}
+
+/**
+ * Saves a file. With a tab from openDownloadTab() (iOS), the file opens in
+ * that tab instead: iOS shows it with Share → Save to Files, which works in
+ * every iOS browser, while a download link fails in some of them.
+ */
+export function downloadBlob(blob, filename, { tab } = {}) {
   const url = URL.createObjectURL(blob);
+  if (tab && !tab.closed) {
+    tab.location.href = url;
+    // the tab keeps reading the file (preview, Share): free it much later
+    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+    return;
+  }
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Safari can start the download after a delay: freeing the file sooner cancels it
+  setTimeout(() => URL.revokeObjectURL(url), 40 * 1000);
 }
 
 export function exportFileName(state, prefix, ext) {

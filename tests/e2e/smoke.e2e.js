@@ -7,7 +7,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, devices } from 'playwright';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.json': 'application/json' };
@@ -407,6 +407,91 @@ test('Arabic UI: Export opens the Arabic print report (real Arabic text, A4, cha
   // The English PDF is under "Other formats" on the Report page (Round 5)
   await page.click('#report-other > summary');
   assert.ok(await page.locator('#report-pdf-en').isVisible());
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+// Phones cannot print from an iframe: the Arabic report opens in a new tab
+// (opened in the tap, before any await), with a print button that is hidden
+// when printed. Chromium with a phone profile stands in for Android Chrome.
+const PHONE = { ...devices['Pixel 7'], acceptDownloads: true, reducedMotion: 'reduce' };
+const IPHONE = { ...devices['iPhone 14'], acceptDownloads: true, reducedMotion: 'reduce' };
+delete PHONE.defaultBrowserType;
+delete IPHONE.defaultBrowserType;
+
+test('phone, Arabic UI: Download report opens the report in a new tab and prints there', async () => {
+  const { ctx, page, problems } = await freshPage(PHONE);
+  await page.addInitScript(() => {
+    localStorage.setItem('bia-tool-lang', 'ar');
+    window.print = () => {
+      window.__framePrinted = true; // the desktop iframe path must not run
+    };
+    const open = window.open;
+    window.open = (...args) => {
+      const w = open.apply(window, args);
+      if (w)
+        w.print = () => {
+          window.__tabPrinted = (window.__tabPrinted || 0) + 1;
+        };
+      return w;
+    };
+  });
+  await page.goto(`${base}#/report`);
+  await page.waitForSelector('#export-report');
+  const [tab] = await Promise.all([ctx.waitForEvent('page'), page.tap('#export-report')]);
+  await page.waitForFunction(() => window.__tabPrinted === 1);
+  assert.equal(await page.locator('#bia-print-frame').count(), 0, 'no iframe on phones');
+  assert.equal(await page.evaluate(() => window.__framePrinted), undefined);
+  assert.equal(await tab.evaluate(() => document.documentElement.dir), 'rtl');
+  assert.match(await tab.locator('h1').innerText(), /^تقرير تحليل أثر الأعمال$/);
+  assert.ok((await tab.locator('img.chart').count()) >= 2, 'charts rendered as images');
+  assert.ok(await tab.evaluate(() => document.fonts.check("12px 'IBM Plex Sans Arabic'", 'عربي')), 'Arabic font loaded');
+  // the visible print button prints again (in case auto-print did not fire) ...
+  const btn = tab.locator('#bia-print-btn');
+  assert.equal(await btn.innerText(), 'طباعة / حفظ PDF');
+  assert.ok(await btn.isVisible());
+  await btn.tap();
+  await page.waitForFunction(() => window.__tabPrinted === 2);
+  // ... and is not part of the printed page
+  await tab.emulateMedia({ media: 'print' });
+  assert.equal(await btn.isVisible(), false);
+  // step 4 "Export the report" counts as done
+  assert.equal(await page.evaluate(() => localStorage.getItem('bia-tool-exported')), '1');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('phone, Arabic UI: pop-up blocked shows a message in Arabic and English and offers the English PDF', async () => {
+  const { ctx, page, problems } = await freshPage(PHONE);
+  await page.addInitScript(() => {
+    localStorage.setItem('bia-tool-lang', 'ar');
+    window.open = () => null; // a pop-up blocker
+  });
+  await page.goto(`${base}#/report`);
+  await page.waitForSelector('#export-report');
+  await page.tap('#export-report');
+  const dlg = page.locator('dialog[open]');
+  await dlg.waitFor();
+  const text = await dlg.innerText();
+  assert.match(text, /منع المتصفح فتح التقرير في تبويب جديد/);
+  assert.match(text, /The browser blocked the report from opening in a new tab/);
+  const [download] = await Promise.all([page.waitForEvent('download'), dlg.locator('[data-action="popup-pdf-en"]').tap()]);
+  assert.match(download.suggestedFilename(), /^bia-report-.*\.pdf$/);
+  assert.equal(await page.locator('dialog[open]').count(), 0, 'the message closes');
+  assert.deepEqual(problems, []);
+  await ctx.close();
+});
+
+test('iPhone: the English PDF opens in a new tab (opened in the tap)', async () => {
+  const { ctx, page, problems } = await freshPage(IPHONE);
+  await page.goto(`${base}#/report`);
+  await page.waitForSelector('#export-report');
+  const [tab] = await Promise.all([ctx.waitForEvent('page'), page.tap('#export-report')]);
+  // headless Chromium has no PDF viewer: the PDF sent to the tab arrives as a download there
+  const pdf = await tab.waitForEvent('download');
+  assert.ok(pdf.url().startsWith(`blob:${base.replace(/\/$/, '')}`), pdf.url());
+  assert.ok((await readFile(await pdf.path())).subarray(0, 5).toString() === '%PDF-', 'a PDF');
+  assert.match(await page.locator('.toast').last().innerText(), /PDF/);
   assert.deepEqual(problems, []);
   await ctx.close();
 });
