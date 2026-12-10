@@ -47,7 +47,7 @@ export function renderHome(container) {
           ? h('button', { type: 'button', class: 'btn btn-primary btn-big', id: 'home-continue', onclick: cont }, t('home.ctaContinue'))
           : h('button', { type: 'button', class: 'btn btn-primary btn-big', id: 'home-sample', onclick: showSample }, t('home.ctaSample')),
         // "Back to my BIA" when the user's own work waits in the previous-work slot
-        own ? null : h('button', { type: 'button', class: 'btn btn-big', id: 'home-start', onclick: startOrResumeOwn }, startOwnLabels()[0])
+        own ? null : h('button', { type: 'button', class: 'btn', id: 'home-start', onclick: startOrResumeOwn }, startOwnLabels()[0])
       ),
       h(
         'p',

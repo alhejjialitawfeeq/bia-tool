@@ -835,7 +835,7 @@ html[dir="rtl"] .heat-scroll.more-end { box-shadow: inset 14px 0 10px -10px var(
 .home-subtitle { font-size: 1.15rem; max-width: 60ch; margin: 0; }
 .home-by { margin: 0.35rem 0 0; }
 .home-standards { margin: 0.2rem 0 0; font-size: 0.9rem; }
-.home-ctas { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.25rem; }
+.home-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 1.25rem; }
 .btn-big { min-height: 52px; padding: 0 1.4rem; font-size: 1.05rem; font-weight: 700; }
 .home-links { margin: 0.9rem 0 0; color: var(--c-muted); }
 .link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--c-primary); text-decoration: underline; cursor: pointer; min-height: 24px; }
@@ -902,9 +902,10 @@ html[dir="rtl"] .heat-scroll.more-end { box-shadow: inset 14px 0 10px -10px var(
 .undo-icon { font-size: 1.15rem; line-height: 1; }
 html[dir="rtl"] .undo-icon { transform: scaleX(-1); }
 @media (min-width: 1100px) { .undo-btn { order: 3; } }
-@media (max-width: 767px) {
-  .undo-btn { padding: 0; }
-  .undo-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* phones: the icon over a short "Undo" label, like the Home button (one tap, always named) */
+@media (max-width: 599px) {
+  .undo-btn { flex-direction: column; gap: 0; padding: 0.1rem 0.2rem; font-size: 0.72rem; line-height: 1.1; }
+  .undo-icon { font-size: 1rem; }
 }
 .toast { display: flex; align-items: center; gap: 0.75rem; }
 .toast-text { flex: 1 1 auto; min-width: 0; }
@@ -1208,11 +1209,24 @@ html[data-route="home"] .home-btn { display: none; }
 @media (min-width: 1100px) { .home-btn { order: 2; } }
 /* phones: the icon over a short label keeps the button narrow but still named */
 @media (max-width: 599px) {
-  .home-btn { flex-direction: column; gap: 0; padding: 0.1rem 0.35rem; font-size: 0.72rem; line-height: 1.1; }
+  .home-btn { flex-direction: column; gap: 0; padding: 0.1rem 0.2rem; font-size: 0.72rem; line-height: 1.1; }
   .home-btn svg { width: 18px; height: 18px; }
 }
 .nav-home-link { gap: 0.5rem; }
 /* very narrow phones (360px): the badge alone, so Home, Undo, language and the menu fit on one row */
 @media (max-width: 379px) {
   .brand-wrap .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* Quick add on phones: Back / Next stay in view at the bottom of the screen while the questions scroll */
+@media (max-width: 767px) {
+  .wiz-nav {
+    position: sticky; bottom: 0; z-index: 5;
+    margin-inline: -1rem; margin-bottom: -1rem; padding: 0.75rem 1rem;
+    background: var(--c-surface); box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.06);
+    border-end-start-radius: var(--radius); border-end-end-radius: var(--radius);
+  }
+}
+@media (max-width: 599px) {
+  .wiz-nav { margin-inline: -0.75rem; margin-bottom: -0.75rem; padding-inline: 0.75rem; }
 }
