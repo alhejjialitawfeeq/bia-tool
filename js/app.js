@@ -347,7 +347,7 @@ let footerObserver = null;
 function placeToasts() {
   const region = document.getElementById('toast-region');
   if (!region) return;
-  const f = document.getElementById('step-footer');
+  const f = document.getElementById('step-footer') || document.querySelector('.wiz-nav');
   let off = 0;
   const sticky = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
   if (sticky && f && f.getClientRects().length) {

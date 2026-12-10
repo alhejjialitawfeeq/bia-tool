@@ -68,7 +68,7 @@ test('first visit loads the sample BIA; process, PDF and language switch work', 
   await page.waitForSelector('.findings-list li');
 
   // Sample company on the first visit
-  assert.match(await page.locator('#banner-sample').innerText(), /Sample company \(fictional\)\. Try anything/);
+  assert.match(await page.locator('#banner-sample').innerText(), /Sample company \(illustrative\)\. Try anything/);
   // One compact sample banner carries "Start your own BIA" (no second button in the page header)
   assert.equal(await page.locator('#banner-sample button.btn-primary').innerText(), 'Start my own BIA');
   assert.equal(await page.locator('#banner-sample [data-action="sample-reset"]').count(), 0, 'Reset sample only once the sample was changed');
