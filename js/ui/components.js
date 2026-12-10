@@ -293,7 +293,10 @@ export function openDialog({ title, body, actions = [], requireText = null, wide
           onclick: () => {
             // keepOpen: run the action and leave the dialog open (e.g. "Export backup first")
             if (a.keepOpen) {
-              a.onClick?.();
+              a.onClick?.(() => {
+                result = a.value;
+                dlg.close();
+              });
               return;
             }
             result = a.value;

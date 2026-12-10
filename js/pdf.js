@@ -55,7 +55,7 @@ export async function loadPdfLibraries() {
   await loadScript(libUrl('jspdf.plugin.autotable.min.js'));
 }
 
-export async function generatePdf(state) {
+export async function generatePdf(state, { tab } = {}) {
   await loadPdfLibraries();
   if (!window.jspdf || !window.jspdf.jsPDF) throw new Error('jsPDF failed to load.');
   const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
@@ -526,6 +526,6 @@ export async function generatePdf(state) {
 
   doc.setProperties({ title: pdfText(`Business Impact Analysis Report - ${org.name}`), creator: 'BIA Tool' });
   const blob = doc.output('blob');
-  downloadBlob(blob, `bia-report-${slugify(org.name)}-${generated}.pdf`);
+  downloadBlob(blob, `bia-report-${slugify(org.name)}-${generated}.pdf`, { tab });
   return blob;
 }

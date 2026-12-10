@@ -2,8 +2,8 @@
 
 import { getState, replaceState, flushSave, isSaveBlocked, unblockSave, clearHistory } from './store.js';
 import { buildDemoData, unchangedDemo, DEMO_ORG_NAMES, DEMO_IDS } from './demo.js';
-import { exportJSON, parseImportText, readFileText, todayISO, downloadBlob, exportFileName, readBackupText, cleanState, createInitialState } from './storage.js';
-import { h, confirmDialog, messageDialog, toast, menuButton, hideBanner, showBanner } from './ui/components.js';
+import { exportJSON, parseImportText, readFileText, todayISO, downloadBlob, exportFileName, readBackupText, cleanState, createInitialState, isMobileBrowser, openDownloadTab } from './storage.js';
+import { h, openDialog, confirmDialog, messageDialog, toast, menuButton, hideBanner, showBanner } from './ui/components.js';
 import { t, tIssue, getLang, translator } from './i18n/index.js';
 import { loadFeature } from './safe-import.js';
 import { navigate } from './router.js';
@@ -327,7 +327,22 @@ export function exportReport() {
 }
 
 /** "Print / Save as PDF": the HTML report in Arabic, through the browser's print dialog. */
-export async function printArabic() {
+export function printArabic() {
+  // Phones and tablets cannot print from an iframe: the report opens in a new
+  // tab. It must be opened here, in the tap itself, before any await, or the
+  // browser blocks it as a pop-up.
+  if (!isMobileBrowser()) return printArabicHere();
+  let tab = null;
+  try {
+    tab = window.open('', '_blank');
+  } catch (e) {
+    tab = null;
+  }
+  if (!tab) return popupBlocked();
+  return printArabicInTab(tab);
+}
+
+async function printArabicHere() {
   try {
     const { printReport } = await loadFeature(() => import('./print.js'));
     await printReport(getState(), 'ar');
@@ -339,6 +354,50 @@ export async function printArabic() {
   }
 }
 
+async function printArabicInTab(tab) {
+  try {
+    const { printReportInTab } = await loadFeature(() => import('./print.js'));
+    await printReportInTab(getState(), 'ar', tab);
+    markExported();
+  } catch (e) {
+    closeTab(tab);
+    if (e && e.shown) return; // the friendly message was already shown
+    console.error(e);
+    await messageDialog(t('act.printFailTitle'), t('act.exportFailText'));
+  }
+}
+
+function closeTab(tab) {
+  try {
+    if (tab && !tab.closed) tab.close();
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+/** The new tab was blocked: say so in Arabic and English, and offer the English PDF. */
+async function popupBlocked() {
+  const ar = translator('ar');
+  const en = translator('en');
+  const body = h(
+    'div',
+    { class: 'popup-blocked' },
+    h('p', { lang: 'ar', dir: 'rtl' }, ar('act.popupBlockedText')),
+    h('p', { lang: 'en', dir: 'ltr' }, en('act.popupBlockedText'))
+  );
+  const downloadEnglish = (close) => {
+    exportPdf(); // still inside the tap, so on iOS its tab may open
+    close();
+  };
+  return openDialog({
+    title: `${ar('act.popupBlockedTitle')} / ${en('act.popupBlockedTitle')}`,
+    body,
+    actions: [
+      { label: t('common.close'), value: false },
+      { id: 'popup-pdf-en', label: `${ar('act.popupBlockedPdf')} / ${en('act.popupBlockedPdf')}`, value: true, kind: 'primary', keepOpen: true, onClick: downloadEnglish }
+    ]
+  });
+}
 /** "See a sample analysis": shows the demo, loading it first if needed. */
 export function showSample() {
   if (isDemoData(getState()) && getState().processes.length) navigate('#/dashboard');
@@ -347,11 +406,13 @@ export function showSample() {
 
 /** Data ▾ → "Download sample PDF report": the English PDF of the logistics demo (your data is untouched). */
 export async function downloadSamplePdf() {
+  const tab = openDownloadTab(); // iOS only: the PDF opens in this tab (opened before any await)
   try {
     const { generatePdf } = await loadFeature(() => import('./pdf.js'));
-    await generatePdf(buildDemoData(todayISO(), { demo: 'logistics', lang: 'en' }));
+    await generatePdf(buildDemoData(todayISO(), { demo: 'logistics', lang: 'en' }), { tab });
     toast(t('act.pdfDone'));
   } catch (e) {
+    closeTab(tab);
     if (e && e.shown) return; // the friendly message was already shown
     console.error(e);
     await messageDialog(t('act.pdfFailTitle'), t('act.exportFailText'));
@@ -359,12 +420,14 @@ export async function downloadSamplePdf() {
 }
 
 export async function exportPdf() {
+  const tab = openDownloadTab(); // iOS only: the PDF opens in this tab (opened before any await)
   try {
     const { generatePdf } = await loadFeature(() => import('./pdf.js'));
-    await generatePdf(getState());
+    await generatePdf(getState(), { tab });
     markExported();
     toast(t('act.pdfDone'));
   } catch (e) {
+    closeTab(tab);
     if (e && e.shown) return; // the friendly message was already shown
     console.error(e);
     await messageDialog(t('act.pdfFailTitle'), t('act.exportFailText'));

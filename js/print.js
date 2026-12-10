@@ -1,6 +1,8 @@
 // "Print / Save as PDF": renders the HTML report (report-html.js) into a
 // hidden iframe and opens the browser's print dialog. Used for the Arabic
 // report, where the browser's own text layout gives correct Arabic shaping.
+// Phones and tablets cannot print from an iframe: there the report is
+// written into a tab the caller opened during the tap (printReportInTab).
 
 import { translator } from './i18n/index.js';
 import { rankProcesses } from './engine.js';
@@ -20,11 +22,15 @@ function chartImages(state, tr) {
   return { doughnut, impact };
 }
 
-/** Builds the report document in a hidden iframe; resolves with the iframe once fonts are ready. */
-export async function renderPrintFrame(state, lang) {
+async function reportHtml(state, lang, extra = {}) {
   await loadChartJs();
   const tr = translator(lang);
-  const html = buildReportHtml(state, tr, { today: todayISO(), fontBase: new URL('fonts/', document.baseURI).href, charts: chartImages(state, tr) });
+  return { tr, html: buildReportHtml(state, tr, { today: todayISO(), fontBase: new URL('fonts/', document.baseURI).href, charts: chartImages(state, tr), ...extra }) };
+}
+
+/** Builds the report document in a hidden iframe; resolves with the iframe once fonts are ready. */
+export async function renderPrintFrame(state, lang) {
+  const { tr, html } = await reportHtml(state, lang);
   document.getElementById(PRINT_FRAME_ID)?.remove();
   const frame = document.createElement('iframe');
   frame.id = PRINT_FRAME_ID;
@@ -48,4 +54,35 @@ export async function printReport(state, lang) {
   frame.contentWindow.focus();
   frame.contentWindow.print();
   return frame;
+}
+
+/**
+ * Phones and tablets: writes the report into `tab` (opened by the caller with
+ * window.open() inside the tap, so it is not blocked as a pop-up), waits for
+ * its fonts and opens the print dialog there. A "Print / Save as PDF" button
+ * at the top (hidden when printed) covers browsers that ignore print().
+ * No script runs in the report: the button is wired from this page.
+ */
+export async function printReportInTab(state, lang, tab) {
+  const { tr, html } = await reportHtml(state, lang, { printButton: translator(lang)('rep.printBtn') });
+  if (tab.closed) return tab; // the user closed it while the report was being made
+  const doc = tab.document;
+  const loaded = new Promise((resolve) => {
+    tab.addEventListener('load', resolve, { once: true });
+    setTimeout(resolve, 3000); // never wait forever for the load event
+  });
+  doc.open();
+  doc.write(html);
+  doc.close();
+  if (doc.readyState !== 'complete') await loaded;
+  if (doc.fonts && doc.fonts.ready) await doc.fonts.ready;
+  doc.title = doc.title || tr('rep.title');
+  doc.getElementById('bia-print-btn')?.addEventListener('click', () => tab.print());
+  tab.focus();
+  try {
+    tab.print();
+  } catch (e) {
+    /* the button stays for a manual print */
+  }
+  return tab;
 }
